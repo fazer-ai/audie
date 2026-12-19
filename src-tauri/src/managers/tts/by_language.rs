@@ -7,27 +7,27 @@ use super::*;
 /// it phonemizes in when the voice is not of that language, and whether
 /// the companion model reads it (see [`companion`]).
 #[derive(Debug, Clone, PartialEq)]
-struct LanguageVoices {
+pub(super) struct LanguageVoices {
     /// Main language first.
     entries: Vec<(Lang, String, Option<&'static str>, bool)>,
 }
 
 /// One part of a chunk: its text, voice, espeak-ng language and whether
 /// the companion model reads it.
-type Part<'a> = (String, &'a str, Option<&'static str>, bool);
+pub(super) type Part<'a> = (String, &'a str, Option<&'static str>, bool);
 
 /// What the companion of a read offers: the languages the selected model
 /// declares, and the companion's languages and voices.
 #[derive(Debug, Clone, Copy)]
-struct CompanionVoices<'a> {
-    main_declares: &'a [Lang],
-    declares: &'a [Lang],
-    voices: &'a [String],
+pub(super) struct CompanionVoices<'a> {
+    pub(super) main_declares: &'a [Lang],
+    pub(super) declares: &'a [Lang],
+    pub(super) voices: &'a [String],
 }
 
 /// The voice a language gets when none was chosen: the one the comparison
 /// picked, when the model has it.
-fn preferred_voices(lang: Lang) -> &'static [&'static str] {
+pub(super) fn preferred_voices(lang: Lang) -> &'static [&'static str] {
     match lang {
         Lang::PtBr => &["pf_beatriz", "pf_dora"],
         Lang::EnUs => &["af_heart"],
@@ -44,7 +44,11 @@ fn preferred_voices(lang: Lang) -> &'static [&'static str] {
 /// A voice of `lang` among `available` (Kokoro's or the Mac's): `chosen`
 /// when it is one, else the preferred one, else the first (for the Mac,
 /// listed best first, the best one installed).
-fn kokoro_voice_for(lang: Lang, chosen: Option<&str>, available: &[String]) -> Option<String> {
+pub(super) fn kokoro_voice_for(
+    lang: Lang,
+    chosen: Option<&str>,
+    available: &[String],
+) -> Option<String> {
     use crate::model_families::apple_system::voice_key;
     let of_lang = |v: &&String| Lang::of_voice(v) == Some(lang);
     if let Some(chosen) = chosen {
@@ -69,7 +73,7 @@ impl LanguageVoices {
     /// voice for is read by the main voice, with that language's
     /// pronunciation on Kokoro (a Mac voice reads it in its own). Other
     /// engines have a single voice of their own, which reads every language.
-    fn resolve(
+    pub(super) fn resolve(
         choice: &crate::settings::LanguageChoice,
         engine: Option<&EngineType>,
         available: &[String],
@@ -110,7 +114,7 @@ impl LanguageVoices {
     /// As [`Self::resolve`], then each read language the selected model
     /// does not declare goes to the companion, with its voice of that
     /// language (the chosen one when the companion has it).
-    fn resolve_with(
+    pub(super) fn resolve_with(
         choice: &crate::settings::LanguageChoice,
         engine: Option<&EngineType>,
         available: &[String],
@@ -138,13 +142,13 @@ impl LanguageVoices {
     }
 
     /// Whether the companion reads any language of the read.
-    fn uses_companion(&self) -> bool {
+    pub(super) fn uses_companion(&self) -> bool {
         self.entries.iter().any(|e| e.3)
     }
 
     /// The voice and espeak-ng language for `lang` (the main voice for a
     /// language the read does not have).
-    fn for_language(&self, lang: Lang) -> (&str, Option<&'static str>) {
+    pub(super) fn for_language(&self, lang: Lang) -> (&str, Option<&'static str>) {
         let entry = self
             .entries
             .iter()
@@ -155,7 +159,7 @@ impl LanguageVoices {
 
     /// The runs of a chunk grouped by voice: consecutive runs with the same
     /// voice and pronunciation are read in one call.
-    fn parts<'a>(&'a self, runs: &[crate::language::Segment]) -> Vec<Part<'a>> {
+    pub(super) fn parts<'a>(&'a self, runs: &[crate::language::Segment]) -> Vec<Part<'a>> {
         let mut parts: Vec<Part<'a>> = Vec::new();
         for run in runs {
             let (voice, lang) = self.for_language(run.lang);
@@ -171,7 +175,7 @@ impl LanguageVoices {
     }
 
     /// Whether the companion reads `lang`.
-    fn on_companion(&self, lang: Lang) -> bool {
+    pub(super) fn on_companion(&self, lang: Lang) -> bool {
         self.entries
             .iter()
             .find(|e| e.0 == lang)
@@ -186,7 +190,7 @@ impl LanguageVoices {
 /// after another, and otherwise the parts are joined without the long
 /// silence at each part's edges (see [`join_parts`]).
 #[allow(clippy::too_many_arguments)]
-fn synthesize_by_language(
+pub(super) fn synthesize_by_language(
     engine: &mut dyn SpeechEngine,
     mut companion: Option<&mut dyn SpeechEngine>,
     runs: &[crate::language::Segment],
@@ -249,16 +253,16 @@ fn synthesize_by_language(
 
 /// At a junction between two parts of a chunk, at most this much of each
 /// side's edge silence is kept.
-const EDGE_SILENCE_KEPT: f32 = 0.12;
+pub(super) const EDGE_SILENCE_KEPT: f32 = 0.12;
 /// Amplitude below which a sample counts as silence at a part's edge.
-const PART_SILENCE_THRESHOLD: f32 = 0.01;
+pub(super) const PART_SILENCE_THRESHOLD: f32 = 0.01;
 /// Crossfade at a junction, as Kokoro joins its own chunks.
-const JUNCTION_CROSSFADE: f32 = 0.01;
+pub(super) const JUNCTION_CROSSFADE: f32 = 0.01;
 
 /// Joins the audio of consecutive parts: at each junction the edge silence
 /// of both sides is cut to [`EDGE_SILENCE_KEPT`], then the two overlap in a
 /// short crossfade. The outer edges stay as they are.
-fn join_parts(parts: Vec<Vec<f32>>, rate: u32) -> Vec<f32> {
+pub(super) fn join_parts(parts: Vec<Vec<f32>>, rate: u32) -> Vec<f32> {
     let keep = (EDGE_SILENCE_KEPT * rate as f32) as usize;
     let fade = (JUNCTION_CROSSFADE * rate as f32) as usize;
     let count = parts.len();

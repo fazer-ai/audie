@@ -34,12 +34,12 @@ use crate::text_normalization::normalize_text_for_tts;
 use crate::text_rules::TextRules;
 use crate::utils::{hide_speaking_overlay, show_processing_overlay, show_speaking_overlay};
 
-#[path = "tts/companion.rs"]
-pub(crate) mod companion;
 #[path = "tts/by_language.rs"]
 mod by_language;
 #[path = "tts/chunker.rs"]
 mod chunker;
+#[path = "tts/companion.rs"]
+pub(crate) mod companion;
 #[path = "tts/output.rs"]
 mod output;
 #[path = "tts/overlay_feed.rs"]

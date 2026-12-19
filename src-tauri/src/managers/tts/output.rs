@@ -6,7 +6,7 @@ use super::*;
 
 /// Why pushing audio stopped.
 #[derive(Debug, PartialEq, Eq)]
-enum PushStop {
+pub(super) enum PushStop {
     /// The read went past [`MAX_READ_AUDIO_SECS`].
     OverBudget,
     /// The read was stopped while waiting for room in the player.
@@ -15,12 +15,12 @@ enum PushStop {
 
 /// Audio is handed on in blocks of at most this much (at the read's rate),
 /// so a long piece at another rate is never converted all at once.
-const PUSH_BLOCK_SECS: f64 = 0.25;
+pub(super) const PUSH_BLOCK_SECS: f64 = 0.25;
 
 /// A read's audio before the player: brought to one sample rate (the first
 /// chunk's) with a band-limited resampler, checked against the read's audio
 /// budget and joined with crossfades, block by block.
-struct AudioPrep {
+pub(super) struct AudioPrep {
     joiner: ChunkJoiner,
     /// The same audio joined for the history, per text: the playback
     /// crossfades a text into the next, the history keeps each text's own
@@ -39,7 +39,7 @@ struct AudioPrep {
 }
 
 impl AudioPrep {
-    fn new(budget_secs: f64) -> Self {
+    pub(super) fn new(budget_secs: f64) -> Self {
         Self {
             joiner: ChunkJoiner::default(),
             history: ChunkJoiner::default(),
@@ -68,11 +68,11 @@ impl AudioPrep {
         self.held.store(self.held(), Ordering::Relaxed);
     }
 
-    fn rate(&self) -> Option<u32> {
+    pub(super) fn rate(&self) -> Option<u32> {
         self.rate
     }
 
-    fn begin_chunk(&mut self) {
+    pub(super) fn begin_chunk(&mut self) {
         self.resampler = None;
         self.joiner.begin_chunk();
         self.history.begin_chunk();
@@ -97,7 +97,7 @@ impl AudioPrep {
     /// Takes a piece of the current chunk. Before each block, checks the
     /// budget and asks `room` (which may wait for the player; `false` when
     /// the read was stopped), then hands what is ready to play to `emit`.
-    fn push(
+    pub(super) fn push(
         &mut self,
         samples: &[f32],
         rate: u32,
@@ -155,7 +155,7 @@ impl AudioPrep {
 
     /// The current chunk ended: drains the resampler and blends a start
     /// shorter than the crossfade.
-    fn finish_chunk(&mut self, emit: &mut dyn FnMut(Vec<f32>) -> bool) {
+    pub(super) fn finish_chunk(&mut self, emit: &mut dyn FnMut(Vec<f32>) -> bool) {
         if let Some((_, mut resampler)) = self.resampler.take() {
             let joiner = &mut self.joiner;
             let history = &mut self.history;
@@ -177,7 +177,7 @@ impl AudioPrep {
         let _ = emit(ready);
     }
 
-    fn flush(&mut self) -> Vec<f32> {
+    pub(super) fn flush(&mut self) -> Vec<f32> {
         let ready = self.joiner.flush();
         self.publish_held();
         ready
@@ -187,7 +187,7 @@ impl AudioPrep {
 /// How much audio waits in the player, readable while the read's output is
 /// borrowed (by the engine's audio callback).
 #[derive(Clone, Default)]
-struct QueueGauge {
+pub(super) struct QueueGauge {
     /// Samples sent to the player.
     appended: Arc<AtomicU64>,
     /// Samples the player consumed.
@@ -199,7 +199,7 @@ struct QueueGauge {
 }
 
 impl QueueGauge {
-    fn rate(&self) -> u32 {
+    pub(super) fn rate(&self) -> u32 {
         match self.rate.load(Ordering::Relaxed) {
             0 => 24_000,
             rate => rate,
@@ -207,14 +207,14 @@ impl QueueGauge {
     }
 
     /// Seconds of audio sent to the player so far.
-    fn queued_secs(&self) -> f32 {
+    pub(super) fn queued_secs(&self) -> f32 {
         self.appended.load(Ordering::Relaxed) as f32 / self.rate() as f32
     }
 
     /// Seconds of audio waiting in the player.
     /// Seconds of audio waiting: in the player, plus what is held back
     /// before it (crossfade tail, resampler history).
-    fn ahead_secs(&self) -> f32 {
+    pub(super) fn ahead_secs(&self) -> f32 {
         let appended = self.appended.load(Ordering::Relaxed);
         let played = self.played.load(Ordering::Relaxed);
         let held = self.held.load(Ordering::Relaxed);
@@ -224,13 +224,13 @@ impl QueueGauge {
     /// Whether more than `limit` seconds are waiting. Applies from the first
     /// sample on: playback starts long before (STREAM_START_BUFFER_SECS), so
     /// a paused or stalled player is the only thing that makes this wait.
-    fn over(&self, limit: f32) -> bool {
+    pub(super) fn over(&self, limit: f32) -> bool {
         self.ahead_secs() > limit
     }
 }
 
 /// A player source that counts the samples the player consumed.
-struct Counted {
+pub(super) struct Counted {
     inner: SamplesBuffer,
     played: Arc<AtomicU64>,
 }
@@ -268,7 +268,7 @@ impl rodio::Source for Counted {
 
 /// Whether a chunk's audio was queued (see [`enqueue_if_current`]).
 #[derive(Debug, PartialEq, Eq)]
-enum Enqueue {
+pub(super) enum Enqueue {
     Appended,
     /// The read was stopped: nothing queued.
     NotOwned,
@@ -276,7 +276,7 @@ enum Enqueue {
     Stale,
 }
 
-fn counted(played: &Arc<AtomicU64>, sample_rate: u32, samples: Vec<f32>) -> Counted {
+pub(super) fn counted(played: &Arc<AtomicU64>, sample_rate: u32, samples: Vec<f32>) -> Counted {
     Counted {
         inner: SamplesBuffer::new(
             NonZero::new(1u16).unwrap(),
@@ -300,7 +300,7 @@ fn counted(played: &Arc<AtomicU64>, sample_rate: u32, samples: Vec<f32>) -> Coun
 /// permit held around a synthesis is never stuck behind it. Every append
 /// of a read, the held-back tail included, goes through here.
 #[allow(clippy::too_many_arguments)]
-fn enqueue_if_current<E>(
+pub(super) fn enqueue_if_current<E>(
     requests: &RequestState,
     request_id: u64,
     slot: &EngineSlot<E>,
@@ -322,13 +322,13 @@ fn enqueue_if_current<E>(
 
 /// Where a read's audio goes: the player (counted, for the overlay and for
 /// backpressure) and the history file, written as it plays.
-struct ReadOutput {
+pub(super) struct ReadOutput {
     prep: AudioPrep,
     sender: AudioSender,
 }
 
 /// The player end of [`ReadOutput`].
-struct AudioSender {
+pub(super) struct AudioSender {
     sink: Arc<Player>,
     gauge: QueueGauge,
     /// Writes the history off this thread; `None` without a history.
@@ -341,10 +341,10 @@ struct AudioSender {
 
 /// Queues audio for one read (player, consumed-sample counter, rate,
 /// samples): [`enqueue_if_current`] bound to that read.
-type EnqueueGate = Box<dyn FnMut(&Player, &Arc<AtomicU64>, u32, Vec<f32>) -> Enqueue>;
+pub(super) type EnqueueGate = Box<dyn FnMut(&Player, &Arc<AtomicU64>, u32, Vec<f32>) -> Enqueue>;
 
 impl ReadOutput {
-    fn new(
+    pub(super) fn new(
         sink: Arc<Player>,
         history: Option<Arc<dyn HistoryStore>>,
         gate: Option<EnqueueGate>,
@@ -352,7 +352,7 @@ impl ReadOutput {
         Self::with_budget(sink, history, gate, MAX_READ_AUDIO_SECS)
     }
 
-    fn with_budget(
+    pub(super) fn with_budget(
         sink: Arc<Player>,
         history: Option<Arc<dyn HistoryStore>>,
         gate: Option<EnqueueGate>,
@@ -376,37 +376,37 @@ impl ReadOutput {
     }
 
     /// A continuation begins: it gets the read's whole audio budget.
-    fn begin_segment(&mut self) {
+    pub(super) fn begin_segment(&mut self) {
         self.prep.received_secs = 0.0;
     }
 
     /// Why audio stopped being queued (the read was stopped, or its engine
     /// switched or unloaded), if it did.
-    fn refused(&self) -> Option<&Enqueue> {
+    pub(super) fn refused(&self) -> Option<&Enqueue> {
         self.sender.refused.as_ref()
     }
 
-    fn gauge(&self) -> QueueGauge {
+    pub(super) fn gauge(&self) -> QueueGauge {
         self.sender.gauge.clone()
     }
 
-    fn played(&self) -> Arc<AtomicU64> {
+    pub(super) fn played(&self) -> Arc<AtomicU64> {
         Arc::clone(&self.sender.gauge.played)
     }
 
-    fn appended(&self) -> u64 {
+    pub(super) fn appended(&self) -> u64 {
         self.sender.gauge.appended.load(Ordering::Relaxed)
     }
 
-    fn queued_secs(&self) -> f32 {
+    pub(super) fn queued_secs(&self) -> f32 {
         self.sender.gauge.queued_secs()
     }
 
-    fn queued_ahead_secs(&self) -> f32 {
+    pub(super) fn queued_ahead_secs(&self) -> f32 {
         self.sender.gauge.ahead_secs()
     }
 
-    fn begin_chunk(&mut self) {
+    pub(super) fn begin_chunk(&mut self) {
         self.prep.begin_chunk();
     }
 
@@ -416,11 +416,11 @@ impl ReadOutput {
     /// nothing to play (no audio yet, audio that resampled to no sample, or
     /// a start still gathering for the crossfade). The player has played
     /// some of the chunk once it consumed past this.
-    fn chunk_start(&self) -> Option<u64> {
+    pub(super) fn chunk_start(&self) -> Option<u64> {
         self.prep.joiner.chunk_start()
     }
 
-    fn push(
+    pub(super) fn push(
         &mut self,
         samples: &[f32],
         rate: u32,
@@ -436,7 +436,7 @@ impl ReadOutput {
         pushed
     }
 
-    fn finish_chunk(&mut self) {
+    pub(super) fn finish_chunk(&mut self) {
         let Some(rate) = self.prep.rate() else {
             return;
         };
@@ -455,7 +455,7 @@ impl ReadOutput {
         }
     }
 
-    fn flush(&mut self) {
+    pub(super) fn flush(&mut self) {
         let ready = self.prep.flush();
         if let Some(rate) = self.prep.rate() {
             let _ = self.sender.send(ready, rate);
@@ -464,7 +464,7 @@ impl ReadOutput {
 
     /// The text read so far is over: its audio becomes a history entry
     /// with `text`, saved by the history worker.
-    fn save_history(&mut self, text: String) {
+    pub(super) fn save_history(&mut self, text: String) {
         let own_tail = self.prep.end_text();
         if let (Some(rate), None) = (self.prep.rate(), self.sender.refused.as_ref()) {
             self.sender.record(&own_tail, rate);
@@ -503,7 +503,7 @@ impl AudioSender {
     }
 
     /// Hands `samples` to the history worker (see [`HistoryWriter`]).
-    fn record(&mut self, samples: &[f32], rate: u32) {
+    pub(super) fn record(&mut self, samples: &[f32], rate: u32) {
         if let Some(history) = self.history.as_mut() {
             history.record(samples, rate);
         }
@@ -511,7 +511,7 @@ impl AudioSender {
 }
 
 /// Where a read's history goes: the history manager in the app.
-trait HistoryStore: Send + Sync {
+pub(super) trait HistoryStore: Send + Sync {
     /// A new file for a text's audio.
     fn begin(&self, sample_rate: u32) -> anyhow::Result<HistorySpool>;
     /// Adds the finished file to the history with its text.
@@ -530,9 +530,9 @@ impl HistoryStore for HistoryManager {
 
 /// Jobs the history worker can have waiting: about 16 s of audio in
 /// [`PUSH_BLOCK_SECS`] blocks.
-const HISTORY_QUEUE_JOBS: usize = 64;
+pub(super) const HISTORY_QUEUE_JOBS: usize = 64;
 
-enum HistoryJob {
+pub(super) enum HistoryJob {
     Audio(Vec<f32>, u32),
     /// The text so far is over: save its audio under this text.
     Save(String),
@@ -543,17 +543,17 @@ enum HistoryJob {
 /// run with the HTTP body open and the dispatch permit held). If the queue
 /// fills, the history of the rest of the read is dropped instead of
 /// waiting, and the read goes on.
-struct HistoryWriter {
+pub(super) struct HistoryWriter {
     tx: mpsc::SyncSender<HistoryJob>,
-    abandoned: Arc<AtomicBool>,
+    pub(super) abandoned: Arc<AtomicBool>,
 }
 
 impl HistoryWriter {
-    fn spawn(store: Arc<dyn HistoryStore>) -> Self {
+    pub(super) fn spawn(store: Arc<dyn HistoryStore>) -> Self {
         Self::spawn_with_capacity(store, HISTORY_QUEUE_JOBS)
     }
 
-    fn spawn_with_capacity(store: Arc<dyn HistoryStore>, capacity: usize) -> Self {
+    pub(super) fn spawn_with_capacity(store: Arc<dyn HistoryStore>, capacity: usize) -> Self {
         let (tx, rx) = mpsc::sync_channel(capacity);
         let abandoned = Arc::new(AtomicBool::new(false));
         let worker_abandoned = Arc::clone(&abandoned);
@@ -561,11 +561,11 @@ impl HistoryWriter {
         Self { tx, abandoned }
     }
 
-    fn record(&mut self, samples: &[f32], rate: u32) {
+    pub(super) fn record(&mut self, samples: &[f32], rate: u32) {
         self.send(HistoryJob::Audio(samples.to_vec(), rate));
     }
 
-    fn save(&mut self, text: String) {
+    pub(super) fn save(&mut self, text: String) {
         self.send(HistoryJob::Save(text));
     }
 
@@ -591,7 +591,7 @@ impl HistoryWriter {
 /// is over. A failure drops that text's history (logged), never the read.
 /// Once the read gave its history up, whatever is left is discarded (an
 /// unfinished file is deleted when dropped).
-fn history_worker(
+pub(super) fn history_worker(
     rx: mpsc::Receiver<HistoryJob>,
     store: &dyn HistoryStore,
     abandoned: &AtomicBool,
@@ -644,7 +644,7 @@ fn history_worker(
 /// back until more audio (or the end of the read) shows whether it is the
 /// end of its chunk.
 #[derive(Default)]
-struct ChunkJoiner {
+pub(super) struct ChunkJoiner {
     /// Held back: the end of the audio so far.
     tail: Vec<f32>,
     /// `tail` ends the previous chunk and still has to be crossfaded into
@@ -662,7 +662,7 @@ struct ChunkJoiner {
 
 impl ChunkJoiner {
     /// A new chunk starts: what is held back ends the previous one.
-    fn begin_chunk(&mut self) {
+    pub(super) fn begin_chunk(&mut self) {
         self.at_boundary = !self.tail.is_empty();
         self.chunk_start = None;
     }
@@ -672,12 +672,12 @@ impl ChunkJoiner {
     /// Samples before it are only the previous chunk's. `None` until the
     /// chunk has audio placed in the stream (a start shorter than the
     /// crossfade is placed when the chunk ends).
-    fn chunk_start(&self) -> Option<u64> {
+    pub(super) fn chunk_start(&self) -> Option<u64> {
         self.chunk_start
     }
 
     /// Takes a piece of the current chunk; returns the audio ready to play.
-    fn push(&mut self, samples: &[f32]) -> Vec<f32> {
+    pub(super) fn push(&mut self, samples: &[f32]) -> Vec<f32> {
         if self.at_boundary {
             self.head.extend_from_slice(samples);
             if self.head.len() < CROSSFADE_SAMPLES {
@@ -694,7 +694,7 @@ impl ChunkJoiner {
 
     /// The current chunk ended: a start shorter than the crossfade is
     /// blended now. Returns the audio ready to play.
-    fn finish_chunk(&mut self) -> Vec<f32> {
+    pub(super) fn finish_chunk(&mut self) -> Vec<f32> {
         if self.at_boundary && !self.head.is_empty() {
             return self.cross_boundary();
         }
@@ -702,7 +702,7 @@ impl ChunkJoiner {
     }
 
     /// End of the read: whatever is held back.
-    fn flush(&mut self) -> Vec<f32> {
+    pub(super) fn flush(&mut self) -> Vec<f32> {
         if self.at_boundary && !self.head.is_empty() && self.chunk_start.is_none() {
             self.chunk_start = Some(self.emitted + self.tail.len() as u64);
         }
@@ -748,7 +748,7 @@ impl ChunkJoiner {
 /// Linear crossfade: blend `prev_tail` into the beginning of `samples`.
 /// If `samples` is shorter than `prev_tail`, only the overlapping portion is blended
 /// and the non-overlapping prefix of `prev_tail` is prepended.
-fn apply_crossfade(prev_tail: &[f32], samples: &mut Vec<f32>) {
+pub(super) fn apply_crossfade(prev_tail: &[f32], samples: &mut Vec<f32>) {
     let overlap = prev_tail.len().min(samples.len());
     for i in 0..overlap {
         let t = (i + 1) as f32 / (overlap + 1) as f32;

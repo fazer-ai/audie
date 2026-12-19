@@ -6,7 +6,7 @@ use super::*;
 /// What the synthesis loop tells the overlay text updater about a chunk,
 /// with positions in the read's stream of samples sent to the player.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum ChunkAudio {
+pub(super) enum ChunkAudio {
     /// The chunk's audio starts at this sample.
     Started(usize, u64),
     /// The chunk's audio ends at this sample.
@@ -15,20 +15,20 @@ enum ChunkAudio {
 
 /// What the overlay text updater follows: where each chunk starts and
 /// ends, and how many samples the player consumed.
-struct OverlayFeed {
-    rx: mpsc::Receiver<ChunkAudio>,
-    played: Arc<AtomicU64>,
+pub(super) struct OverlayFeed {
+    pub(super) rx: mpsc::Receiver<ChunkAudio>,
+    pub(super) played: Arc<AtomicU64>,
 }
 
 /// A chunk with audio, in the order it reached the player.
 #[derive(Debug, Clone, PartialEq)]
-struct OverlayEntry {
+pub(super) struct OverlayEntry {
     index: usize,
     start: u64,
     end: Option<u64>,
 }
 
-fn apply_chunk_audio(message: ChunkAudio, entries: &mut Vec<OverlayEntry>) {
+pub(super) fn apply_chunk_audio(message: ChunkAudio, entries: &mut Vec<OverlayEntry>) {
     match message {
         ChunkAudio::Started(index, start) => entries.push(OverlayEntry {
             index,
@@ -47,13 +47,13 @@ fn apply_chunk_audio(message: ChunkAudio, entries: &mut Vec<OverlayEntry>) {
 /// last one whose first sample was consumed (`start` is that sample's
 /// zero-based position, so the count must be past it). A pause or an
 /// underrun exactly at a seam leaves the previous entry playing.
-fn playing_entry(entries: &[OverlayEntry], played: u64) -> Option<usize> {
+pub(super) fn playing_entry(entries: &[OverlayEntry], played: u64) -> Option<usize> {
     entries.iter().rposition(|e| e.start < played)
 }
 
 /// Whether the player ran out of audio: it consumed everything of the last
 /// chunk that arrived, and that chunk is complete.
-fn player_starved(entries: &[OverlayEntry], played: u64) -> bool {
+pub(super) fn player_starved(entries: &[OverlayEntry], played: u64) -> bool {
     entries
         .last()
         .and_then(|e| e.end)
@@ -67,9 +67,9 @@ fn player_starved(entries: &[OverlayEntry], played: u64) -> bool {
 /// emitted) or after (and its cleanup, or the newer read's show, comes
 /// later).
 #[derive(Clone)]
-struct ReadOwner {
-    requests: Arc<RequestState>,
-    request_id: u64,
+pub(super) struct ReadOwner {
+    pub(super) requests: Arc<RequestState>,
+    pub(super) request_id: u64,
 }
 
 impl ReadOwner {
@@ -85,13 +85,13 @@ impl ReadOwner {
 /// continuation (or a later one) starts playing: a late overlay update
 /// about an earlier text never clears the label of the next. Nothing is
 /// emitted once the read no longer owns the request.
-struct UpNext {
+pub(super) struct UpNext {
     owner: ReadOwner,
     pending: Mutex<Option<usize>>,
 }
 
 impl UpNext {
-    fn new(owner: ReadOwner) -> Self {
+    pub(super) fn new(owner: ReadOwner) -> Self {
         Self {
             owner,
             pending: Mutex::new(None),
@@ -99,7 +99,7 @@ impl UpNext {
     }
 
     /// Continuation `segment` was found: show "Up next".
-    fn announce(&self, segment: usize, host: &dyn ReadHost) {
+    pub(super) fn announce(&self, segment: usize, host: &dyn ReadHost) {
         let mut pending = self.pending.lock().unwrap_or_else(|p| p.into_inner());
         *pending = Some(segment);
         self.owner.emit(|| host.emit_continuation(true));
@@ -107,7 +107,7 @@ impl UpNext {
 
     /// Text `segment` started playing (or was given up): the label goes
     /// away if it stood for it or for an earlier one.
-    fn started(&self, segment: usize, host: &dyn ReadHost) {
+    pub(super) fn started(&self, segment: usize, host: &dyn ReadHost) {
         let mut pending = self.pending.lock().unwrap_or_else(|p| p.into_inner());
         if pending.is_some_and(|p| p <= segment) {
             *pending = None;
@@ -122,7 +122,7 @@ impl UpNext {
 /// chunk starts playing, so the overlay shows the text being read aloud.
 /// A pause or an underrun stops the player's count, and the overlay with it.
 #[allow(clippy::too_many_arguments)]
-fn overlay_text_updater(
+pub(super) fn overlay_text_updater(
     feed: OverlayFeed,
     texts: &Mutex<Vec<OverlayChunk>>,
     up_next: &UpNext,

@@ -5,20 +5,20 @@ use super::*;
 
 /// Soft target for the first chunk, kept small so chunk-1 synthesis finishes
 /// quickly and playback starts almost immediately.
-const FIRST_CHUNK_TARGET_CHARS: usize = 60;
+pub(super) const FIRST_CHUNK_TARGET_CHARS: usize = 60;
 
 /// Chunk sizes after the ramp: the soft target, the length past which a
 /// sentence is split, and how long a join of short sentences may get.
 #[derive(Clone, Copy, Debug)]
-struct ChunkLimits {
-    target: usize,
-    hard_limit: usize,
-    join_soft_limit: usize,
+pub(super) struct ChunkLimits {
+    pub(super) target: usize,
+    pub(super) hard_limit: usize,
+    pub(super) join_soft_limit: usize,
 }
 
 /// For engines that return each chunk whole: a chunk must be synthesized
 /// before it plays, so chunks stay short.
-const BUFFERED_CHUNK_LIMITS: ChunkLimits = ChunkLimits {
+pub(super) const BUFFERED_CHUNK_LIMITS: ChunkLimits = ChunkLimits {
     target: 260,
     hard_limit: 320,
     join_soft_limit: 380,
@@ -27,7 +27,7 @@ const BUFFERED_CHUNK_LIMITS: ChunkLimits = ChunkLimits {
 /// For engines that stream: a chunk starts playing with its first audio, so
 /// after the ramp a chunk can hold one or two whole sentences (fewer
 /// boundaries, steadier prosody). Kept close to the buffered limits.
-const STREAMING_CHUNK_LIMITS: ChunkLimits = ChunkLimits {
+pub(super) const STREAMING_CHUNK_LIMITS: ChunkLimits = ChunkLimits {
     target: 360,
     hard_limit: 440,
     join_soft_limit: 480,
@@ -37,7 +37,7 @@ const STREAMING_CHUNK_LIMITS: ChunkLimits = ChunkLimits {
 /// before it, so its synthesis overlaps playback of the earlier chunks instead
 /// of starving the player. Jumping straight from a short first chunk to a
 /// full-size one causes audible stalls on near-realtime CPUs.
-fn chunk_target_chars(
+pub(super) fn chunk_target_chars(
     chars_already_chunked: usize,
     shorten_first_chunk: bool,
     limits: ChunkLimits,
@@ -53,14 +53,14 @@ fn chunk_target_chars(
     chars_already_chunked.clamp(FIRST_CHUNK_TARGET_CHARS / 2, limits.target)
 }
 
-fn chunked_chars(chunks: &[String]) -> usize {
+pub(super) fn chunked_chars(chunks: &[String]) -> usize {
     chunks.iter().map(String::len).sum()
 }
 
 /// Pushes `text` as one or more chunks. While the ramp is active, text longer
 /// than the current target is split at a natural clause boundary (never
 /// mid-word) so early chunks stay small enough to keep playback fed.
-fn push_ramped_chunk(
+pub(super) fn push_ramped_chunk(
     chunks: &mut Vec<String>,
     text: &str,
     shorten_first_chunk: bool,
@@ -86,14 +86,14 @@ fn push_ramped_chunk(
 }
 
 #[cfg(test)]
-fn split_text_for_playback(text: &str, shorten_first_chunk: bool) -> Vec<String> {
+pub(super) fn split_text_for_playback(text: &str, shorten_first_chunk: bool) -> Vec<String> {
     split_text_with_limits(text, shorten_first_chunk, BUFFERED_CHUNK_LIMITS, &[], &[])
 }
 
 /// Splits `text` into the chunks of a read with `limits`, never inside a
 /// term of the pronunciation dictionary (`protected`), a dotted token or,
 /// a span a normalizer of `normalizer_languages` reads as one piece.
-fn split_text_with_limits(
+pub(super) fn split_text_with_limits(
     text: &str,
     shorten_first_chunk: bool,
     limits: ChunkLimits,
@@ -126,7 +126,7 @@ fn split_text_with_limits(
 
 /// [`split_normalized`], with the first chunk ending at the first pause
 /// after [`FIRST_PAUSE_MIN_WORDS`] when the first chunk is shortened.
-fn split_with_short_start(
+pub(super) fn split_with_short_start(
     text: &str,
     shorten_first_chunk: bool,
     limits: ChunkLimits,
@@ -150,11 +150,11 @@ fn split_with_short_start(
 /// The first chunk is synthesized whole before the first sound, so it ends
 /// at the first pause (a sentence or clause mark) once about this many
 /// words are behind it.
-const FIRST_PAUSE_MIN_WORDS: usize = 6;
+pub(super) const FIRST_PAUSE_MIN_WORDS: usize = 6;
 
 /// Past this many characters without such a pause, the first chunk falls
 /// back to the size target ([`FIRST_CHUNK_TARGET_CHARS`]).
-const FIRST_PAUSE_MAX_CHARS: usize = 120;
+pub(super) const FIRST_PAUSE_MAX_CHARS: usize = 120;
 
 /// Where the first chunk ends: just past the first pause with at least
 /// [`FIRST_PAUSE_MIN_WORDS`] words before it. Words are counted the way
@@ -166,7 +166,7 @@ const FIRST_PAUSE_MAX_CHARS: usize = 120;
 /// bytes), or nothing after it. A pause inside brackets does not count,
 /// and the closing bracket does. Closing quotes right after the pause stay
 /// with it.
-fn first_pause_cut(text: &str, max_bytes: usize) -> Option<usize> {
+pub(super) fn first_pause_cut(text: &str, max_bytes: usize) -> Option<usize> {
     let mut halves = 0usize;
     let mut in_word = false;
     let mut depth = 0usize;
@@ -219,7 +219,7 @@ fn first_pause_cut(text: &str, max_bytes: usize) -> Option<usize> {
 }
 
 /// `idx` moved past the closing quotes and brackets that start at it.
-fn past_closers(text: &str, idx: usize) -> usize {
+pub(super) fn past_closers(text: &str, idx: usize) -> usize {
     let rest = &text[idx..];
     let closers = rest
         .char_indices()
@@ -230,7 +230,7 @@ fn past_closers(text: &str, idx: usize) -> usize {
 
 /// Characters of scripts written without spaces between words: CJK
 /// ideographs, kana and the full-width marks.
-fn is_spaceless_script(ch: char) -> bool {
+pub(super) fn is_spaceless_script(ch: char) -> bool {
     matches!(ch as u32,
         0x3000..=0x30FF // CJK marks, hiragana, katakana
         | 0x3400..=0x4DBF // CJK extension A
@@ -241,8 +241,8 @@ fn is_spaceless_script(ch: char) -> bool {
 
 /// Stand-ins for the characters a splitter may cut at, from the Unicode
 /// private use area. Same order as [`MASK_TARGETS`].
-const MASK_BASE: u32 = 0xE000;
-const MASK_TARGETS: [char; 19] = [
+pub(super) const MASK_BASE: u32 = 0xE000;
+pub(super) const MASK_TARGETS: [char; 19] = [
     '.', ',', ';', ':', '!', '?', '…', ')', ']', ' ', '-', '。', '！', '？', '、', '，', '；',
     '：', '।',
 ];
@@ -251,7 +251,7 @@ const MASK_TARGETS: [char; 19] = [
 /// the terms of the dictionary rules, the `extra` spans, and the inner dots of dotted tokens
 /// (`fazer.ai`, `U.S.A.`, `3.5`, `e.g.`). `None` when there is nothing to
 /// protect, or when the text already holds a stand-in character.
-fn mask_protected_spans(
+pub(super) fn mask_protected_spans(
     text: &str,
     rules: &[crate::pronunciation::PronunciationRule],
     extra: Vec<(usize, usize)>,
@@ -308,7 +308,7 @@ fn mask_protected_spans(
 
 /// Overlapping spans joined into one (`1.2` and `2.3` of `1.2.3`), so a cut
 /// moved past a span never lands inside the next one.
-fn merge_overlapping_spans(mut spans: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+pub(super) fn merge_overlapping_spans(mut spans: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
     spans.sort_unstable();
     let mut merged: Vec<(usize, usize)> = Vec::with_capacity(spans.len());
     for (start, end) in spans {
@@ -323,7 +323,7 @@ fn merge_overlapping_spans(mut spans: Vec<(usize, usize)>) -> Vec<(usize, usize)
 /// Byte spans of the text being split that no cut may fall strictly
 /// inside. Splitters work on slices of that text and locate them by
 /// address.
-struct Protected<'a> {
+pub(super) struct Protected<'a> {
     text: &'a str,
     spans: &'a [(usize, usize)],
 }
@@ -368,7 +368,7 @@ impl Protected<'_> {
     }
 }
 
-fn unmask_char(ch: char) -> char {
+pub(super) fn unmask_char(ch: char) -> char {
     let code = ch as u32;
     if (MASK_BASE..MASK_BASE + MASK_TARGETS.len() as u32).contains(&code) {
         MASK_TARGETS[(code - MASK_BASE) as usize]
@@ -377,13 +377,13 @@ fn unmask_char(ch: char) -> char {
     }
 }
 
-fn unmask(text: &str) -> String {
+pub(super) fn unmask(text: &str) -> String {
     text.chars().map(unmask_char).collect()
 }
 
 /// Splits `normalized` into chunks, after the chunks already cut from the
 /// text before it (`chunks`), which the ramp counts as queued.
-fn split_normalized(
+pub(super) fn split_normalized(
     normalized: &str,
     shorten_first_chunk: bool,
     limits: ChunkLimits,
@@ -441,7 +441,7 @@ fn split_normalized(
 ///
 /// If no natural boundary is found, returns the whole text unsplit — a longer
 /// first chunk is preferable to a jarring mid-word break.
-fn split_at_clause_boundary(text: &str, target: usize) -> (String, Option<String>) {
+pub(super) fn split_at_clause_boundary(text: &str, target: usize) -> (String, Option<String>) {
     let search_limit = (target * 2).min(text.len());
     let min_pos = target / 2;
 
@@ -501,7 +501,7 @@ fn split_at_clause_boundary(text: &str, target: usize) -> (String, Option<String
     }
 }
 
-fn normalize_text_whitespace(text: &str) -> String {
+pub(super) fn normalize_text_whitespace(text: &str) -> String {
     let mut normalized = String::with_capacity(text.len());
     let mut in_whitespace = false;
 
@@ -520,7 +520,7 @@ fn normalize_text_whitespace(text: &str) -> String {
     normalized.trim().to_string()
 }
 
-fn split_into_sentences(text: &str) -> Vec<&str> {
+pub(super) fn split_into_sentences(text: &str) -> Vec<&str> {
     let mut sentences = Vec::new();
     let mut start = 0usize;
     let bytes = text.as_bytes();
@@ -569,7 +569,7 @@ fn split_into_sentences(text: &str) -> Vec<&str> {
     }
 }
 
-fn split_long_segment<'t>(
+pub(super) fn split_long_segment<'t>(
     segment: &'t str,
     target: usize,
     hard_limit: usize,
@@ -600,7 +600,7 @@ fn split_long_segment<'t>(
 }
 
 #[cfg(test)]
-fn find_split_index(text: &str, target: usize, hard_limit: usize) -> usize {
+pub(super) fn find_split_index(text: &str, target: usize, hard_limit: usize) -> usize {
     find_split_index_guarded(text, target, hard_limit, &Protected::NONE)
 }
 
@@ -608,7 +608,7 @@ fn find_split_index(text: &str, target: usize, hard_limit: usize) -> usize {
 /// before `hard_limit` (from `target / 2` on), else the hard limit itself.
 /// No cut falls inside a protected span: candidates inside one are skipped
 /// and the hard cut moves to its end.
-fn find_split_index_guarded(
+pub(super) fn find_split_index_guarded(
     text: &str,
     target: usize,
     hard_limit: usize,
@@ -661,20 +661,20 @@ fn find_split_index_guarded(
 
 /// Sentence ends: Latin marks, the full-width marks of Japanese and
 /// Chinese, and the danda of Hindi and other Indic scripts.
-fn is_sentence_boundary_char(ch: char) -> bool {
+pub(super) fn is_sentence_boundary_char(ch: char) -> bool {
     matches!(ch, '.' | '!' | '?' | '…') || is_spaceless_sentence_end(ch)
 }
 
 /// Sentence ends that need no space after them.
-fn is_spaceless_sentence_end(ch: char) -> bool {
+pub(super) fn is_spaceless_sentence_end(ch: char) -> bool {
     matches!(ch, '。' | '！' | '？' | '।')
 }
 
-fn is_clause_boundary_char(ch: char) -> bool {
+pub(super) fn is_clause_boundary_char(ch: char) -> bool {
     matches!(ch, ',' | ';' | ':' | '、' | '，' | '；' | '：')
 }
 
-fn is_punctuation_between_ascii_digits(text: &str, idx: usize, ch_len: usize) -> bool {
+pub(super) fn is_punctuation_between_ascii_digits(text: &str, idx: usize, ch_len: usize) -> bool {
     let ch = text[idx..idx + ch_len].chars().next();
     if !matches!(ch, Some('.' | ',')) {
         return false;
@@ -689,7 +689,7 @@ fn is_punctuation_between_ascii_digits(text: &str, idx: usize, ch_len: usize) ->
     )
 }
 
-fn adjust_split_index_for_numeric_connector(text: &str, idx: usize) -> usize {
+pub(super) fn adjust_split_index_for_numeric_connector(text: &str, idx: usize) -> usize {
     if idx == 0 || idx >= text.len() || !split_breaks_numeric_connector(text, idx) {
         return idx;
     }
@@ -715,7 +715,7 @@ fn adjust_split_index_for_numeric_connector(text: &str, idx: usize) -> usize {
     backward
 }
 
-fn split_breaks_numeric_connector(text: &str, idx: usize) -> bool {
+pub(super) fn split_breaks_numeric_connector(text: &str, idx: usize) -> bool {
     if idx == 0 || idx >= text.len() {
         return false;
     }
