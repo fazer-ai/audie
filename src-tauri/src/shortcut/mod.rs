@@ -21,7 +21,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_autostart::ManagerExt;
 
 use crate::settings::{
     self, get_settings, KeyboardImplementation, ModelUnloadTimeout, OverlayPosition,
@@ -886,12 +885,7 @@ pub fn change_autostart_setting(app: AppHandle, enabled: bool) -> Result<(), Str
     settings::update_settings(&app, |s| s.autostart_enabled = enabled);
 
     // Apply the autostart setting immediately
-    let autostart_manager = app.autolaunch();
-    if enabled {
-        let _ = autostart_manager.enable();
-    } else {
-        let _ = autostart_manager.disable();
-    }
+    crate::app_identity::apply_autostart(&app, enabled);
 
     // Notify frontend
     let _ = app.emit(

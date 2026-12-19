@@ -35,6 +35,57 @@ pub fn is_dev() -> bool {
     identifier() == DEV_IDENTIFIER
 }
 
+/// The process name of the dev app on Linux. The release's Wayland
+/// shortcut is `pkill -USR2 -n fazer-ai-reader`, which matches the process
+/// name, and `tauri dev` runs the same binary name: without this, the
+/// shortcut would reach the dev app whenever it started last.
+#[cfg(target_os = "linux")]
+pub const DEV_PROCESS_NAME: &std::ffi::CStr = c"reader-dev";
+
+/// Renames the dev app's process on Linux (see [`DEV_PROCESS_NAME`]). Call
+/// it on the main thread, whose name is the process name.
+pub fn rename_dev_process() {
+    #[cfg(target_os = "linux")]
+    if is_dev() {
+        // SAFETY: PR_SET_NAME reads a NUL-terminated string of at most 16
+        // bytes, which DEV_PROCESS_NAME is.
+        let result = unsafe {
+            libc::prctl(
+                libc::PR_SET_NAME,
+                DEV_PROCESS_NAME.as_ptr() as libc::c_ulong,
+                0 as libc::c_ulong,
+                0 as libc::c_ulong,
+                0 as libc::c_ulong,
+            )
+        };
+        if result != 0 {
+            // Before the logger starts, so stderr.
+            eprintln!(
+                "could not rename the dev process: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+    }
+}
+
+/// Turns the login item on or off. The dev app never touches it: its
+/// executable lives in the Cargo target folder, which a later release or
+/// `--debug` build overwrites, so a dev login item could start a release
+/// at the next login.
+pub fn apply_autostart(app: &tauri::AppHandle, enabled: bool) {
+    use tauri_plugin_autostart::ManagerExt;
+    if is_dev() {
+        log::info!("the dev app leaves the login item alone (autostart_enabled={enabled})");
+        return;
+    }
+    let manager = app.autolaunch();
+    let _ = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -45,5 +96,15 @@ mod tests {
             serde_json::from_str(include_str!("../tauri.dev.conf.json")).unwrap();
         assert_eq!(release["identifier"], super::RELEASE_IDENTIFIER);
         assert_eq!(dev["identifier"], super::DEV_IDENTIFIER);
+    }
+
+    /// `pkill -n fazer-ai-reader` (the Wayland shortcut in README.md) must
+    /// not match the dev app, and Linux keeps 15 bytes of a process name.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_dev_process_name_is_not_matched_by_the_release_shortcut() {
+        let name = super::DEV_PROCESS_NAME.to_str().unwrap();
+        assert!(name.len() <= 15, "{name}");
+        assert!(!name.contains("fazer-ai-reader"), "{name}");
     }
 }

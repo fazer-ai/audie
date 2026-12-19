@@ -84,7 +84,7 @@ pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
     let (settings_accelerator, quit_accelerator) = (Some("Ctrl+,"), Some("Ctrl+Q"));
 
     // Create common menu items
-    let version_label = if cfg!(debug_assertions) {
+    let version_label = if crate::app_identity::is_dev() {
         format!("fazer.ai reader v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
         format!("fazer.ai reader v{}", env!("CARGO_PKG_VERSION"))

@@ -56,7 +56,7 @@ use tauri::image::Image;
 
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, Manager};
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_log::{Builder as LogBuilder, RotationStrategy, Target, TargetKind};
 
 use crate::settings::get_settings;
@@ -320,17 +320,9 @@ fn initialize_core_logic(
         tray::set_tray_visibility(app_handle, false);
     }
 
-    // Get the autostart manager and configure based on user setting
-    let autostart_manager = app_handle.autolaunch();
+    // Sync the login item with the user's setting
     let settings = settings::get_settings(app_handle);
-
-    if settings.autostart_enabled {
-        // Enable autostart if user has opted in
-        let _ = autostart_manager.enable();
-    } else {
-        // Disable autostart if user has opted out
-        let _ = autostart_manager.disable();
-    }
+    app_identity::apply_autostart(app_handle, settings.autostart_enabled);
 
     // Create the speaking overlay window (hidden by default)
     utils::create_speaking_overlay(app_handle);
@@ -493,6 +485,7 @@ pub fn run() {
     // gives the dev app its own (see `app_identity`).
     let context = tauri::generate_context!();
     app_identity::init(&context.config().identifier);
+    app_identity::rename_dev_process();
 
     let builder = tauri::Builder::default()
         .device_event_filter(tauri::DeviceEventFilter::Always)
