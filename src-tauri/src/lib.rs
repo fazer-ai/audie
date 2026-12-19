@@ -22,6 +22,10 @@ mod signal_handle;
 pub mod smoke;
 mod text_normalization;
 mod text_rules;
+// The speech highlight contract: its consumers land in the packages that
+// build on it, until then most of it is unused outside tests.
+#[allow(dead_code, unused_imports)]
+mod timeline;
 mod tray;
 mod tray_i18n;
 mod updates;
@@ -34,7 +38,7 @@ mod utils;
 pub use model_families::apple_system::macos::{probe as mac_voice_probe, Probe as MacVoiceProbe};
 
 use cli::CliArgs;
-use tauri_specta::{collect_commands, Builder};
+use tauri_specta::{collect_commands, collect_events, Builder};
 
 pub use action_coordinator::ActionCoordinator;
 use env_filter::Builder as EnvFilterBuilder;
@@ -318,9 +322,16 @@ fn trigger_update_check(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Commands the webview can invoke, with their TypeScript bindings.
+/// Commands the webview can invoke and the typed events it can listen to,
+/// with their TypeScript bindings.
 fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![
+    let builder = Builder::<tauri::Wry>::new().events(collect_events![
+        timeline::ReadingSegment,
+        timeline::ChunkTimeline,
+        timeline::ReadingProgress,
+        timeline::ReadingEnded,
+    ]);
+    builder.commands(collect_commands![
         shortcut::change_binding,
         shortcut::reset_binding,
         shortcut::change_audio_feedback_setting,
@@ -505,7 +516,9 @@ pub fn run() {
             Some(vec![]),
         ))
         .manage(cli_args.clone())
+        .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app| {
+            specta_builder.mount_events(app);
             // Before any typed settings read-modify-write: those drop fields
             // they do not know, such as a plaintext key from an earlier build.
             settings::migrate_settings_file(app.handle());
@@ -569,7 +582,6 @@ pub fn run() {
             }
             _ => {}
         })
-        .invoke_handler(specta_builder.invoke_handler())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
