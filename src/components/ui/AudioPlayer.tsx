@@ -235,12 +235,19 @@ export const AudioPlayer = React.forwardRef<
       if (!audio || !isFinite(seconds)) return;
       const time = Math.max(0, seconds);
       if (!src) {
-        if (isLoading || !onLoadRequest) return;
+        if (!onLoadRequest) return;
+        // The latest request wins, even while an earlier one loads.
         pendingSeekRef.current = time;
-        loadAndPlay().catch((error) => {
-          console.error("Playback failed:", error);
-        });
+        if (!isLoading) {
+          loadAndPlay().catch((error) => {
+            console.error("Playback failed:", error);
+          });
+        }
         return;
+      }
+      if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
+        // Applied when the metadata arrives, which also resets the time.
+        pendingSeekRef.current = time;
       }
       audio.currentTime = time;
       setCurrentTime(time);

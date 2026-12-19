@@ -341,6 +341,10 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     light(seconds.current);
   }, [light]);
 
+  // Without word timings (the text was rewritten, or could not be mapped)
+  // a click only reaches the start of its sentence, so no word-level hint.
+  const hasWords = timeline?.chunks.some((c) => c.words.length > 0) ?? false;
+
   const handleWordClick = useCallback(
     (offset: number) => {
       if (!timeline || hasTextSelection()) return;
@@ -431,9 +435,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               onOffsetClick={handleWordClick}
             />
           </p>
-          <p className="text-xs text-text/50">
-            {t("settings.history.clickToSeek")}
-          </p>
+          {hasWords && (
+            <p className="text-xs text-text/50">
+              {t("settings.history.clickToSeek")}
+            </p>
+          )}
         </div>
       ) : (
         <p className="italic text-text/90 text-sm pb-2 select-text cursor-text">
@@ -443,7 +449,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       <AudioPlayer
         ref={player}
         onLoadRequest={handleLoadAudio}
-        onTimeChange={timeline ? handleTimeChange : undefined}
+        onTimeChange={handleTimeChange}
         className="w-full"
       />
     </div>

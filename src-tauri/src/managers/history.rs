@@ -548,7 +548,14 @@ impl HistoryManager {
         let file_name = history_file_name(now);
         let title = self.format_timestamp_title(timestamp);
         store_spooled(&self.audio_dir, &file_name, spool, timeline.as_ref())?;
-        self.save_to_database(file_name, timestamp, title, transcription_text)?;
+        if let Err(e) =
+            self.save_to_database(file_name.clone(), timestamp, title, transcription_text)
+        {
+            // Without a row, nothing would ever delete these files: not the
+            // retention cleanup, and not the orphan sweep (the WAV is there).
+            remove_entry_files(&self.audio_dir, &file_name);
+            return Err(e);
+        }
         self.cleanup_old_entries()?;
         if let Err(e) = self.app_handle.emit("history-updated", ()) {
             error!("Failed to emit history-updated event: {}", e);

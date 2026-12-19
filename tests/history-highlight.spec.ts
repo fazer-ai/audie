@@ -199,12 +199,26 @@ test.describe("History highlight (mocked Tauri backend)", () => {
 
   test("the highlight follows the audio as it plays", async ({ page }) => {
     await openHistory(page);
-    await page.getByRole("button", { name: "Play" }).click();
-    await expect(litWord(page)).toHaveText("Uma");
-    await expect(litWord(page)).toHaveText("frase.", { timeout: 5000 });
-    await expect(litSentence(page)).toHaveText(["Outra", " frase."], {
-      timeout: 5000,
+    // Every word lit while it plays, sampled more often than a word lasts.
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as any).__litWords = seen;
+      setInterval(() => {
+        const lit = document.querySelector(
+          "[data-testid=history-highlighted-text] .hl-word",
+        );
+        const word = lit
+          ? `${lit.textContent}@${lit.getAttribute("data-start")}`
+          : null;
+        if (word && seen[seen.length - 1] !== word) seen.push(word);
+      }, 20);
     });
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__litWords), {
+        timeout: 10000,
+      })
+      .toEqual(["Uma@0", "frase.@4", "Outra@11", "frase.@17"]);
   });
 
   test("a click on a word moves the audio there and plays", async ({
@@ -241,6 +255,29 @@ test.describe("History highlight (mocked Tauri backend)", () => {
     await expect.poll(() => audioTime(page)).toBeGreaterThan(0);
     await moveAudio(page, 0.2);
     await expect(litSentence(page)).toHaveText("Uma frase.");
+    await expect(litWord(page)).toHaveCount(0);
+  });
+
+  test("a timeline without word timings shows the text but no word hint", async ({
+    page,
+  }) => {
+    await openHistory(page, {
+      get_history_timeline: {
+        ...TIMELINE,
+        chunks: TIMELINE.chunks.map((c) => ({
+          ...c,
+          words: [],
+          fallback: "llm_rewrite",
+        })),
+      },
+    });
+    await expect(
+      page.getByText("Click a word to listen from there."),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect.poll(() => audioTime(page)).toBeGreaterThan(0);
+    await moveAudio(page, 1.5);
+    await expect(litSentence(page)).toHaveText("Outra frase.");
     await expect(litWord(page)).toHaveCount(0);
   });
 
