@@ -1186,17 +1186,46 @@ fn recover_primary_language(stored: &Value, settings: &mut AppSettings) -> bool 
         .as_deref()
         .and_then(Lang::of_voice)
         .unwrap_or_else(|| {
-            initial_languages(
+            fallback_primary(
                 settings.selected_kokoro_voice.as_deref(),
                 settings.selected_language.as_deref(),
                 tauri_plugin_os::locale().as_deref(),
+                settings.secondary_language,
             )
-            .languages
-            .primary
         });
     warn!("Stored primary language is invalid, using {primary:?}");
     settings.primary_language = Some(primary);
     true
+}
+
+/// The primary language picked again without a primary voice: the first of
+/// the legacy voice, the legacy language, the system's language and pt-BR
+/// that detection tells apart from the kept second language, so the second
+/// language is not dropped as a copy of the first. With none, en-US, or
+/// pt-BR when the second language is English.
+fn fallback_primary(
+    voice: Option<&str>,
+    language: Option<&str>,
+    locale: Option<&str>,
+    secondary: Option<Lang>,
+) -> Lang {
+    let apart = |lang: &Lang| secondary.is_none_or(|second| second.detected_apart_from(*lang));
+    [
+        voice.map(str::trim).and_then(Lang::of_voice),
+        language.filter(|l| *l != "auto").and_then(Lang::from_tag),
+        locale.and_then(Lang::from_tag),
+        Some(Lang::PtBr),
+    ]
+    .into_iter()
+    .flatten()
+    .find(apart)
+    .unwrap_or(
+        if secondary.is_some_and(|s| !s.detected_apart_from(Lang::EnUs)) {
+            Lang::PtBr
+        } else {
+            Lang::EnUs
+        },
+    )
 }
 
 pub fn get_settings(app: &AppHandle) -> AppSettings {
@@ -2226,6 +2255,51 @@ mod tests {
         assert_eq!(settings.primary_voice.as_deref(), Some("pf_dora"));
         assert_eq!(settings.secondary_language, Some(Lang::EnUs));
         assert_eq!(settings.secondary_voice.as_deref(), Some("am_michael"));
+    }
+
+    #[test]
+    fn a_recovered_primary_language_differs_from_the_kept_second_language() {
+        let mut stored = stored_defaults();
+        stored["primary_language"] = serde_json::json!("xx-YY");
+        stored["primary_voice"] = Value::Null;
+        stored["secondary_language"] = serde_json::json!("pt-BR");
+        stored["secondary_voice"] = serde_json::json!("pf_dora");
+        // The legacy choice would pick Portuguese again.
+        stored["selected_kokoro_voice"] = serde_json::json!("pm_alex");
+        stored["selected_language"] = serde_json::json!("pt-BR");
+        let (settings, dirty) = settings_from_stored(Some(&stored));
+        assert!(dirty);
+        let primary = settings.primary_language.expect("a primary language");
+        assert!(primary.detected_apart_from(Lang::PtBr), "{primary:?}");
+        let choice = settings.read_languages();
+        assert_eq!(choice.languages.secondary, Some(Lang::PtBr));
+        assert_eq!(settings.secondary_voice.as_deref(), Some("pf_dora"));
+    }
+
+    #[test]
+    fn the_primary_fallback_skips_candidates_equal_to_the_second_language() {
+        // The legacy voice is Portuguese like the second language, so the
+        // legacy language is next.
+        assert_eq!(
+            fallback_primary(Some("pf_dora"), Some("es"), Some("pt-BR"), Some(Lang::PtBr)),
+            Lang::Es
+        );
+        // Both Englishes count as one language for detection.
+        assert_eq!(
+            fallback_primary(None, Some("en-GB"), Some("fr-FR"), Some(Lang::EnUs)),
+            Lang::Fr
+        );
+        // Every candidate is the second language: pick one apart from it.
+        assert_eq!(
+            fallback_primary(None, None, Some("pt-BR"), Some(Lang::PtBr)),
+            Lang::EnUs
+        );
+        assert_eq!(
+            fallback_primary(None, None, Some("en-US"), Some(Lang::EnGb)),
+            Lang::PtBr
+        );
+        // Without a second language, the first-start order is kept.
+        assert_eq!(fallback_primary(None, None, Some("es-ES"), None), Lang::Es);
     }
 
     #[test]
