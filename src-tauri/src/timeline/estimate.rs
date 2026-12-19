@@ -193,7 +193,15 @@ fn pause_of(gap: &str) -> f32 {
 
 /// Characters stripped from the edges of a word (its punctuation).
 fn is_edge_punct(c: char) -> bool {
-    !c.is_alphanumeric() && !matches!(c, '$' | '€' | '£' | '¥' | '%' | '&' | '@' | '#' | '+')
+    !c.is_alphanumeric()
+        && !is_combining_mark(c)
+        && !matches!(c, '$' | '€' | '£' | '¥' | '%' | '&' | '@' | '#' | '+')
+}
+
+/// A combining mark belongs to the letter before it (a decomposed accent).
+fn is_combining_mark(c: char) -> bool {
+    matches!(c as u32,
+        0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F)
 }
 
 /// The words of a spoken text, each with its weight and the pause after it.
@@ -476,6 +484,11 @@ mod tests {
         assert_eq!(ws[1].pause_after, 0.0);
         assert_eq!(words("J. R. Tolkien", Lang::EnUs), ["J.", "R.", "Tolkien"]);
         assert_eq!(words("— «olá» —", Lang::PtBr), ["olá"]);
+        // A decomposed accent stays with its letter.
+        assert_eq!(
+            words("um cafe\u{301}, por favor", Lang::PtBr),
+            ["um", "cafe\u{301}", "por", "favor"]
+        );
     }
 
     #[test]

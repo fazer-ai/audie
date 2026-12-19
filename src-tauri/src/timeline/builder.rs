@@ -279,7 +279,7 @@ impl ChunkTimelineBuilder {
     /// The timeline with what is known now: engine words when every part
     /// reported them, an estimate otherwise. Each call is a new revision.
     pub fn snapshot(&mut self) -> ChunkTimeline {
-        let span = 0..self.audio_len.max(self.expected_len());
+        let span = 0..self.delivered_len().max(self.expected_len());
         let timeline = self.build(span, None);
         self.revision += 1;
         timeline
@@ -289,7 +289,7 @@ impl ChunkTimelineBuilder {
     /// rate: the estimate is spread over its audible stretch. Without it,
     /// over all the audio delivered.
     pub fn finish(&mut self, samples: Option<&[f32]>) -> ChunkTimeline {
-        let len = samples.map_or(self.audio_len, |s| s.len() as u64);
+        let len = samples.map_or_else(|| self.delivered_len(), |s| s.len() as u64);
         let span = samples
             .and_then(|s| estimate::useful_range(s, self.read_rate))
             .map_or(0..len, |r| r.start as u64..r.end as u64);
@@ -300,6 +300,17 @@ impl ChunkTimelineBuilder {
         let timeline = self.build(span, Some(len));
         self.revision += 1;
         timeline
+    }
+
+    /// Where the delivered audio ends in the chunk: the furthest end of a
+    /// part, after its base, rate and placement.
+    fn delivered_len(&self) -> u64 {
+        self.parts
+            .values()
+            .filter(|p| p.audio_len > 0)
+            .map(|p| self.part_time(p, p.audio_len, p.rate.max(1)))
+            .max()
+            .unwrap_or(self.audio_len)
     }
 
     fn current_part(&mut self) -> &mut Part {
@@ -433,7 +444,9 @@ impl ChunkTimelineBuilder {
 
     /// The engine's words, when every part that speaks a word reported
     /// some, in the chunk's order.
-    fn engine_blocks(&self) -> Option<Vec<Block>> {
+    /// A part's audio end closes its last open word only once the part is
+    /// over: another part started after it, or the chunk is `finished`.
+    fn engine_blocks(&self, finished: bool) -> Option<Vec<Block>> {
         if self.parts.values().all(|p| p.words.is_empty()) {
             return None;
         }
@@ -447,8 +460,9 @@ impl ChunkTimelineBuilder {
         }
         // Each word with the end of its part's audio, when known.
         let mut timed: Vec<(Block, Option<u64>)> = Vec::new();
-        for part in self.parts.values() {
-            let part_end = (part.audio_len > 0)
+        for (index, part) in &self.parts {
+            let over = finished || self.current != Some(*index);
+            let part_end = (over && part.audio_len > 0)
                 .then(|| self.part_time(part, part.audio_len, part.rate.max(1)));
             for w in &part.words {
                 let Some(display) = self.part_to_display(part, &w.text) else {
@@ -510,7 +524,7 @@ impl ChunkTimelineBuilder {
         let (words, sentences) = match fallback {
             Some(_) => (Vec::new(), self.proportional_sentences(span)),
             None => {
-                let (blocks, source) = match self.engine_blocks() {
+                let (blocks, source) = match self.engine_blocks(len.is_some()) {
                     Some(blocks) => (blocks, TimingSource::Engine),
                     None => (self.estimated_blocks(span), TimingSource::Estimated),
                 };

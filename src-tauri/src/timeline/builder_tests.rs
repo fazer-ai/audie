@@ -312,6 +312,8 @@ fn engine_words_without_end_close_at_the_next_start() {
     );
     assert!(t.words.iter().all(|w| w.source == TimingSource::Engine));
     assert_eq!(times(&t.sentences), [(5800, Some(41_000))]);
+    // The chunk ends where its part's audio ends, after the part's base.
+    assert_eq!(t.end, Some(41_000));
 }
 
 #[test]
@@ -391,6 +393,8 @@ fn joined_parts_move_by_their_placement() {
         times(&t.words),
         [(3000, Some(8000)), (12_760, Some(17_760))]
     );
+    // The joined audio, not the sum of the parts before the join.
+    assert_eq!(t.end, Some(20_760));
 }
 
 #[test]
@@ -642,4 +646,39 @@ fn utf16_positions_count_surrogate_pairs() {
     assert_eq!(f.texts(&t.words), ["Olá", "mundo"]);
     // "Olá " is 4 units, the emoji 2, the space 1.
     assert_eq!(t.words[1].text_start, 7);
+}
+
+#[test]
+fn a_streaming_part_keeps_its_last_word_open_until_it_is_over() {
+    let display = "Um dois três.";
+    let f = Fixture::new(
+        plan(display, &[display]),
+        vec![as_written(display, Lang::PtBr, 0)],
+    );
+    let mut b = f.builder(24_000);
+    b.on_part(0, 0..1, 0, 24_000);
+    for (range, start) in [(0..2, 0u64), (3..7, 4800)] {
+        b.on_word(EngineWord {
+            text: range,
+            start,
+            end: None,
+            sample_rate: 24_000,
+        });
+    }
+    // The first buffer ends right where "dois" starts.
+    b.on_audio_len(4800, 24_000);
+    let t = b.snapshot();
+    assert_eq!(times(&t.words), [(0, Some(4800)), (4800, None)]);
+    b.on_word(EngineWord {
+        text: 8..13,
+        start: 9600,
+        end: None,
+        sample_rate: 24_000,
+    });
+    b.on_audio_len(9600, 24_000);
+    let t = b.finish(None);
+    assert_eq!(
+        times(&t.words),
+        [(0, Some(4800)), (4800, Some(9600)), (9600, Some(14_400))]
+    );
 }
