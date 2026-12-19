@@ -76,7 +76,6 @@ impl SpeechEngine for HostedEngine {
         &mut self,
         text: &str,
         voice: &str,
-        style_index: usize,
         speed: f32,
     ) -> Result<SynthesisResult, String> {
         let mut samples = Vec::new();
@@ -84,7 +83,6 @@ impl SpeechEngine for HostedEngine {
         self.synthesize_streaming(
             text,
             voice,
-            style_index,
             speed,
             &mut |piece, rate| {
                 sample_rate = rate;
@@ -102,7 +100,6 @@ impl SpeechEngine for HostedEngine {
         &mut self,
         text: &str,
         _voice: &str,
-        _style_index: usize,
         speed: f32,
         on_audio: &mut AudioSink<'_>,
         control: &StreamControl<'_>,
@@ -291,7 +288,6 @@ mod tests {
             .synthesize_streaming(
                 "Olá, mundo.",
                 "",
-                0,
                 1.0,
                 &mut |piece, rate| {
                     assert_eq!(rate, PCM_SAMPLE_RATE);
@@ -407,7 +403,7 @@ mod tests {
             has_room: &|| true,
         };
         let err = engine
-            .synthesize_streaming("oi", "", 0, 1.0, &mut |_, _| {}, &control)
+            .synthesize_streaming("oi", "", 1.0, &mut |_, _| {}, &control)
             .unwrap_err();
         assert_eq!(err, "cancelled");
         assert!(started.elapsed() < std::time::Duration::from_secs(1));

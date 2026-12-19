@@ -111,10 +111,9 @@ impl SpeechEngine for KokoroEngine {
         &mut self,
         text: &str,
         voice: &str,
-        style_index: usize,
         speed: f32,
     ) -> Result<SynthesisResult, String> {
-        self.synthesize_in(text, voice, None, style_index, speed)
+        self.synthesize_in(text, voice, None, speed)
     }
 
     fn synthesize_in(
@@ -122,7 +121,6 @@ impl SpeechEngine for KokoroEngine {
         text: &str,
         voice: &str,
         lang: Option<&str>,
-        style_index: usize,
         speed: f32,
     ) -> Result<SynthesisResult, String> {
         SynthesisEngine::synthesize(
@@ -130,7 +128,6 @@ impl SpeechEngine for KokoroEngine {
             text,
             Some(KokoroInferenceParams {
                 voice: voice.to_string(),
-                style_index: Some(style_index),
                 speed,
                 lang: lang.map(str::to_string),
             }),

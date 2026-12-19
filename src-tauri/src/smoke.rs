@@ -167,7 +167,7 @@ pub fn run(args: &SmokeArgs) -> Result<(usize, u32), String> {
     };
     let mut engine = Kokoro.load(&ctx)?;
     let voice = choose_voice(args.voice.as_deref(), &engine.list_voices())?;
-    let result = engine.synthesize(&args.text, &voice, 0, 1.0)?;
+    let result = engine.synthesize(&args.text, &voice, 1.0)?;
     check_audio(&result.samples, result.sample_rate)?;
     let spec = hound::WavSpec {
         channels: 1,

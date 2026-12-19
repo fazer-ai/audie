@@ -125,7 +125,6 @@ impl KokoroModel {
         text: &str,
         voice_name: &str,
         speed: f32,
-        style_idx_override: Option<usize>,
         espeak: &EspeakConfig,
         lang: Option<&str>,
     ) -> Result<Vec<f32>, KokoroError> {
@@ -137,9 +136,6 @@ impl KokoroModel {
             return Ok(vec![]);
         }
 
-        // Split into chunks if needed. Keep a stable style index so adjacent chunks
-        // don't change style/prosody based on chunk length.
-        let style_idx = style_idx_override.unwrap_or(ids.len());
         let estimated_samples = ids.len() * 300;
         let chunks = if ids.len() > MAX_PHONEME_LEN {
             log::debug!(
@@ -155,7 +151,9 @@ impl KokoroModel {
         let mut combined = Vec::with_capacity(estimated_samples);
 
         for chunk_ids in chunks.iter() {
-            let style = self.voice_store.get_style(voice_name, style_idx)?;
+            let style = self
+                .voice_store
+                .get_style(voice_name, style_row(chunk_ids.len()))?;
             let audio = self.synthesize_chunk(chunk_ids, &style, speed)?;
             if audio.is_empty() {
                 continue;
@@ -343,6 +341,13 @@ fn detect_speed_type(session: &Session) -> bool {
     true
 }
 
+/// The style row a chunk of `phoneme_count` phonemes uses. Voice packs hold
+/// one style vector per phoneme count, so n phonemes use row n - 1, as the
+/// reference KPipeline does (`pack[len(ps)-1]`).
+fn style_row(phoneme_count: usize) -> usize {
+    phoneme_count.saturating_sub(1)
+}
+
 /// Split phoneme IDs into chunks of at most `MAX_PHONEME_LEN`, preferring punctuation.
 fn split_chunks(ids: &[i64]) -> Vec<Vec<i64>> {
     let mut chunks = Vec::new();
@@ -389,4 +394,50 @@ fn append_with_crossfade(dst: &mut Vec<f32>, src: &[f32], crossfade_samples: usi
     }
 
     dst.extend_from_slice(&src[overlap..]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{split_chunks, style_row, MAX_PHONEME_LEN};
+    use crate::engines::kokoro::voices::VoiceStore;
+
+    /// A voice whose row i is filled with i, so a style tells its row.
+    fn numbered_voice_dir(rows: usize) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tts-rs-style-row-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let data: Vec<u8> = (0..rows)
+            .flat_map(|row| std::iter::repeat_n(row as f32, 256))
+            .flat_map(f32::to_le_bytes)
+            .collect();
+        std::fs::write(dir.join("pf_test.voice"), data).unwrap();
+        dir
+    }
+
+    #[test]
+    fn each_chunk_uses_the_row_of_its_own_phoneme_count() {
+        let dir = numbered_voice_dir(MAX_PHONEME_LEN);
+        let store = VoiceStore::load_dir(&dir).unwrap();
+        let row_of = |len: usize| store.get_style("pf_test", style_row(len)).unwrap()[0];
+
+        assert_eq!(row_of(1), 0.0);
+        assert_eq!(row_of(12), 11.0);
+        assert_eq!(row_of(MAX_PHONEME_LEN), (MAX_PHONEME_LEN - 1) as f32);
+
+        // A long sequence split in two: each chunk picks its own row, not the
+        // row of the whole sequence (which would clamp to the last one).
+        let ids: Vec<i64> = vec![50; MAX_PHONEME_LEN + 40];
+        let chunks = split_chunks(&ids);
+        assert!(chunks.len() > 1);
+        for chunk in &chunks {
+            assert_eq!(row_of(chunk.len()), (chunk.len() - 1) as f32);
+        }
+        assert_ne!(row_of(chunks[chunks.len() - 1].len()), row_of(ids.len()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_empty_chunk_uses_the_first_row() {
+        assert_eq!(style_row(0), 0);
+    }
 }

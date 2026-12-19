@@ -282,7 +282,6 @@ mod tests {
             &mut self,
             _: &str,
             _: &str,
-            _: usize,
             _: f32,
         ) -> Result<tts_rs::SynthesisResult, String> {
             Ok(tts_rs::SynthesisResult {

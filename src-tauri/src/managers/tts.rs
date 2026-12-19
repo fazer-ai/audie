@@ -1178,12 +1178,10 @@ impl TTSManager {
             }
 
             let total_chars: usize = chunks.iter().map(|c| c.len()).sum();
-            let style_index = estimate_kokoro_style_index(chunks.as_ref());
             debug!(
-                "TTS split into {} chunks ({} chars) (style_index={}, voices={:?}, normalize={})",
+                "TTS split into {} chunks ({} chars) (voices={:?}, normalize={})",
                 chunks.len(),
                 total_chars,
-                style_index,
                 reading.voices,
                 reading.normalize
             );
@@ -1205,7 +1203,6 @@ impl TTSManager {
                     streaming,
                     limits,
                     speed: tts_speed,
-                    style_index,
                     shorten_first_chunk,
                     reading,
                     companion: companion_slot,
@@ -1459,7 +1456,6 @@ struct ReadContext {
     streaming: bool,
     limits: ChunkLimits,
     speed: f32,
-    style_index: usize,
     shorten_first_chunk: bool,
     /// How the read speaks: its languages and the voice of each.
     reading: Reading,
@@ -1537,7 +1533,6 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
         streaming,
         limits,
         speed: tts_speed,
-        style_index,
         shorten_first_chunk,
         reading,
         companion,
@@ -1553,7 +1548,6 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
         mut chunks,
         source: mut chunk_source,
     } = first;
-    let mut shared_style_index = style_index;
     let mut total_chunks = chunks.len();
     let mut total_synth_secs = 0.0_f32;
     let mut started_playback = false;
@@ -1944,7 +1938,6 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
                     companion_ref,
                     &prepared.segments,
                     voices,
-                    shared_style_index,
                     tts_speed,
                     &mut on_audio,
                     &control,
@@ -2195,7 +2188,6 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
         chunks = next_chunks;
         chunk_source = next_source;
         total_chunks = chunks.len();
-        shared_style_index = estimate_kokoro_style_index(chunks.as_ref());
         // Each text gets the read's audio budget.
         output.begin_segment();
     }
@@ -3538,14 +3530,6 @@ fn ensure_companion(
     Some((offer, generation))
 }
 
-fn estimate_kokoro_style_index(chunks: &[String]) -> usize {
-    chunks
-        .iter()
-        .map(|chunk| chunk.chars().filter(|ch| !ch.is_whitespace()).count())
-        .sum::<usize>()
-        .max(1)
-}
-
 /// How a read speaks: its languages, whether each passage is spelled out by
 /// its language's normalizer, and the voice of each language.
 #[derive(Debug, Clone)]
@@ -3773,7 +3757,6 @@ fn synthesize_by_language(
     mut companion: Option<&mut dyn SpeechEngine>,
     runs: &[crate::language::Segment],
     voices: &LanguageVoices,
-    style_index: usize,
     speed: f32,
     on_audio: &mut crate::model_families::openai_compatible::AudioSink<'_>,
     control: &StreamControl<'_>,
@@ -3784,16 +3767,16 @@ fn synthesize_by_language(
         [] => Ok(()),
         [(text, voice, None, on_companion)] => match companion.as_deref_mut() {
             Some(companion) if *on_companion => {
-                companion.synthesize_streaming(text, voice, style_index, speed, on_audio, control)
+                companion.synthesize_streaming(text, voice, speed, on_audio, control)
             }
-            _ => engine.synthesize_streaming(text, voice, style_index, speed, on_audio, control),
+            _ => engine.synthesize_streaming(text, voice, speed, on_audio, control),
         },
         _ if engine.streams() && !any_companion => {
             for (text, voice, _, _) in &parts {
                 if !(control.keep_going)() {
                     break;
                 }
-                engine.synthesize_streaming(text, voice, style_index, speed, on_audio, control)?;
+                engine.synthesize_streaming(text, voice, speed, on_audio, control)?;
             }
             Ok(())
         }
@@ -3806,9 +3789,9 @@ fn synthesize_by_language(
                 }
                 let result = match companion.as_deref_mut() {
                     Some(companion) if *on_companion => {
-                        companion.synthesize_in(text, voice, *lang, style_index, speed)?
+                        companion.synthesize_in(text, voice, *lang, speed)?
                     }
-                    _ => engine.synthesize_in(text, voice, *lang, style_index, speed)?,
+                    _ => engine.synthesize_in(text, voice, *lang, speed)?,
                 };
                 // Parts at another rate cannot be joined: what came before
                 // is handed over first.
@@ -4755,8 +4738,8 @@ fn split_breaks_numeric_connector(text: &str, idx: usize) -> bool {
 #[cfg(test)]
 mod measurements {
     use super::{
-        estimate_kokoro_style_index, split_text_with_limits, synthesize_by_language, ChunkJoiner,
-        CompanionVoices, LanguageVoices, StreamControl, BUFFERED_CHUNK_LIMITS,
+        split_text_with_limits, synthesize_by_language, ChunkJoiner, CompanionVoices,
+        LanguageVoices, StreamControl, BUFFERED_CHUNK_LIMITS,
     };
     use crate::language::{Lang, ReadLanguages, Segment};
     use crate::managers::model::EngineType;
@@ -4886,7 +4869,6 @@ mod measurements {
         companion: Option<&mut dyn SpeechEngine>,
         runs: &[Segment],
         voices: &LanguageVoices,
-        style: usize,
     ) -> (Vec<f32>, u32) {
         let keep_going = || true;
         let has_room = || true;
@@ -4901,7 +4883,6 @@ mod measurements {
             companion,
             runs,
             voices,
-            style,
             1.0,
             &mut |piece, r| {
                 rate = r;
@@ -4920,8 +4901,6 @@ mod measurements {
     fn first_sound_latency() {
         let choice = choice();
         let chunks = read_chunks(&choice);
-        let texts: Vec<String> = chunks.iter().map(|c| joined(c)).collect();
-        let style = estimate_kokoro_style_index(&texts);
         let first = &chunks[0];
         let cache = tempfile::tempdir().unwrap();
         for (label, warm) in [
@@ -4937,7 +4916,7 @@ mod measurements {
             }
             let voices = voices_for(&choice, engine.as_ref(), None);
             let t = Instant::now();
-            let (samples, rate) = synthesize(engine.as_mut(), None, first, &voices, style);
+            let (samples, rate) = synthesize(engine.as_mut(), None, first, &voices);
             let synth = t.elapsed().as_secs_f32();
             let total = if warm { synth } else { load_secs + synth };
             println!(
@@ -4956,8 +4935,6 @@ mod measurements {
     fn render_read_sample() {
         let choice = choice();
         let chunks = read_chunks(&choice);
-        let texts: Vec<String> = chunks.iter().map(|c| joined(c)).collect();
-        let style = estimate_kokoro_style_index(&texts);
         let cache = tempfile::tempdir().unwrap();
         let mut engine = load(cache.path());
         let companion_cache = tempfile::tempdir().unwrap();
@@ -4981,7 +4958,7 @@ mod measurements {
                 Some(c) => Some(c.as_mut()),
                 None => None,
             };
-            let (audio, r) = synthesize(engine.as_mut(), companion, runs, &voices, style);
+            let (audio, r) = synthesize(engine.as_mut(), companion, runs, &voices);
             rate = r;
             joiner.begin_chunk();
             samples.extend(joiner.push(&audio));
@@ -5011,8 +4988,6 @@ mod measurements {
     fn companion_cost() {
         let choice = choice();
         let chunks = read_chunks(&choice);
-        let texts: Vec<String> = chunks.iter().map(|c| joined(c)).collect();
-        let style = estimate_kokoro_style_index(&texts);
         let mixed = chunks
             .iter()
             .find(|c| c.iter().any(|r| r.lang != choice.languages.primary))
@@ -5029,10 +5004,10 @@ mod measurements {
         let with_main = footprint_mb();
         let alone = voices_for(&choice, engine.as_ref(), None);
         let main_second = fastest(|| {
-            synthesize(engine.as_mut(), None, &second, &alone, style);
+            synthesize(engine.as_mut(), None, &second, &alone);
         });
         let main_mixed = fastest(|| {
-            synthesize(engine.as_mut(), None, mixed, &alone, style);
+            synthesize(engine.as_mut(), None, mixed, &alone);
         });
 
         let companion_cache = tempfile::tempdir().unwrap();
@@ -5043,22 +5018,10 @@ mod measurements {
         let with_both = footprint_mb();
         let voices = voices_for(&choice, engine.as_ref(), Some(companion.as_ref()));
         let both_second = fastest(|| {
-            synthesize(
-                engine.as_mut(),
-                Some(companion.as_mut()),
-                &second,
-                &voices,
-                style,
-            );
+            synthesize(engine.as_mut(), Some(companion.as_mut()), &second, &voices);
         });
         let both_mixed = fastest(|| {
-            synthesize(
-                engine.as_mut(),
-                Some(companion.as_mut()),
-                mixed,
-                &voices,
-                style,
-            );
+            synthesize(engine.as_mut(), Some(companion.as_mut()), mixed, &voices);
         });
         println!("CHUNK: {}", joined(mixed));
         println!("VOICES: {voices:?}");
@@ -5090,7 +5053,7 @@ mod tests {
         PushStop, ReadOutput, PUSH_BLOCK_SECS,
     };
     use super::{
-        apply_crossfade, chunk_target_chars, estimate_kokoro_style_index, find_split_index,
+        apply_crossfade, chunk_target_chars, find_split_index,
         infer_kokoro_thread_count_for_cpu_count, request_is_active, split_into_sentences,
         split_text_for_playback, split_text_with_limits, take_engine_for_active_request,
         ChunkJoiner, EngineTake, BUFFERED_CHUNK_LIMITS, CROSSFADE_SAMPLES,
@@ -6085,12 +6048,6 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
         assert_eq!(infer_kokoro_thread_count_for_cpu_count(8), 7);
     }
 
-    #[test]
-    fn style_index_estimate_is_non_zero() {
-        let chunks = vec!["Hello world.".to_string(), "How are you?".to_string()];
-        assert!(estimate_kokoro_style_index(&chunks) > 0);
-    }
-
     fn choice(
         primary: Lang,
         primary_voice: Option<&str>,
@@ -6296,17 +6253,15 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             &mut self,
             text: &str,
             voice: &str,
-            style_index: usize,
             speed: f32,
         ) -> Result<tts_rs::SynthesisResult, String> {
-            self.synthesize_in(text, voice, None, style_index, speed)
+            self.synthesize_in(text, voice, None, speed)
         }
         fn synthesize_in(
             &mut self,
             text: &str,
             voice: &str,
             lang: Option<&str>,
-            _style_index: usize,
             _speed: f32,
         ) -> Result<tts_rs::SynthesisResult, String> {
             self.calls
@@ -6356,7 +6311,6 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             None,
             &runs,
             &voices,
-            0,
             1.0,
             &mut |samples, rate| pieces.push((samples.len(), rate)),
             &control,
@@ -6385,7 +6339,6 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             None,
             &pt,
             &voices,
-            0,
             1.0,
             &mut |_, _| {},
             &control,
@@ -6490,7 +6443,6 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             Some(&mut companion),
             &runs,
             &voices,
-            0,
             1.0,
             &mut |_, _| pieces += 1,
             &control,
@@ -6513,7 +6465,6 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             Some(&mut companion),
             &runs[1..],
             &voices,
-            0,
             1.0,
             &mut |_, _| {},
             &control,

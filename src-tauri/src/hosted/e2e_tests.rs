@@ -102,7 +102,6 @@ fn read(engine: &mut HostedEngine, text: &str) -> Result<usize, String> {
         .synthesize_streaming(
             text,
             "",
-            0,
             1.0,
             &mut |piece, _| samples += piece.len(),
             &StreamControl::unbounded(),
