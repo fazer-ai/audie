@@ -31,7 +31,9 @@ pub struct KokoroModelParams {
 pub struct KokoroInferenceParams {
     /// Voice name (e.g. `"af_heart"`, `"bf_emma"`, `"jf_alpha"`).
     pub voice: String,
-    /// Speech speed multiplier. Range: 0.5–2.0, default 1.0.
+    /// Speech speed multiplier. Range: 0.5–2.0, default 1.0. Kokoro always
+    /// renders at 1.0 and the audio is time-stretched to this speed, because
+    /// Kokoro's own speed control distorts phoneme timing.
     pub speed: f32,
     /// espeak-ng language to phonemize in. `None` = the voice's language.
     pub lang: Option<String>,
@@ -181,11 +183,88 @@ impl SynthesisEngine for KokoroEngine {
             p
         });
         let samples =
-            model.synthesize_text(text, &p.voice, p.speed, &self.espeak, p.lang.as_deref())?;
+            model.synthesize_text(text, &p.voice, 1.0, &self.espeak, p.lang.as_deref())?;
+        let samples = apply_speed(samples, p.speed)?;
 
         Ok(SynthesisResult {
             samples,
             sample_rate: SAMPLE_RATE,
         })
+    }
+}
+
+/// Kokoro's audio at `speed`: unchanged at 1.0, else time-stretched.
+fn apply_speed(samples: Vec<f32>, speed: f32) -> Result<Vec<f32>, wsola::Error> {
+    if speed == 1.0 {
+        return Ok(samples);
+    }
+    time_stretch(samples, speed)
+}
+
+/// Change the tempo of mono audio by `tempo` without changing its pitch (WSOLA).
+/// Audio too short for one analysis frame is returned unchanged.
+fn time_stretch(samples: Vec<f32>, tempo: f32) -> Result<Vec<f32>, wsola::Error> {
+    let mut stretcher = wsola::TimeStretch::new(
+        std::num::NonZeroU32::new(SAMPLE_RATE).expect("sample rate is non-zero"),
+        std::num::NonZeroU16::MIN,
+    )?;
+    stretcher.set_tempo(tempo);
+    stretcher.push(&samples);
+    stretcher.set_draining();
+    let mut out = Vec::with_capacity((samples.len() as f32 / tempo) as usize);
+    let mut buf = vec![0.0; stretcher.min_output_buff_size()];
+    loop {
+        match stretcher.pull(&mut buf) {
+            Ok(0) | Err(wsola::Error::NotEnoughInput) => break,
+            Ok(n) => out.extend_from_slice(&buf[..n]),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(if out.is_empty() { samples } else { out })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine(seconds: f32) -> Vec<f32> {
+        let len = (SAMPLE_RATE as f32 * seconds) as usize;
+        (0..len)
+            .map(|i| (i as f32 * 220.0 * std::f32::consts::TAU / SAMPLE_RATE as f32).sin())
+            .collect()
+    }
+
+    fn stretched_seconds(input_seconds: f32, tempo: f32) -> f32 {
+        let out = time_stretch(sine(input_seconds), tempo).unwrap();
+        out.len() as f32 / SAMPLE_RATE as f32
+    }
+
+    /// The stretched length is the original length divided by the speed,
+    /// within 2% (WSOLA lands on frame boundaries, not on exact samples).
+    #[test]
+    fn time_stretch_divides_the_duration_by_the_speed() {
+        for tempo in [0.5, 0.8, 1.25, 1.5, 2.0] {
+            let expected = 2.0 / tempo;
+            let got = stretched_seconds(2.0, tempo);
+            assert!(
+                (got - expected).abs() <= expected * 0.02,
+                "speed {tempo}: expected {expected}s, got {got}s"
+            );
+        }
+    }
+
+    /// Speed 1.0 never reaches the stretcher, so Kokoro's audio comes out
+    /// sample for sample as the model rendered it.
+    #[test]
+    fn speed_one_leaves_the_audio_untouched() {
+        let input = sine(1.0);
+        let out = apply_speed(input.clone(), 1.0).unwrap();
+        assert_eq!(out, input);
+    }
+
+    #[test]
+    fn time_stretch_keeps_audio_too_short_to_stretch() {
+        let input = sine(0.01);
+        assert_eq!(time_stretch(input.clone(), 2.0).unwrap(), input);
     }
 }
