@@ -732,7 +732,8 @@
     "noSelection": "Select text first, then press the shortcut.",
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
-    "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models."
+    "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
+    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
   },
   "appLanguage": {
     "title": "Uygulama Dili",

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { commands } from "@/bindings";
 import { getTranslatedModelName } from "../../lib/utils/modelTranslation";
@@ -7,6 +8,7 @@ import { useModelStore } from "../../stores/modelStore";
 import ModelStatusButton from "./ModelStatusButton";
 import ModelDropdown from "./ModelDropdown";
 import DownloadProgressDisplay from "./DownloadProgressDisplay";
+import { readError } from "../../lib/ttsErrors";
 import {
   createModelStateFilter,
   type ModelStateEvent,
@@ -24,6 +26,16 @@ type ModelStatus =
 interface ModelSelectorProps {
   onError?: (error: string) => void;
 }
+
+/** A failed load in the person's words when the app knows the error. */
+const loadErrorMessage = (
+  error: string | null | undefined,
+  t: TFunction,
+): string => {
+  if (!error) return t("modelSelector.errors.load");
+  const known = readError(error);
+  return known ? t(known.key, known.params) : error;
+};
 
 const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
   const { t, i18n } = useTranslation();
@@ -74,7 +86,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
         break;
       case "loading_failed":
         setModelStatus("error");
-        setModelError(error || i18n.t("modelSelector.errors.load"));
+        setModelError(loadErrorMessage(error, i18n.t));
         setPendingModelId(null);
         break;
       case "unloaded":
