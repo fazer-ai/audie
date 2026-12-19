@@ -1,4 +1,7 @@
 .speaking-overlay {
+  /* The brand token of App.css, which the overlay does not load. The
+     surface here is always dark, so it takes the dark theme's value. */
+  --color-logo-primary: #409cff;
   height: 36px;
   width: 172px;
   margin: 0 auto;
@@ -18,7 +21,8 @@
     background 300ms ease-out,
     border-color 300ms ease-out;
   box-sizing: border-box;
-  border: 1px solid rgba(64, 156, 255, 0.3);
+  border: 1px solid
+    color-mix(in srgb, var(--color-logo-primary) 30%, transparent);
   /* Never selectable: on Linux a selection becomes PRIMARY, which the
      continuation would then read back. */
   user-select: none;
@@ -152,7 +156,7 @@
 
 /* Shown once the read will go on with the text selected meanwhile. */
 .continuing-label {
-  color: rgba(64, 156, 255, 0.85);
+  color: color-mix(in srgb, var(--color-logo-primary) 85%, transparent);
   font-size: 11px;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -170,6 +174,29 @@
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
+}
+
+/* ── Text of a read with timings: a window of three lines that scrolls so
+   the line being read stays second ── */
+.reading-lines {
+  --reading-line-height: 19px;
+  max-height: calc(3 * var(--reading-line-height));
+  overflow: hidden;
+}
+
+.reading-scroll {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13px;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: var(--reading-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transition: transform 200ms ease-out;
+}
+
+.speaking-overlay.no-transition .reading-scroll {
+  transition: none;
 }
 
 /* ── Right controls panel ── */
@@ -194,7 +221,7 @@
 .waveform-bar {
   width: 3px;
   border-radius: 1.5px;
-  background: #409cff;
+  background: var(--color-logo-primary);
   height: 5px;
   animation: waveform-bounce 1.2s ease-in-out infinite;
 }
@@ -237,9 +264,10 @@
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  border: 1px solid rgba(64, 156, 255, 0.4);
-  background: rgba(64, 156, 255, 0.12);
-  color: #409cff;
+  border: 1px solid
+    color-mix(in srgb, var(--color-logo-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--color-logo-primary) 12%, transparent);
+  color: var(--color-logo-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -252,8 +280,8 @@
 }
 
 .speaking-toggle-button:hover {
-  background: rgba(64, 156, 255, 0.22);
-  border-color: rgba(64, 156, 255, 0.6);
+  background: color-mix(in srgb, var(--color-logo-primary) 22%, transparent);
+  border-color: color-mix(in srgb, var(--color-logo-primary) 60%, transparent);
   transform: scale(1.06);
 }
 
@@ -263,7 +291,8 @@
 
 .speaking-toggle-button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(64, 156, 255, 0.4);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--color-logo-primary) 40%, transparent);
 }
 
 .speaking-toggle-button:disabled {

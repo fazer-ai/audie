@@ -47,7 +47,9 @@ const OVERLAY_WIDTH: f64 = 572.0;
 // matching the Handy pattern where the window IS the overlay.
 // Each height = CSS content height + 10px top padding for close-button overflow.
 const PROCESSING_HEIGHT: f64 = 46.0;
-const SPEAKING_HEIGHT: f64 = 114.0;
+// Speaking: three 19px lines of text, 12px padding above and below and the
+// 1px border. The ResizeObserver in the overlay corrects it from there.
+const SPEAKING_HEIGHT: f64 = 93.0;
 
 // Duration and step count for animated window resizes, matching the existing
 // 300ms CSS width/padding transition on `.speaking-overlay` so the
