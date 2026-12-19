@@ -169,6 +169,44 @@ function wordLine(page: Page, selector = ".hl-word") {
   }, selector);
 }
 
+// One sentence long enough to wrap past the third line in any font. Its
+// word 38 is "como" ("... a linha lida como a segunda ...").
+const LONG = `${S2} ${S3} ${S4}`;
+
+/** A read of LONG as a single sentence in one chunk, one word a second. */
+async function startLong(
+  page: Page,
+  {
+    wordHighlight = true,
+    wordLength = 1,
+  }: { wordHighlight?: boolean; wordLength?: number } = {},
+) {
+  await startRead(page, { wordHighlight });
+  await emit(page, "reading-segment", {
+    read_id: READ,
+    document_id: READ,
+    segment: 0,
+    display_text: LONG,
+    spoken_from: 0,
+    word_highlight: wordHighlight,
+  });
+  await emit(page, "reading-chunk", {
+    ...chunks("engine")[0],
+    end: 200 * RATE,
+    text_start: 0,
+    text_end: LONG.length,
+    sentences: [span(0, LONG.length, 0, null, "sentence")],
+    words: words(LONG, 0, "engine", wordLength),
+  });
+}
+
+function scrollTransform(page: Page) {
+  return page.evaluate(
+    () =>
+      document.querySelector<HTMLElement>(".reading-scroll")!.style.transform,
+  );
+}
+
 async function shot(page: Page, name: string) {
   if (!shotsDir) return;
   await page.waitForTimeout(450);
@@ -305,50 +343,40 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
   test("a pause between words of a long sentence keeps the window still", async ({
     page,
   }) => {
-    await startRead(page);
-    for (const c of chunks("engine", 0.8)) await emit(page, "reading-chunk", c);
-    // "mais" is on the third line of the second sentence.
-    await seek(page, 40 + 16.5);
-    await expect(page.locator(".hl-word")).toHaveText("mais");
+    await startLong(page, { wordLength: 0.8 });
+    await seek(page, 38.5);
+    await expect(page.locator(".hl-word")).toHaveText("como");
     await expect.poll(() => wordLine(page)).toBe(1);
-    const transform = () =>
-      page.evaluate(
-        () =>
-          document.querySelector<HTMLElement>(".reading-scroll")!.style
-            .transform,
-      );
-    const scrolled = await transform();
+    const scrolled = await scrollTransform(page);
     expect(scrolled).not.toContain("(0 *");
     // The pause after it: no word is lit, the window stays where it was.
-    await seek(page, 40 + 16.9);
+    await seek(page, 38.9);
     await expect(page.locator(".hl-word")).toHaveCount(0);
     await page.waitForTimeout(400);
-    expect(await transform()).toBe(scrolled);
+    expect(await scrollTransform(page)).toBe(scrolled);
   });
 
   test("with word highlighting off, the window still follows the reading", async ({
     page,
   }) => {
-    await startRead(page, { wordHighlight: false });
-    for (const c of chunks("engine")) await emit(page, "reading-chunk", c);
-    await seek(page, 40 + 16.5);
+    await startLong(page, { wordHighlight: false });
+    await seek(page, 38.5);
     await expect(page.locator(".hl-word")).toHaveCount(0);
-    // The sentence starts on an earlier line, yet the window shows the
-    // line of the word being read as the second one.
-    const line = await page.evaluate(() => {
+    await expect(page.locator(".hl-sentence")).toHaveCount(1);
+    // The sentence starts on the first line, yet the window shows the line
+    // of the word being read as the second one.
+    await expect.poll(() => scrollTransform(page)).not.toContain("(0 *");
+    const line = await page.evaluate((long) => {
       const box = document
         .querySelector(".reading-lines")!
         .getBoundingClientRect();
-      const run = [
-        ...document.querySelectorAll<HTMLElement>(".hl-sentence"),
-      ].find((el) => el.textContent!.includes("mais apagado"))!;
-      const text = run.firstChild!;
-      const at = text.textContent!.indexOf("mais apagado");
+      const text = document.querySelector(".hl-sentence")!.firstChild!;
+      const at = long.indexOf("como a segunda");
       const range = document.createRange();
       range.setStart(text, at);
       range.setEnd(text, at + 1);
       return Math.round((range.getClientRects()[0].top - box.top) / 19);
-    });
+    }, LONG);
     expect(line).toBe(1);
   });
 
