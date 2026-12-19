@@ -8,7 +8,10 @@ use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::TensorRef;
 
-use super::phonemizer::{phonemize_with_style, voice_lang, EspeakConfig, PhonemeStyle};
+use super::phonemizer::{
+    phonemize_with_style, phonemize_with_words, voice_lang, EspeakConfig, PhonemeStyle,
+    PhonemizedText,
+};
 use super::voices::VoiceStore;
 
 /// Maximum number of phoneme tokens per chunk (before padding).
@@ -22,6 +25,24 @@ pub const SAMPLE_RATE: u32 = 24000;
 
 /// Crossfade (in samples) used when concatenating chunk audio.
 const CHUNK_CROSSFADE_SAMPLES: usize = 240; // 10ms @ 24kHz
+
+/// Samples one unit of the model's durations output stands for, at
+/// [`SAMPLE_RATE`].
+pub const SAMPLES_PER_FRAME: u64 = 600;
+
+/// How far (as a fraction of the audio) the durations may add up away from
+/// the audio's length before the times are scaled to it.
+const DURATION_TOLERANCE: f64 = 0.02;
+
+/// A word of the synthesized text and where it sounds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordSamples {
+    /// Bytes in the synthesized text.
+    pub text: std::ops::Range<usize>,
+    /// Samples at [`SAMPLE_RATE`] from the first sample of the audio.
+    pub start: u64,
+    pub end: u64,
+}
 
 #[derive(thiserror::Error, Debug)]
 pub enum KokoroError {
@@ -69,6 +90,8 @@ pub struct KokoroModel {
     phoneme_style: PhonemeStyle,
     /// The `.onnx` file the session was built from.
     onnx_path: std::path::PathBuf,
+    /// Which outputs hold the waveform and the durations.
+    outputs: OutputLayout,
 }
 
 impl KokoroModel {
@@ -104,10 +127,13 @@ impl KokoroModel {
         let tokens_input_name = detect_tokens_input(&session);
         let speed_is_int32 = detect_speed_type(&session);
 
+        let output_names: Vec<&str> = session.outputs().iter().map(|o| o.name()).collect();
+        let outputs = output_layout(&output_names);
         log::info!(
-            "Detected: tokens_input='{}', speed_is_int32={}",
+            "Detected: tokens_input='{}', speed_is_int32={}, outputs={:?}",
             tokens_input_name,
-            speed_is_int32
+            speed_is_int32,
+            outputs
         );
 
         // Load voices: models on Kokoro's own pipeline bring raw
@@ -136,7 +162,15 @@ impl KokoroModel {
             speed_is_int32,
             phoneme_style,
             onnx_path,
+            outputs,
         })
+    }
+
+    /// Whether the model reports how long each phoneme lasts (the
+    /// `duration` output of Kokoro-82M v1.0, `durations` of Canora), which
+    /// gives the time of each word.
+    pub fn has_durations(&self) -> bool {
+        self.outputs.durations.is_some()
     }
 
     /// The `.onnx` file this model was loaded from.
@@ -160,19 +194,53 @@ impl KokoroModel {
         if ids.is_empty() {
             log::warn!("No phoneme tokens produced for text: {text:?}");
         }
+        Ok(self.render(&ids, voice_name, speed)?.audio)
+    }
 
+    /// [`Self::synthesize_text`] with the time of each word, from the
+    /// model's durations. Without them (an older model file), no words.
+    pub fn synthesize_text_timed(
+        &mut self,
+        text: &str,
+        voice_name: &str,
+        speed: f32,
+        espeak: &EspeakConfig,
+        lang: Option<&str>,
+    ) -> Result<(Vec<f32>, Vec<WordSamples>), KokoroError> {
+        let lang = lang.unwrap_or_else(|| voice_lang(voice_name));
+        let phonemized = phonemize_with_words(text, lang, &self.vocab, espeak, self.phoneme_style)?;
+        if phonemized.ids.is_empty() {
+            log::warn!("No phoneme tokens produced for text: {text:?}");
+        }
+        let rendered = self.render(&phonemized.ids, voice_name, speed)?;
+        let words = rendered
+            .token_spans
+            .as_deref()
+            .map(|spans| word_samples(&phonemized, spans))
+            .unwrap_or_default();
+        Ok((rendered.audio, words))
+    }
+
+    fn render(
+        &mut self,
+        ids: &[i64],
+        voice_name: &str,
+        speed: f32,
+    ) -> Result<Rendered, KokoroError> {
         let Self {
             session,
             voice_store,
             tokens_input_name,
             speed_is_int32,
+            outputs,
             ..
         } = self;
-        render_ids(&ids, voice_store, voice_name, |tokens, style| {
+        render_ids(ids, voice_store, voice_name, |tokens, style| {
             run_chunk(
                 session,
                 tokens_input_name,
                 *speed_is_int32,
+                outputs,
                 tokens,
                 style,
                 speed,
@@ -499,17 +567,69 @@ fn detect_speed_type(session: &Session) -> bool {
     true
 }
 
+/// Which model outputs hold the waveform and the phoneme durations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OutputLayout {
+    pub waveform: String,
+    pub durations: Option<String>,
+}
+
+/// Finds the outputs by name: the durations in the one whose name contains
+/// `duration` (`duration` in Kokoro-82M v1.0, `durations` in Canora), else
+/// the second output, and the waveform in `waveform`, else the first.
+pub(crate) fn output_layout(names: &[&str]) -> OutputLayout {
+    let waveform = names
+        .iter()
+        .find(|n| **n == "waveform")
+        .or(names.first())
+        .map(|n| n.to_string())
+        .unwrap_or_default();
+    let durations = names
+        .iter()
+        .find(|n| n.contains("duration"))
+        .or(names.get(1))
+        .filter(|n| **n != waveform)
+        .map(|n| n.to_string());
+    OutputLayout {
+        waveform,
+        durations,
+    }
+}
+
+/// What the model gives for one chunk of phonemes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct ChunkOutput {
+    pub audio: Vec<f32>,
+    /// Frames per input position, pads included (`tokens + 2`), when the
+    /// model reports them.
+    pub durations: Option<Vec<f64>>,
+}
+
+/// The audio of a phoneme sequence and where each phoneme sounds in it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Rendered {
+    pub audio: Vec<f32>,
+    /// Samples of each token in `audio`, when every chunk had durations.
+    pub token_spans: Option<Vec<std::ops::Range<u64>>>,
+}
+
 /// Render a phoneme sequence with `voice`: split past `MAX_PHONEME_LEN`,
 /// give each chunk the style row of its own phoneme count, run `infer` on it
-/// and crossfade the chunks together.
-fn render_ids(
+/// and crossfade the chunks together. With durations from every chunk, the
+/// samples of each token in the crossfaded audio: chunk `j` starts at the
+/// length assembled so far minus its crossfade with it,
+/// `min(240, assembled, L_j)`, as [`append_with_crossfade`] lays it.
+pub(crate) fn render_ids(
     ids: &[i64],
     voice_store: &VoiceStore,
     voice_name: &str,
-    mut infer: impl FnMut(&[i64], &[f32; STYLE_DIM]) -> Result<Vec<f32>, KokoroError>,
-) -> Result<Vec<f32>, KokoroError> {
+    mut infer: impl FnMut(&[i64], &[f32; STYLE_DIM]) -> Result<ChunkOutput, KokoroError>,
+) -> Result<Rendered, KokoroError> {
     if ids.is_empty() {
-        return Ok(vec![]);
+        return Ok(Rendered {
+            audio: vec![],
+            token_spans: Some(vec![]),
+        });
     }
     let estimated_samples = ids.len() * 300;
     let chunks = if ids.len() > MAX_PHONEME_LEN {
@@ -524,10 +644,26 @@ fn render_ids(
     };
 
     let mut combined = Vec::with_capacity(estimated_samples);
+    let mut spans = Some(Vec::with_capacity(ids.len()));
 
     for chunk_ids in chunks.iter() {
         let style = voice_store.get_style(voice_name, style_row(chunk_ids.len()))?;
-        let audio = infer(chunk_ids, &style)?;
+        let ChunkOutput { audio, durations } = infer(chunk_ids, &style)?;
+        let overlap = if combined.is_empty() {
+            0
+        } else {
+            CHUNK_CROSSFADE_SAMPLES.min(combined.len()).min(audio.len())
+        };
+        let offset = (combined.len() - overlap) as u64;
+        let local = durations.and_then(|d| token_spans(&d, chunk_ids.len(), audio.len()));
+        match (spans.as_mut(), local) {
+            (Some(all), Some(local)) => all.extend(
+                local
+                    .into_iter()
+                    .map(|span| span.start + offset..span.end + offset),
+            ),
+            _ => spans = None,
+        }
         if audio.is_empty() {
             continue;
         }
@@ -539,7 +675,81 @@ fn render_ids(
         }
     }
 
-    Ok(combined)
+    Ok(Rendered {
+        audio: combined,
+        token_spans: spans,
+    })
+}
+
+/// Where each of `tokens` tokens sounds in a chunk's audio of `audio_len`
+/// samples, from the model's durations (`tokens + 2` of them, the pads
+/// included). Token `k` sits at input position `k + 1`, so it starts at
+/// `600 * sum(d[0..=k])` and lasts `600 * d[k + 1]`. When the durations add
+/// up more than 2% away from the audio, the times are scaled to it.
+pub(crate) fn token_spans(
+    durations: &[f64],
+    tokens: usize,
+    audio_len: usize,
+) -> Option<Vec<std::ops::Range<u64>>> {
+    if durations.len() < tokens + 2 || durations.iter().any(|d| !d.is_finite() || *d < 0.0) {
+        log::warn!(
+            "Kokoro durations: {} values for {} tokens, no word timings",
+            durations.len(),
+            tokens
+        );
+        return None;
+    }
+    let frame = SAMPLES_PER_FRAME as f64;
+    let total = durations.iter().sum::<f64>() * frame;
+    let len = audio_len as f64;
+    let scale = if total > 0.0 && (total - len).abs() > len * DURATION_TOLERANCE {
+        log::warn!(
+            "Kokoro durations add up to {total} samples for {audio_len} of audio, scaling the word timings"
+        );
+        len / total
+    } else {
+        1.0
+    };
+    let at = |samples: f64| ((samples * scale).round() as u64).min(audio_len as u64);
+    let mut elapsed = durations[0] * frame;
+    Some(
+        (0..tokens)
+            .map(|k| {
+                let start = elapsed;
+                elapsed += durations[k + 1] * frame;
+                at(start)..at(elapsed)
+            })
+            .collect(),
+    )
+}
+
+/// The samples of each word that has tokens: from its first token's start
+/// to its last token's end.
+pub(crate) fn word_samples(
+    phonemized: &PhonemizedText,
+    spans: &[std::ops::Range<u64>],
+) -> Vec<WordSamples> {
+    let mut words: Vec<Option<std::ops::Range<u64>>> = vec![None; phonemized.words.len()];
+    for (word, span) in phonemized.token_words.iter().zip(spans) {
+        let Some(slot) = word.and_then(|w| words.get_mut(w as usize)) else {
+            continue;
+        };
+        *slot = Some(match slot.take() {
+            Some(range) => range.start.min(span.start)..range.end.max(span.end),
+            None => span.clone(),
+        });
+    }
+    words
+        .into_iter()
+        .zip(&phonemized.words)
+        .filter_map(|(samples, text)| {
+            samples.map(|s| WordSamples {
+                text: text.clone(),
+                start: s.start,
+                end: s.end,
+            })
+        })
+        .collect()
 }
 
 /// Run ONNX inference on a single chunk of phoneme token IDs.
@@ -547,10 +757,11 @@ fn run_chunk(
     session: &mut Session,
     tokens_input_name: &str,
     speed_is_int32: bool,
+    outputs: &OutputLayout,
     tokens: &[i64],
     style: &[f32; STYLE_DIM],
     speed: f32,
-) -> Result<Vec<f32>, KokoroError> {
+) -> Result<ChunkOutput, KokoroError> {
     let seq_len = tokens.len() + 2; // +2 for padding tokens
 
     // Build tokens tensor: [[0, t1..tN, 0]]
@@ -580,14 +791,29 @@ fn run_chunk(
         session.run(inputs)?
     };
 
-    // Extract first output as waveform
-    let first_output = output
-        .iter()
-        .next()
-        .ok_or_else(|| KokoroError::Ort(ort::Error::new("No output from model")))?;
-    let waveform = first_output.1.try_extract_array::<f32>()?;
+    let waveform = output
+        .get(&outputs.waveform)
+        .ok_or_else(|| KokoroError::Ort(ort::Error::new("No waveform output from model")))?
+        .try_extract_array::<f32>()?;
+    let audio = waveform.iter().copied().collect();
+    let durations = outputs
+        .durations
+        .as_deref()
+        .and_then(|name| output.get(name))
+        .and_then(|value| {
+            if let Ok(d) = value.try_extract_array::<i64>() {
+                Some(d.iter().map(|v| *v as f64).collect())
+            } else if let Ok(d) = value.try_extract_array::<f32>() {
+                Some(d.iter().map(|v| *v as f64).collect())
+            } else if let Ok(d) = value.try_extract_array::<i32>() {
+                Some(d.iter().map(|v| *v as f64).collect())
+            } else {
+                log::warn!("Kokoro durations output has an unexpected type");
+                None
+            }
+        });
 
-    Ok(waveform.as_slice().unwrap_or(&[]).to_vec())
+    Ok(ChunkOutput { audio, durations })
 }
 
 /// The style row a chunk of `phoneme_count` phonemes uses. Voice packs hold
@@ -647,7 +873,11 @@ fn append_with_crossfade(dst: &mut Vec<f32>, src: &[f32], crossfade_samples: usi
 
 #[cfg(test)]
 mod tests {
-    use super::{render_ids, split_chunks, style_row, KokoroError, MAX_PHONEME_LEN, STYLE_DIM};
+    use super::{
+        render_ids, split_chunks, style_row, token_spans, word_samples, ChunkOutput, KokoroError,
+        WordSamples, CHUNK_CROSSFADE_SAMPLES, MAX_PHONEME_LEN, SAMPLES_PER_FRAME, STYLE_DIM,
+    };
+    use crate::engines::kokoro::phonemizer::PhonemizedText;
     use crate::engines::kokoro::phonemizer::{phonemize_with_style, EspeakConfig, PhonemeStyle};
     use crate::engines::kokoro::vocab::hardcoded_vocab;
     use crate::engines::kokoro::voices::VoiceStore;
@@ -696,10 +926,14 @@ mod tests {
         let audio = render_ids(ids, store, "pf_test", |chunk, style: &[f32; STYLE_DIM]| {
             assert!(style.iter().all(|v| *v == style[0]));
             calls.push((chunk.len(), style[0] as usize));
-            Ok::<_, KokoroError>(vec![1.0; 1000])
+            Ok::<_, KokoroError>(ChunkOutput {
+                audio: vec![1.0; 1000],
+                durations: None,
+            })
         })
         .unwrap();
-        (calls, audio)
+        assert!(audio.token_spans.is_none_or(|spans| spans.is_empty()));
+        (calls, audio.audio)
     }
 
     /// The path `synthesize_text` runs, with only the ONNX call stubbed: a
@@ -763,6 +997,191 @@ mod tests {
         assert!(calls.is_empty());
         assert!(audio.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Fake durations for a chunk of `tokens` tokens: pads of 3 and 4
+    /// frames, token `k` lasting 1 to 4 frames.
+    fn fake_durations(tokens: usize, seed: usize) -> Vec<f64> {
+        let mut d = vec![3.0];
+        d.extend((0..tokens).map(|k| ((k * 7 + seed) % 4 + 1) as f64));
+        d.push(4.0);
+        d
+    }
+
+    /// Audio as the model would render `d`: silence with an impulse of 1.0
+    /// where each token starts.
+    fn impulses(d: &[f64]) -> Vec<f32> {
+        let frame = SAMPLES_PER_FRAME as usize;
+        let total: usize = d.iter().map(|x| *x as usize * frame).sum();
+        let mut audio = vec![0.0; total];
+        let mut at = d[0] as usize * frame;
+        for x in &d[1..d.len() - 1] {
+            audio[at] = 1.0;
+            at += *x as usize * frame;
+        }
+        audio
+    }
+
+    /// Golden test of the sub-chunks past 510 phonemes: with fake
+    /// durations, every token lands where the formula of the spec puts it
+    /// (chunk j starts at sum(L_0..L_j-1) - sum(o_1..o_j), with
+    /// o_j = min(240, assembled, L_j)), and that is where its impulse sits
+    /// in the audio `append_with_crossfade` assembled. A word split
+    /// between two chunks runs from its start in the first to its end in
+    /// the second.
+    #[test]
+    fn sub_chunk_times_follow_the_crossfade() {
+        let dir = numbered_voice_dir("golden", MAX_PHONEME_LEN);
+        let store = VoiceStore::load_dir(&dir).unwrap();
+        let ids: Vec<i64> = vec![50; MAX_PHONEME_LEN * 2 + 100];
+        let mut lengths = Vec::new();
+        let mut chunk_durations = Vec::new();
+        let rendered = render_ids(&ids, &store, "pf_test", |chunk, _| {
+            let d = fake_durations(chunk.len(), lengths.len());
+            let audio = impulses(&d);
+            lengths.push(audio.len() as u64);
+            chunk_durations.push(d.clone());
+            Ok::<_, KokoroError>(ChunkOutput {
+                audio,
+                durations: Some(d),
+            })
+        })
+        .unwrap();
+        assert_eq!(lengths.len(), 3);
+        let spans = rendered.token_spans.clone().unwrap();
+        assert_eq!(spans.len(), ids.len());
+
+        // The formula, written out on its own.
+        let mut expected = Vec::new();
+        let mut assembled = 0u64;
+        let mut overlaps = 0u64;
+        let mut before = 0u64;
+        for (j, d) in chunk_durations.iter().enumerate() {
+            if j > 0 {
+                overlaps += (CHUNK_CROSSFADE_SAMPLES as u64)
+                    .min(assembled)
+                    .min(lengths[j]);
+            }
+            let chunk_start = before - overlaps;
+            let mut t = d[0] as u64 * SAMPLES_PER_FRAME;
+            for x in &d[1..d.len() - 1] {
+                let end = t + *x as u64 * SAMPLES_PER_FRAME;
+                expected.push(chunk_start + t..chunk_start + end);
+                t = end;
+            }
+            before += lengths[j];
+            assembled = before - overlaps;
+        }
+        assert_eq!(spans, expected);
+        assert_eq!(rendered.audio.len() as u64, assembled);
+
+        // And the impulses in the assembled audio sit there.
+        for span in &spans {
+            assert_eq!(rendered.audio[span.start as usize], 1.0, "{span:?}");
+        }
+        let peaks = rendered.audio.iter().filter(|x| **x == 1.0).count();
+        assert_eq!(peaks, ids.len());
+
+        // A word over the split between the first two chunks.
+        let split = MAX_PHONEME_LEN;
+        let phonemized = PhonemizedText {
+            ids: ids.clone(),
+            token_words: (0..ids.len())
+                .map(|k| match k {
+                    k if k < split - 2 => None,
+                    k if k < split + 3 => Some(0),
+                    _ => None,
+                })
+                .collect(),
+            words: std::iter::once(0..4).collect(),
+        };
+        assert_eq!(
+            word_samples(&phonemized, &spans),
+            vec![WordSamples {
+                text: 0..4,
+                start: spans[split - 2].start,
+                end: spans[split + 2].end,
+            }]
+        );
+        assert!(spans[split - 1].end <= spans[split].start + CHUNK_CROSSFADE_SAMPLES as u64);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// One chunk without durations (an older model file) leaves the whole
+    /// text without times, and the audio as it was.
+    #[test]
+    fn a_chunk_without_durations_gives_no_times() {
+        let dir = numbered_voice_dir("no-durations", MAX_PHONEME_LEN);
+        let store = VoiceStore::load_dir(&dir).unwrap();
+        let ids: Vec<i64> = vec![50; MAX_PHONEME_LEN + 20];
+        let mut first = true;
+        let rendered = render_ids(&ids, &store, "pf_test", |chunk, _| {
+            let d = fake_durations(chunk.len(), 0);
+            let durations = first.then(|| d.clone());
+            first = false;
+            Ok::<_, KokoroError>(ChunkOutput {
+                audio: impulses(&d),
+                durations,
+            })
+        })
+        .unwrap();
+        assert!(rendered.token_spans.is_none());
+        assert!(!rendered.audio.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn token_spans_follow_the_durations() {
+        // Pad 2, tokens 1, 3, 2, pad 1: 9 frames, 5400 samples.
+        let d = [2.0, 1.0, 3.0, 2.0, 1.0];
+        assert_eq!(
+            token_spans(&d, 3, 5400).unwrap(),
+            vec![1200..1800, 1800..3600, 3600..4800]
+        );
+        // Within 2% of the audio: kept as they are.
+        assert_eq!(
+            token_spans(&d, 3, 5450).unwrap(),
+            vec![1200..1800, 1800..3600, 3600..4800]
+        );
+        // Further off: scaled to the real length.
+        assert_eq!(
+            token_spans(&d, 3, 10800).unwrap(),
+            vec![2400..3600, 3600..7200, 7200..9600]
+        );
+        // Never past the audio.
+        assert!(token_spans(&d, 3, 5000)
+            .unwrap()
+            .iter()
+            .all(|s| s.end <= 5000));
+        // Fewer durations than tokens and pads, or nonsense: no times.
+        assert!(token_spans(&d, 4, 5400).is_none());
+        assert!(token_spans(&[1.0, f64::NAN, 1.0], 1, 1800).is_none());
+        assert!(token_spans(&[1.0, -1.0, 1.0], 1, 1800).is_none());
+    }
+
+    #[test]
+    fn outputs_are_found_by_name() {
+        use super::{output_layout, OutputLayout};
+        let layout = |w: &str, d: Option<&str>| OutputLayout {
+            waveform: w.to_string(),
+            durations: d.map(str::to_string),
+        };
+        // Kokoro-82M v1.0 and Canora.
+        assert_eq!(
+            output_layout(&["waveform", "duration"]),
+            layout("waveform", Some("duration"))
+        );
+        assert_eq!(
+            output_layout(&["durations", "waveform"]),
+            layout("waveform", Some("durations"))
+        );
+        // The 8-bit export of earlier versions: audio only.
+        assert_eq!(output_layout(&["audio"]), layout("audio", None));
+        // Unnamed: the first is the waveform, the second the durations.
+        assert_eq!(
+            output_layout(&["out0", "out1"]),
+            layout("out0", Some("out1"))
+        );
     }
 
     #[test]
@@ -940,6 +1359,85 @@ mod model_file_tests {
             .unwrap_err()
             .is_none());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// espeak-ng for the tests with a real model: ESPEAK_NG_BIN and
+    /// ESPEAK_NG_DATA.
+    fn real_espeak() -> EspeakConfig {
+        EspeakConfig {
+            bin_path: Some(std::env::var("ESPEAK_NG_BIN").unwrap().into()),
+            data_path: std::env::var("ESPEAK_NG_DATA").ok().map(Into::into),
+        }
+    }
+
+    /// With the real models: the durations add up to the length of the
+    /// waveform (`600 * sum(d)`), for Kokoro-82M v1.0 (`duration`) and
+    /// Canora (`durations`). Run with `KOKORO_DIR` (holding
+    /// `kokoro-v1.0.fp16.onnx` and `voices-v1.0.bin`), `CANORA_DIR` (the
+    /// Canora model as the app downloads it) and ESPEAK_NG_BIN set.
+    #[test]
+    #[ignore]
+    fn durations_add_up_to_the_audio_in_both_models() {
+        let espeak = real_espeak();
+        for (var, style, voice, lang, text) in [
+            (
+                "KOKORO_DIR",
+                PhonemeStyle::Plain,
+                "af_heart",
+                "en-us",
+                "In twenty twenty-six, the doctor paid three dollars for a coffee.",
+            ),
+            (
+                "CANORA_DIR",
+                PhonemeStyle::Tied,
+                "pf_beatriz",
+                "pt-br",
+                "O pai dele mora em São Paulo e trabalha no centro da cidade.",
+            ),
+        ] {
+            let dir = PathBuf::from(std::env::var(var).unwrap());
+            let mut model = KokoroModel::load(&dir, Some(4), None, style).unwrap();
+            assert!(model.has_durations(), "{var}: {:?}", model.outputs);
+            let ids = phonemize_with_style(text, lang, &model.vocab, &espeak, style).unwrap();
+            let style_row = model.voice_store.get_style(voice, ids.len() - 1).unwrap();
+            let out = run_chunk(
+                &mut model.session,
+                &model.tokens_input_name,
+                model.speed_is_int32,
+                &model.outputs,
+                &ids,
+                &style_row,
+                1.0,
+            )
+            .unwrap();
+            let durations = out.durations.unwrap();
+            assert_eq!(durations.len(), ids.len() + 2, "{var}");
+            let total = durations.iter().sum::<f64>() * SAMPLES_PER_FRAME as f64;
+            println!(
+                "{var}: 600 * sum(d) = {total}, waveform {} samples",
+                out.audio.len()
+            );
+            assert!(
+                (total - out.audio.len() as f64).abs()
+                    <= out.audio.len() as f64 * DURATION_TOLERANCE,
+                "{var}: {total} against {}",
+                out.audio.len()
+            );
+
+            // And the words come in order, inside the text and the audio.
+            let (audio, words) = model
+                .synthesize_text_timed(text, voice, 1.0, &espeak, Some(lang))
+                .unwrap();
+            assert!(words.len() >= 10, "{var}: {words:?}");
+            for pair in words.windows(2) {
+                assert!(pair[0].text.end <= pair[1].text.start);
+                assert!(pair[0].start <= pair[1].start && pair[0].end <= pair[1].start + 1);
+            }
+            for w in &words {
+                assert!(w.start <= w.end && w.end <= audio.len() as u64, "{w:?}");
+                assert!(text.is_char_boundary(w.text.start) && text.is_char_boundary(w.text.end));
+            }
+        }
     }
 
     /// With a real model: a replacement file ONNX Runtime cannot build

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{SynthesisEngine, SynthesisResult};
 
-use super::model::{KokoroError, KokoroModel, SAMPLE_RATE};
+use super::model::{KokoroError, KokoroModel, WordSamples, SAMPLE_RATE};
 use super::phonemizer::{EspeakConfig, PhonemeStyle};
 
 /// Parameters for configuring Kokoro model loading.
@@ -132,6 +132,32 @@ impl KokoroEngine {
         self.model.as_ref().map(|m| m.onnx_path())
     }
 
+    /// Whether the loaded model reports phoneme durations, so that
+    /// [`Self::synthesize_text_timed`] gives the time of each word. An
+    /// older model file (the 8-bit Kokoro export) does not.
+    pub fn reports_word_timings(&self) -> bool {
+        self.model.as_ref().is_some_and(|m| m.has_durations())
+    }
+
+    /// Synthesizes like [`SynthesisEngine::synthesize`] and gives the time
+    /// of each word of `text` in the audio returned, at [`SAMPLE_RATE`]:
+    /// after the time-stretch to `params.speed`, scaled by the real ratio
+    /// of the lengths. Without durations in the model, no words.
+    pub fn synthesize_text_timed(
+        &mut self,
+        text: &str,
+        params: Option<KokoroInferenceParams>,
+    ) -> Result<(Vec<f32>, Vec<WordSamples>), KokoroError> {
+        let model = self.model.as_mut().ok_or(KokoroError::ModelNotLoaded)?;
+        let p = params.unwrap_or_else(|| default_params(model));
+        let (samples, words) =
+            model.synthesize_text_timed(text, &p.voice, 1.0, &self.espeak, p.lang.as_deref())?;
+        let rendered = samples.len();
+        let samples = apply_speed(samples, p.speed)?;
+        let words = stretch_words(words, rendered, samples.len());
+        Ok((samples, words))
+    }
+
     /// List all available voice names (requires model to be loaded).
     pub fn list_voices(&self) -> Vec<&str> {
         self.model
@@ -179,18 +205,7 @@ impl SynthesisEngine for KokoroEngine {
     ) -> Result<SynthesisResult, Box<dyn std::error::Error>> {
         let model = self.model.as_mut().ok_or(KokoroError::ModelNotLoaded)?;
 
-        // Without params: af_heart where the model lists it, else its first
-        // listed voice (a model with its own voices only borrows af_heart).
-        let p = params.unwrap_or_else(|| {
-            let mut p = KokoroInferenceParams::default();
-            let listed = model.list_voices();
-            if !listed.contains(&p.voice.as_str()) {
-                if let Some(first) = listed.first() {
-                    p.voice = first.to_string();
-                }
-            }
-            p
-        });
+        let p = params.unwrap_or_else(|| default_params(model));
         let samples =
             model.synthesize_text(text, &p.voice, 1.0, &self.espeak, p.lang.as_deref())?;
         let samples = apply_speed(samples, p.speed)?;
@@ -200,6 +215,38 @@ impl SynthesisEngine for KokoroEngine {
             sample_rate: SAMPLE_RATE,
         })
     }
+}
+
+/// Without params: af_heart where the model lists it, else its first
+/// listed voice (a model with its own voices only borrows af_heart).
+fn default_params(model: &KokoroModel) -> KokoroInferenceParams {
+    let mut p = KokoroInferenceParams::default();
+    let listed = model.list_voices();
+    if !listed.contains(&p.voice.as_str()) {
+        if let Some(first) = listed.first() {
+            p.voice = first.to_string();
+        }
+    }
+    p
+}
+
+/// Word times of audio `rendered` samples long, moved to the same audio
+/// stretched to `stretched` samples: multiplied by the real ratio of the
+/// lengths, not by the nominal speed.
+fn stretch_words(words: Vec<WordSamples>, rendered: usize, stretched: usize) -> Vec<WordSamples> {
+    if rendered == stretched || rendered == 0 {
+        return words;
+    }
+    let ratio = stretched as f64 / rendered as f64;
+    let at = |t: u64| ((t as f64 * ratio).round() as u64).min(stretched as u64);
+    words
+        .into_iter()
+        .map(|w| WordSamples {
+            start: at(w.start),
+            end: at(w.end),
+            ..w
+        })
+        .collect()
 }
 
 /// Kokoro's audio at `speed`: unchanged at 1.0, else time-stretched. A
@@ -305,6 +352,72 @@ mod tests {
             let out = apply_speed(sine(1.0), speed).unwrap();
             assert!(!out.is_empty(), "speed {speed}");
         }
+    }
+
+    /// Bursts of a tone between silences, as words would be: the audio and
+    /// the samples of each burst.
+    fn bursts() -> (Vec<f32>, Vec<WordSamples>) {
+        let rate = SAMPLE_RATE as usize;
+        let mut audio = vec![0.0; rate * 3];
+        let mut words = Vec::new();
+        for (i, start_ms) in [300usize, 700, 1150, 1500, 2050, 2400].iter().enumerate() {
+            let start = start_ms * rate / 1000;
+            let len = (120 + 40 * (i % 3)) * rate / 1000;
+            for (k, x) in audio[start..start + len].iter_mut().enumerate() {
+                *x = 0.5 * (k as f32 * 220.0 * std::f32::consts::TAU / SAMPLE_RATE as f32).sin();
+            }
+            words.push(WordSamples {
+                text: i..i + 1,
+                start: start as u64,
+                end: (start + len) as u64,
+            });
+        }
+        (audio, words)
+    }
+
+    /// Where each burst starts in `audio`: the first sample above half the
+    /// tone's amplitude after the silence that follows the previous one.
+    fn onsets(audio: &[f32], count: usize) -> Vec<usize> {
+        let mut found = Vec::new();
+        let mut i = 0;
+        while found.len() < count && i < audio.len() {
+            if audio[i].abs() > 0.25 {
+                found.push(i);
+                // Skip to the next silence of 50 ms.
+                let mut quiet = 0;
+                while i < audio.len() && quiet < SAMPLE_RATE as usize / 20 {
+                    quiet = if audio[i].abs() < 0.01 { quiet + 1 } else { 0 };
+                    i += 1;
+                }
+            }
+            i += 1;
+        }
+        found
+    }
+
+    /// Word times scaled by the real ratio of the lengths land on the words
+    /// of the stretched audio, within 2% of its length.
+    #[test]
+    fn word_times_follow_the_time_stretch() {
+        let (audio, words) = bursts();
+        for speed in [0.5, 0.8, 1.25, 1.5, 2.0] {
+            let stretched = apply_speed(audio.clone(), speed).unwrap();
+            let moved = stretch_words(words.clone(), audio.len(), stretched.len());
+            let found = onsets(&stretched, words.len());
+            assert_eq!(found.len(), words.len(), "speed {speed}");
+            let tolerance = stretched.len() as f64 * 0.02;
+            for (word, onset) in moved.iter().zip(&found) {
+                let off = (word.start as f64 - *onset as f64).abs();
+                assert!(
+                    off <= tolerance,
+                    "speed {speed}: word at {} heard at {onset}, {off} samples off",
+                    word.start
+                );
+                assert!(word.end <= stretched.len() as u64);
+            }
+        }
+        // At speed 1.0 nothing moves.
+        assert_eq!(stretch_words(words.clone(), 100, 100), words);
     }
 
     #[test]

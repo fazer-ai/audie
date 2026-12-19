@@ -90,5 +90,5 @@ pub mod vocab;
 pub mod voices;
 
 pub use engine::{KokoroEngine, KokoroInferenceParams, KokoroModelParams};
-pub use model::KokoroError;
-pub use phonemizer::{EspeakConfig, PhonemeStyle};
+pub use model::{KokoroError, WordSamples, SAMPLES_PER_FRAME};
+pub use phonemizer::{EspeakConfig, PhonemeStyle, PhonemizedText};

@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Write;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -56,7 +57,8 @@ pub fn phonemize(
     vocab: &HashMap<char, i64>,
     espeak: &EspeakConfig,
 ) -> Result<Vec<i64>, KokoroError> {
-    phonemize_espeak(text, lang, vocab, espeak, PhonemeStyle::Plain)
+    let mut run = |segments: &[&str]| espeak_segments(segments, lang, espeak, false);
+    Ok(espeak_phonemes_mapped(text, lang, vocab, PhonemeStyle::Plain, &mut run, false)?.ids)
 }
 
 /// How espeak-ng's IPA becomes a model's phonemes outside English. English
@@ -87,81 +89,657 @@ pub fn phonemize_with_style(
     espeak: &EspeakConfig,
     style: PhonemeStyle,
 ) -> Result<Vec<i64>, KokoroError> {
-    if lang.starts_with("en") {
-        let phonemes = english_phoneme_string(text, lang, espeak)?;
-        return Ok(phonemes
-            .chars()
-            .filter_map(|ch| vocab.get(&ch).copied())
-            .collect());
-    }
-    phonemize_espeak(text, lang, vocab, espeak, style)
+    let tied = lang.starts_with("en") || style == PhonemeStyle::Tied;
+    let mut run = |segments: &[&str]| espeak_segments(segments, lang, espeak, tied);
+    Ok(phonemize_mapped(text, lang, vocab, style, &mut run, false)?.ids)
 }
 
-/// espeak-ng's IPA in `style`, chunk by chunk between punctuation marks.
-fn phonemize_espeak(
+/// Phoneme ids of a text, with the word of the text each one sounds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PhonemizedText {
+    /// What [`phonemize_with_style`] gives for the same text.
+    pub ids: Vec<i64>,
+    /// For each id, its word in `words`. `None` for punctuation and spaces.
+    pub token_words: Vec<Option<u32>>,
+    /// Bytes in the text of each word, in order and without overlap. A
+    /// word may be a block of several (a part whose words espeak-ng read in
+    /// a way that could not be told apart), and quotes and brackets at its
+    /// edges are left out.
+    pub words: Vec<Range<usize>>,
+}
+
+/// [`phonemize_with_style`] with the word each token belongs to.
+///
+/// Each phoneme line of a part is split into words at its spaces. When a
+/// part gives as many phoneme words as it has words, they pair up in
+/// order. When not (a number or a symbol espeak-ng reads as several words,
+/// such as "2026" or "$3.50" in English), one more espeak-ng call, with
+/// every word of those parts on its own, counts the phoneme words each one
+/// gives. If the counts still do not add up, the whole part is one block.
+/// The ids always come from the phonemization in context, so the audio is
+/// the same as [`phonemize_with_style`]'s.
+pub fn phonemize_with_words(
     text: &str,
     lang: &str,
     vocab: &HashMap<char, i64>,
     espeak: &EspeakConfig,
     style: PhonemeStyle,
-) -> Result<Vec<i64>, KokoroError> {
-    let mut parts = split_text_parts(text);
-    if style == PhonemeStyle::Tied {
+) -> Result<PhonemizedText, KokoroError> {
+    let tied = lang.starts_with("en") || style == PhonemeStyle::Tied;
+    let mut run = |segments: &[&str]| espeak_segments(segments, lang, espeak, tied);
+    phonemize_mapped(text, lang, vocab, style, &mut run, true)
+}
+
+/// Gives espeak-ng's IPA for each segment, one string per segment.
+type EspeakRun<'a> = dyn FnMut(&[&str]) -> Result<Vec<String>, KokoroError> + 'a;
+
+/// The phonemization behind [`phonemize_with_style`] and
+/// [`phonemize_with_words`], with espeak-ng behind `run`. Without
+/// `recount`, a part whose phoneme words do not pair up with its words is
+/// a block at once, with no second espeak-ng call.
+fn phonemize_mapped(
+    text: &str,
+    lang: &str,
+    vocab: &HashMap<char, i64>,
+    style: PhonemeStyle,
+    run: &mut EspeakRun<'_>,
+    recount: bool,
+) -> Result<PhonemizedText, KokoroError> {
+    if lang.starts_with("en") {
+        english_phonemes_mapped(text, lang, vocab, run, recount)
+    } else {
+        espeak_phonemes_mapped(text, lang, vocab, style, run, recount)
+    }
+}
+
+/// One word of a part as espeak-ng gets it, and where it is in the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Unit {
+    text: String,
+    range: Range<usize>,
+}
+
+/// A part of the text: words for espeak-ng, or punctuation kept as is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum UnitPart {
+    Text(Vec<Unit>),
+    Punct(String),
+}
+
+fn join_units(units: &[Unit]) -> String {
+    units
+        .iter()
+        .map(|u| u.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The tokens of one segment's phonemes, with the phoneme word (a run
+/// without whitespace that gives at least one token) each belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct SegmentPhonemes {
+    ids: Vec<i64>,
+    word_of: Vec<Option<usize>>,
+    /// The phonemes of each phoneme word, as text.
+    words: Vec<String>,
+}
+
+/// Counts the phoneme words of a string as its tokens come.
+#[derive(Default)]
+struct WordRuns {
+    out: SegmentPhonemes,
+    in_run: bool,
+    run: String,
+}
+
+impl WordRuns {
+    fn push(&mut self, ch: char, vocab: &HashMap<char, i64>) {
+        if ch.is_whitespace() {
+            self.end_run();
+        } else {
+            self.in_run = true;
+        }
+        if let Some(&id) = vocab.get(&ch) {
+            self.out.ids.push(id);
+            if ch.is_whitespace() {
+                self.out.word_of.push(None);
+            } else {
+                self.out.word_of.push(Some(self.out.words.len()));
+                self.run.push(ch);
+            }
+        }
+    }
+
+    fn end_run(&mut self) {
+        if self.in_run && !self.run.is_empty() {
+            self.out.words.push(std::mem::take(&mut self.run));
+        }
+        self.in_run = false;
+    }
+
+    fn finish(mut self) -> SegmentPhonemes {
+        self.end_run();
+        self.out
+    }
+}
+
+/// [`ipa_to_ids`] with the phoneme word of each token: lines are trimmed
+/// and joined with nothing between them, and a line break ends a word.
+fn ipa_to_phonemes(ipa: &str, vocab: &HashMap<char, i64>) -> SegmentPhonemes {
+    let mut runs = WordRuns::default();
+    for line in ipa.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        for ch in line.chars() {
+            if ch == '_' {
+                continue;
+            }
+            runs.push(ch, vocab);
+        }
+        runs.end_run();
+    }
+    runs.finish()
+}
+
+/// English phonemes (already mapped to Kokoro's symbols) as tokens, with
+/// the phoneme word of each.
+fn chars_to_phonemes(phonemes: &str, vocab: &HashMap<char, i64>) -> SegmentPhonemes {
+    let mut runs = WordRuns::default();
+    for ch in phonemes.chars() {
+        runs.push(ch, vocab);
+    }
+    runs.finish()
+}
+
+/// How the phoneme words of a segment go back to its units: the groups of
+/// units that become one word each, and the group of each phoneme word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct UnitGroups {
+    groups: Vec<Range<usize>>,
+    of_phoneme_word: Vec<usize>,
+}
+
+/// Pairs the phoneme words of a segment (`context`, as espeak-ng read the
+/// part) with its `units` words. One to one when the numbers match. Else,
+/// with the phoneme words each unit gives alone (`isolated`): by their
+/// counts when those add up, and when not (espeak-ng runs short words
+/// together in context, "for a" as one word), by aligning the phonemes of
+/// the units alone with those in context, so that only the words run
+/// together become one group. Without `isolated`, or when no alignment
+/// fits, the whole segment is one group.
+fn group_units(context: &[String], units: usize, isolated: Option<&[Vec<String>]>) -> UnitGroups {
+    let phoneme_words = context.len();
+    let one_group = || UnitGroups {
+        groups: std::iter::once(0..units).collect(),
+        of_phoneme_word: vec![0; phoneme_words],
+    };
+    if units == 0 {
+        return UnitGroups {
+            groups: Vec::new(),
+            of_phoneme_word: Vec::new(),
+        };
+    }
+    if phoneme_words == units {
+        return UnitGroups {
+            groups: (0..units).map(|u| u..u + 1).collect(),
+            of_phoneme_word: (0..units).collect(),
+        };
+    }
+    let Some(isolated) = isolated.filter(|i| i.len() == units) else {
+        return one_group();
+    };
+    if isolated.iter().map(Vec::len).sum::<usize>() == phoneme_words {
+        return UnitGroups {
+            groups: (0..units).map(|u| u..u + 1).collect(),
+            of_phoneme_word: isolated
+                .iter()
+                .enumerate()
+                .flat_map(|(u, words)| std::iter::repeat_n(u, words.len()))
+                .collect(),
+        };
+    }
+    align_units(context, isolated).unwrap_or_else(one_group)
+}
+
+/// Most units one group may join, and most phoneme words one group may take.
+const MAX_GROUP_UNITS: usize = 4;
+const MAX_GROUP_PHONEME_WORDS: usize = 8;
+/// Cost of joining one more unit into a group, in phoneme edits, so that a
+/// group only joins words when the phonemes say so.
+const JOIN_COST: usize = 1;
+
+/// Phonemes compared for the alignment: no stress or length marks.
+fn bare_phonemes<'a>(words: impl IntoIterator<Item = &'a String>) -> Vec<char> {
+    words
+        .into_iter()
+        .flat_map(|w| w.chars())
+        .filter(|c| !matches!(c, 'ˈ' | 'ˌ' | 'ː'))
+        .collect()
+}
+
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let next = (diagonal + usize::from(ca != cb))
+                .min(row[j] + 1)
+                .min(row[j + 1] + 1);
+            diagonal = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
+
+/// The cheapest split of the units and of the phoneme words in context
+/// into consecutive groups that pair up, each costing the edits between
+/// its units' phonemes alone and its phoneme words in context, plus
+/// [`JOIN_COST`] for each unit it joins.
+fn align_units(context: &[String], isolated: &[Vec<String>]) -> Option<UnitGroups> {
+    let (n, m) = (isolated.len(), context.len());
+    let mut best = vec![vec![usize::MAX; m + 1]; n + 1];
+    let mut step = vec![vec![(0usize, 0usize); m + 1]; n + 1];
+    best[0][0] = 0;
+    for i in 0..n {
+        for j in 0..=m {
+            if best[i][j] == usize::MAX {
+                continue;
+            }
+            for a in 1..=MAX_GROUP_UNITS.min(n - i) {
+                let alone = bare_phonemes(isolated[i..i + a].iter().flatten());
+                for b in 0..=MAX_GROUP_PHONEME_WORDS.min(m - j) {
+                    // A group with no phonemes only for units that have none.
+                    if (b == 0) != alone.is_empty() {
+                        continue;
+                    }
+                    let heard = bare_phonemes(&context[j..j + b]);
+                    let cost = best[i][j] + edit_distance(&alone, &heard) + JOIN_COST * (a - 1);
+                    if cost < best[i + a][j + b] {
+                        best[i + a][j + b] = cost;
+                        step[i + a][j + b] = (a, b);
+                    }
+                }
+            }
+        }
+    }
+    if best[n][m] == usize::MAX {
+        return None;
+    }
+    let mut spans = Vec::new();
+    let (mut i, mut j) = (n, m);
+    while i > 0 {
+        let (a, b) = step[i][j];
+        spans.push((i - a..i, b));
+        i -= a;
+        j -= b;
+    }
+    spans.reverse();
+    let mut out = UnitGroups {
+        groups: Vec::new(),
+        of_phoneme_word: Vec::with_capacity(m),
+    };
+    for (g, (units, words)) in spans.into_iter().enumerate() {
+        out.groups.push(units);
+        out.of_phoneme_word.extend(std::iter::repeat_n(g, words));
+    }
+    Some(out)
+}
+
+/// The groups of every segment. Segments whose phoneme words do not pair
+/// up with their units are phonemized again unit by unit, all of them in
+/// one `run`, when `recount` allows it.
+fn resolve_groups(
+    segments: &[(&[Unit], &[String])],
+    run: &mut EspeakRun<'_>,
+    phonemes_of: &dyn Fn(&str) -> SegmentPhonemes,
+    recount: bool,
+) -> Vec<UnitGroups> {
+    let mismatched: Vec<usize> = segments
+        .iter()
+        .enumerate()
+        .filter(|(_, (units, words))| units.len() != words.len())
+        .map(|(i, _)| i)
+        .collect();
+    let mut isolated: HashMap<usize, Vec<Vec<String>>> = HashMap::new();
+    if recount && !mismatched.is_empty() {
+        let words: Vec<&str> = mismatched
+            .iter()
+            .flat_map(|&i| segments[i].0.iter().map(|u| u.text.as_str()))
+            .collect();
+        match run(&words) {
+            Ok(ipa) if ipa.len() == words.len() => {
+                let mut each = ipa.iter().map(|ipa| phonemes_of(ipa).words);
+                for &i in &mismatched {
+                    isolated.insert(i, each.by_ref().take(segments[i].0.len()).collect());
+                }
+            }
+            Ok(_) => log::warn!("espeak-ng gave another number of lines for the words alone"),
+            Err(e) => log::warn!("Could not phonemize the words alone: {e}"),
+        }
+    }
+    segments
+        .iter()
+        .enumerate()
+        .map(|(i, (units, words))| {
+            group_units(words, units.len(), isolated.get(&i).map(Vec::as_slice))
+        })
+        .collect()
+}
+
+/// Accumulates the phonemized text: ids, the word of each and the words.
+#[derive(Default)]
+struct Assembly {
+    out: PhonemizedText,
+}
+
+impl Assembly {
+    /// Adds the words of `units` as `groups` makes them, and returns the
+    /// index in `words` of the first group.
+    fn add_words(&mut self, text: &str, units: &[Unit], groups: &UnitGroups) -> u32 {
+        let first = self.out.words.len() as u32;
+        for group in &groups.groups {
+            let range = units[group.start].range.start..units[group.end - 1].range.end;
+            self.out.words.push(trim_word_edges(text, range));
+        }
+        first
+    }
+
+    fn push_segment(&mut self, phonemes: &SegmentPhonemes, groups: &UnitGroups, first: u32) {
+        self.out.ids.extend_from_slice(&phonemes.ids);
+        self.out
+            .token_words
+            .extend(phonemes.word_of.iter().map(|w| {
+                w.and_then(|w| groups.of_phoneme_word.get(w))
+                    .map(|&g| first + g as u32)
+            }));
+    }
+
+    fn push_plain(&mut self, id: i64) {
+        self.out.ids.push(id);
+        self.out.token_words.push(None);
+    }
+}
+
+/// Quotes and brackets around a word are not part of what is read. A word
+/// that is only those keeps its range.
+fn trim_word_edges(text: &str, range: Range<usize>) -> Range<usize> {
+    const EDGES: &[char] = &[
+        '\'', '"', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{ab}', '\u{bb}', '(', ')',
+        '[', ']', '{', '}', '\u{bf}', '\u{a1}', '*', '_',
+    ];
+    let word = &text[range.clone()];
+    let trimmed = word.trim_start_matches(EDGES);
+    let start = range.start + (word.len() - trimmed.len());
+    let trimmed = trimmed.trim_end_matches(EDGES);
+    if trimmed.is_empty() {
+        return range;
+    }
+    start..start + trimmed.len()
+}
+
+/// espeak-ng's IPA in `style`, chunk by chunk between punctuation marks,
+/// with the word of each token.
+fn espeak_phonemes_mapped(
+    text: &str,
+    lang: &str,
+    vocab: &HashMap<char, i64>,
+    style: PhonemeStyle,
+    run: &mut EspeakRun<'_>,
+    recount: bool,
+) -> Result<PhonemizedText, KokoroError> {
+    let tied = style == PhonemeStyle::Tied;
+    let mut parts = split_text_units(text);
+    if tied {
         parts.retain(|part| {
             !matches!(
                 part,
-                TextPart::Punct(p) if matches!(p.as_str(), "\"" | "(" | ")" | "\u{201c}" | "\u{201d}")
+                UnitPart::Punct(p) if matches!(p.as_str(), "\"" | "(" | ")" | "\u{201c}" | "\u{201d}")
             )
         });
         if lang.starts_with("pt") {
             for part in &mut parts {
-                if let TextPart::Text(words) = part {
-                    *words = canora_espeak_form(words);
+                if let UnitPart::Text(units) = part {
+                    *units = canora_espeak_units(units);
                 }
             }
         }
     }
     if parts.is_empty() {
-        return Ok(Vec::new());
+        return Ok(PhonemizedText::default());
     }
 
-    let text_segments: Vec<&str> = parts
+    let segments: Vec<String> = parts
         .iter()
         .filter_map(|part| match part {
-            TextPart::Text(segment) => Some(segment.as_str()),
-            TextPart::Punct(_) => None,
+            UnitPart::Text(units) => Some(join_units(units)),
+            UnitPart::Punct(_) => None,
         })
         .collect();
-
-    let segment_ids = if text_segments.is_empty() {
+    let segment_refs: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let segment_ipa = if segment_refs.is_empty() {
         Vec::new()
     } else {
-        phonemize_segments_batch(&text_segments, lang, vocab, espeak, style)?
+        run(&segment_refs)?
     };
+    let phonemes_of = |ipa: &str| {
+        if tied {
+            ipa_to_phonemes(&tied_to_kokoro(ipa), vocab)
+        } else {
+            ipa_to_phonemes(ipa, vocab)
+        }
+    };
+    let phonemes: Vec<SegmentPhonemes> = segment_ipa.iter().map(|ipa| phonemes_of(ipa)).collect();
 
-    let mut ids = Vec::new();
+    let text_units: Vec<&[Unit]> = parts
+        .iter()
+        .filter_map(|part| match part {
+            UnitPart::Text(units) => Some(units.as_slice()),
+            UnitPart::Punct(_) => None,
+        })
+        .collect();
+    let pairs: Vec<(&[Unit], &[String])> = text_units
+        .iter()
+        .zip(phonemes.iter())
+        .map(|(units, p)| (*units, p.words.as_slice()))
+        .collect();
+    let groups = resolve_groups(&pairs, run, &phonemes_of, recount);
+
+    let mut out = Assembly::default();
     let mut segment_index = 0usize;
-    for part in parts {
+    for part in &parts {
         match part {
-            TextPart::Text(_) => {
-                if let Some(chunk) = segment_ids.get(segment_index) {
+            UnitPart::Text(units) => {
+                if let (Some(chunk), Some(groups)) =
+                    (phonemes.get(segment_index), groups.get(segment_index))
+                {
                     // Kokoro's pipeline joins chunks with a space ("sˈAs, a").
-                    if style == PhonemeStyle::Tied && !ids.is_empty() && !chunk.is_empty() {
+                    if tied && !out.out.ids.is_empty() && !chunk.ids.is_empty() {
                         if let Some(&space) = vocab.get(&' ') {
-                            ids.push(space);
+                            out.push_plain(space);
                         }
                     }
-                    ids.extend_from_slice(chunk);
+                    let first = out.add_words(text, units, groups);
+                    out.push_segment(chunk, groups, first);
                 }
                 segment_index += 1;
             }
-            TextPart::Punct(punct) => {
-                ids.extend(punct.chars().filter_map(|ch| vocab.get(&ch).copied()));
+            UnitPart::Punct(punct) => {
+                for id in punct.chars().filter_map(|ch| vocab.get(&ch).copied()) {
+                    out.push_plain(id);
+                }
+            }
+        }
+    }
+    Ok(out.out)
+}
+
+/// English as Kokoro phonemes (see [`english_phoneme_string`]), with the
+/// word of each token.
+fn english_phonemes_mapped(
+    text: &str,
+    lang: &str,
+    vocab: &HashMap<char, i64>,
+    run: &mut EspeakRun<'_>,
+    recount: bool,
+) -> Result<PhonemizedText, KokoroError> {
+    let parts = split_punctuation_units(text);
+    let segments: Vec<String> = parts
+        .iter()
+        .filter_map(|part| match part {
+            UnitPart::Text(units) => Some(join_units(units)),
+            UnitPart::Punct(_) => None,
+        })
+        .collect();
+    let segment_refs: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let segment_ipa: Vec<String> = if segment_refs.is_empty() {
+        Vec::new()
+    } else {
+        run(&segment_refs)?
+            .iter()
+            .map(|ipa| clean_espeak_output(ipa))
+            .collect()
+    };
+
+    // The phonemes as the whole text gives them, which the audio uses.
+    let mut whole = String::new();
+    let mut ipa_iter = segment_ipa.iter();
+    for part in &parts {
+        match part {
+            UnitPart::Text(_) => {
+                if let Some(ipa) = ipa_iter.next() {
+                    whole.push_str(ipa);
+                }
+            }
+            UnitPart::Punct(punct) => whole.push_str(punct),
+        }
+    }
+    let whole = english_espeak_to_kokoro(&whole, lang);
+    let whole_ids: Vec<i64> = whole
+        .trim()
+        .chars()
+        .filter_map(|ch| vocab.get(&ch).copied())
+        .collect();
+
+    // The same mapping piece by piece: none of misaki's replacements spans
+    // a space or a punctuation mark, so the pieces put together give the
+    // same phonemes (checked below).
+    let phonemes_of = |ipa: &str| {
+        chars_to_phonemes(
+            &english_espeak_to_kokoro(&clean_espeak_output(ipa), lang),
+            vocab,
+        )
+    };
+    let pieces: Vec<String> = {
+        let mut ipa_iter = segment_ipa.iter();
+        parts
+            .iter()
+            .filter_map(|part| match part {
+                UnitPart::Text(_) => ipa_iter
+                    .next()
+                    .map(|ipa| english_espeak_to_kokoro(ipa, lang)),
+                UnitPart::Punct(punct) => Some(english_espeak_to_kokoro(punct, lang)),
+            })
+            .collect()
+    };
+    let joined: String = pieces.concat();
+    let lead = joined.len() - joined.trim_start().len();
+    let tail = joined.trim_end().len();
+
+    let text_units: Vec<&[Unit]> = parts
+        .iter()
+        .filter_map(|part| match part {
+            UnitPart::Text(units) => Some(units.as_slice()),
+            UnitPart::Punct(_) => None,
+        })
+        .collect();
+    let text_phonemes: Vec<SegmentPhonemes> = {
+        let mut ipa_iter = segment_ipa.iter();
+        parts
+            .iter()
+            .filter_map(|part| match part {
+                UnitPart::Text(_) => ipa_iter
+                    .next()
+                    .map(|ipa| chars_to_phonemes(&english_espeak_to_kokoro(ipa, lang), vocab)),
+                UnitPart::Punct(_) => None,
+            })
+            .collect()
+    };
+    let pairs: Vec<(&[Unit], &[String])> = text_units
+        .iter()
+        .zip(text_phonemes.iter())
+        .map(|(units, p)| (*units, p.words.as_slice()))
+        .collect();
+    let groups = resolve_groups(&pairs, run, &phonemes_of, recount);
+
+    let mut out = Assembly::default();
+    let mut offset = 0usize;
+    let mut segment_index = 0usize;
+    let mut ipa_iter = segment_ipa.iter();
+    for (part, piece) in parts
+        .iter()
+        .filter(|part| match part {
+            UnitPart::Text(_) => ipa_iter.next().is_some(),
+            UnitPart::Punct(_) => true,
+        })
+        .zip(pieces.iter())
+    {
+        let start = offset;
+        offset += piece.len();
+        // Only what the whole text keeps once trimmed.
+        let keep = |at: usize| at >= lead && at < tail;
+        match part {
+            UnitPart::Text(units) => {
+                let groups = &groups[segment_index];
+                let first = out.add_words(text, units, groups);
+                let mut runs = WordRuns::default();
+                for (i, ch) in piece.char_indices() {
+                    let before = runs.out.ids.len();
+                    runs.push(ch, vocab);
+                    if runs.out.ids.len() > before && !keep(start + i) {
+                        runs.out.ids.pop();
+                        runs.out.word_of.pop();
+                    }
+                }
+                out.push_segment(&runs.finish(), groups, first);
+                segment_index += 1;
+            }
+            UnitPart::Punct(_) => {
+                for (i, ch) in piece.char_indices() {
+                    if let (Some(&id), true) = (vocab.get(&ch), keep(start + i)) {
+                        out.push_plain(id);
+                    }
+                }
             }
         }
     }
 
-    Ok(ids)
+    if out.out.ids != whole_ids {
+        log::warn!("English phonemes piece by piece differ from the whole text's: one block");
+        let all: Vec<Unit> = text_units.iter().flat_map(|u| u.iter().cloned()).collect();
+        let mut block = PhonemizedText {
+            ids: whole_ids,
+            ..Default::default()
+        };
+        if let (Some(first), Some(last)) = (all.first(), all.last()) {
+            block
+                .words
+                .push(trim_word_edges(text, first.range.start..last.range.end));
+            block.token_words = whole
+                .trim()
+                .chars()
+                .filter(|ch| vocab.contains_key(ch))
+                .map(|ch| (!ch.is_whitespace() && !PUNCTUATION.contains(ch)).then_some(0))
+                .collect();
+        } else {
+            block.token_words = vec![None; block.ids.len()];
+        }
+        return Ok(block);
+    }
+    Ok(out.out)
 }
 
 /// English text as Kokoro phonemes, the way misaki's espeak fallback
@@ -169,6 +747,7 @@ fn phonemize_espeak(
 /// tied multi-letter phonemes, punctuation kept as written with the spaces
 /// around it, and espeak's symbols mapped to the ones Kokoro was trained on.
 /// Ported from upstream commit 9edd65c.
+#[cfg(test)]
 fn english_phoneme_string(
     text: &str,
     lang: &str,
@@ -203,6 +782,8 @@ fn english_phoneme_string(
     Ok(english_espeak_to_kokoro(&ipa, lang).trim().to_string())
 }
 
+/// A part of the text as one string, for the tests of the splitting.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TextPart {
     Text(String),
@@ -211,42 +792,85 @@ enum TextPart {
     Punct(String),
 }
 
+#[cfg(test)]
+fn as_text_parts(parts: Vec<UnitPart>) -> Vec<TextPart> {
+    parts
+        .into_iter()
+        .map(|part| match part {
+            UnitPart::Text(units) => TextPart::Text(join_units(&units)),
+            UnitPart::Punct(punct) => TextPart::Punct(punct),
+        })
+        .collect()
+}
+
+#[cfg(test)]
 fn split_text_parts(text: &str) -> Vec<TextPart> {
+    as_text_parts(split_text_units(text))
+}
+
+#[cfg(test)]
+fn split_punctuation_runs(text: &str) -> Vec<TextPart> {
+    as_text_parts(split_punctuation_units(text))
+}
+
+/// Adds `ch` (at byte `idx`) to the word being read, or starts one.
+fn push_unit_char(current: &mut Option<Unit>, idx: usize, ch: char) {
+    let end = idx + ch.len_utf8();
+    match current {
+        Some(unit) => {
+            unit.text.push(ch);
+            unit.range.end = end;
+        }
+        None => {
+            *current = Some(Unit {
+                text: ch.to_string(),
+                range: idx..end,
+            })
+        }
+    }
+}
+
+fn end_unit(units: &mut Vec<Unit>, current: &mut Option<Unit>) {
+    if let Some(unit) = current.take() {
+        units.push(unit);
+    }
+}
+
+fn flush_units(parts: &mut Vec<UnitPart>, units: &mut Vec<Unit>) {
+    if !units.is_empty() {
+        parts.push(UnitPart::Text(std::mem::take(units)));
+    }
+}
+
+/// Splits text into the words espeak-ng reads, between punctuation marks.
+/// Whitespace separates words. Newlines end a sentence.
+fn split_text_units(text: &str) -> Vec<UnitPart> {
     let mut parts = Vec::new();
-    let mut current = String::new();
+    let mut units = Vec::new();
+    let mut current = None;
 
     for (idx, ch) in text.char_indices() {
         let ch_len = ch.len_utf8();
         if let Some(punct) = map_boundary_punctuation(ch) {
             if !is_numeric_connector_between_digits(text, idx, ch_len, ch) {
-                flush_text_part(&mut parts, &mut current);
-                parts.push(TextPart::Punct(punct.to_string()));
+                end_unit(&mut units, &mut current);
+                flush_units(&mut parts, &mut units);
+                parts.push(UnitPart::Punct(punct.to_string()));
                 continue;
             }
         }
 
         if ch.is_whitespace() {
-            if !current.is_empty() && !current.ends_with(' ') {
-                current.push(' ');
-            }
+            end_unit(&mut units, &mut current);
             continue;
         }
 
-        current.push(ch);
+        push_unit_char(&mut current, idx, ch);
     }
 
-    flush_text_part(&mut parts, &mut current);
+    end_unit(&mut units, &mut current);
+    flush_units(&mut parts, &mut units);
     parts
-}
-
-fn flush_text_part(parts: &mut Vec<TextPart>, current: &mut String) {
-    let trimmed = current.trim();
-    if trimmed.is_empty() {
-        current.clear();
-        return;
-    }
-    parts.push(TextPart::Text(trimmed.to_string()));
-    current.clear();
 }
 
 fn map_boundary_punctuation(ch: char) -> Option<char> {
@@ -278,9 +902,10 @@ const PUNCTUATION: &str = ";:,.!?¡¿—…\"«»“”()";
 /// Splits English text into words for espeak and runs of punctuation, as
 /// upstream does for misaki. A run of punctuation keeps its
 /// surrounding whitespace, as kokoro.js's `(\s*[punctuation]+\s*)+` does.
-fn split_punctuation_runs(text: &str) -> Vec<TextPart> {
+fn split_punctuation_units(text: &str) -> Vec<UnitPart> {
     let mut parts = Vec::new();
-    let mut words = String::new();
+    let mut units = Vec::new();
+    let mut current = None;
     let mut run = String::new();
     let mut run_has_punct = false;
 
@@ -290,43 +915,41 @@ fn split_punctuation_runs(text: &str) -> Vec<TextPart> {
         }
         // A newline ends a sentence, unless punctuation in the run already does.
         if ch == '\n' && !run_has_punct {
+            end_unit(&mut units, &mut current);
             run.push('.');
             run_has_punct = true;
         } else if let Some(punct) = misaki_punctuation(text, idx, ch) {
+            end_unit(&mut units, &mut current);
             run.push(punct);
             run_has_punct = true;
         } else if ch.is_whitespace() {
+            end_unit(&mut units, &mut current);
             if !run.ends_with(' ') {
                 run.push(' ');
             }
         } else {
-            flush_run(&mut parts, &mut words, &mut run, &mut run_has_punct);
-            words.push(ch);
+            flush_run(&mut parts, &mut units, &mut run, &mut run_has_punct);
+            push_unit_char(&mut current, idx, ch);
         }
     }
-    flush_run(&mut parts, &mut words, &mut run, &mut run_has_punct);
-    if !words.trim().is_empty() {
-        parts.push(TextPart::Text(words.trim().to_string()));
-    }
+    end_unit(&mut units, &mut current);
+    flush_run(&mut parts, &mut units, &mut run, &mut run_has_punct);
+    flush_units(&mut parts, &mut units);
     parts
 }
 
 /// Ends a run of whitespace and punctuation. A run with punctuation becomes its
 /// own part, plain whitespace stays between the words.
 fn flush_run(
-    parts: &mut Vec<TextPart>,
-    words: &mut String,
+    parts: &mut Vec<UnitPart>,
+    units: &mut Vec<Unit>,
     run: &mut String,
     has_punct: &mut bool,
 ) {
     if *has_punct {
-        if !words.trim().is_empty() {
-            parts.push(TextPart::Text(words.trim().to_string()));
-        }
-        words.clear();
-        parts.push(TextPart::Punct(std::mem::take(run)));
+        flush_units(parts, units);
+        parts.push(UnitPart::Punct(std::mem::take(run)));
     } else {
-        words.push_str(run);
         run.clear();
     }
     *has_punct = false;
@@ -427,6 +1050,7 @@ fn clean_espeak_output(output: &str) -> String {
 
 const ESPEAK_SEGMENT_SEPARATOR: &str = "\n\n";
 
+#[cfg(test)]
 fn phonemize_segments_batch(
     segments: &[&str],
     lang: &str,
@@ -595,13 +1219,38 @@ const CANORA_RESPELL: &[(&str, &str)] = &[
 /// name), only the conjunction "e" becomes "i", and the respellings apply
 /// to whole words, ignoring case.
 pub fn canora_espeak_form(words: &str) -> String {
-    match words {
-        "é" | "É" => return "éh".to_string(),
-        "e" | "E" => return "i".to_string(),
+    let tokens: Vec<&str> = words.split(' ').collect();
+    canora_forms(&tokens)
+        .into_iter()
+        .map(|(form, _)| form)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// [`canora_espeak_form`] on words with their place in the text: a
+/// respelling of two words ("et cetera") is one word that covers both.
+fn canora_espeak_units(units: &[Unit]) -> Vec<Unit> {
+    let tokens: Vec<&str> = units.iter().map(|u| u.text.as_str()).collect();
+    let mut at = 0;
+    canora_forms(&tokens)
+        .into_iter()
+        .map(|(text, taken)| {
+            let range = units[at].range.start..units[at + taken - 1].range.end;
+            at += taken;
+            Unit { text, range }
+        })
+        .collect()
+}
+
+/// Canora's form of each word of a chunk, with how many words of `tokens`
+/// it stands for (two for a two-word respelling, else one).
+fn canora_forms(tokens: &[&str]) -> Vec<(String, usize)> {
+    match tokens {
+        ["é" | "É"] => return vec![("éh".to_string(), 1)],
+        ["e" | "E"] => return vec![("i".to_string(), 1)],
         _ => {}
     }
-    let tokens: Vec<&str> = words.split(' ').collect();
-    let mut out: Vec<String> = Vec::with_capacity(tokens.len());
+    let mut out: Vec<(String, usize)> = Vec::with_capacity(tokens.len());
     let mut i = 0;
     while i < tokens.len() {
         // Two-word respellings first ("et cetera").
@@ -616,7 +1265,7 @@ pub fn canora_espeak_form(words: &str) -> String {
                 .iter()
                 .find(|(from, _)| joined && *from == pair)
             {
-                out.push(format!("{lead}{to}{trail}"));
+                out.push((format!("{lead}{to}{trail}"), 2));
                 i += 2;
                 continue;
             }
@@ -625,12 +1274,12 @@ pub fn canora_espeak_form(words: &str) -> String {
         let (lead, core, trail) = split_marks(token);
         let lower = core.to_lowercase();
         match CANORA_RESPELL.iter().find(|(from, _)| *from == lower) {
-            Some((_, to)) => out.push(format!("{lead}{to}{trail}")),
-            None => out.push(token.to_string()),
+            Some((_, to)) => out.push((format!("{lead}{to}{trail}"), 1)),
+            None => out.push((token.to_string(), 1)),
         }
         i += 1;
     }
-    out.join(" ")
+    out
 }
 
 /// A combining mark (an accent written as its own code point after its
@@ -758,23 +1407,9 @@ fn canonicalize_espeak_stdin_payload(input: &str) -> Cow<'_, str> {
     }
 }
 
+#[cfg(test)]
 fn ipa_to_ids(ipa: &str, vocab: &HashMap<char, i64>) -> Vec<i64> {
-    let mut ids = Vec::new();
-    for line in ipa.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        for ch in line.chars() {
-            if ch == '_' {
-                continue;
-            }
-            if let Some(&id) = vocab.get(&ch) {
-                ids.push(id);
-            }
-        }
-    }
-    ids
+    ipa_to_phonemes(ipa, vocab).ids
 }
 
 #[cfg(test)]
@@ -790,6 +1425,375 @@ mod tests {
 
     fn espeak_available() -> bool {
         Command::new("espeak-ng").arg("--version").output().is_ok()
+    }
+
+    /// Fixed espeak-ng output: the first call answers `first`, any later
+    /// one (the words counted alone) `alone`, and the calls are recorded.
+    fn fixed_espeak<'a>(
+        first: &'a [&'a str],
+        alone: &'a [&'a str],
+        calls: &'a std::cell::RefCell<Vec<Vec<String>>>,
+    ) -> impl FnMut(&[&str]) -> Result<Vec<String>, crate::engines::kokoro::KokoroError> + 'a {
+        move |segments: &[&str]| {
+            let mut calls = calls.borrow_mut();
+            calls.push(segments.iter().map(|s| s.to_string()).collect());
+            let lines = if calls.len() == 1 { first } else { alone };
+            Ok(lines.iter().map(|l| l.to_string()).collect())
+        }
+    }
+
+    /// The text of each word and the phonemes (as text) each one got.
+    fn words_and_phonemes(
+        text: &str,
+        mapped: &super::PhonemizedText,
+        vocab: &std::collections::HashMap<char, i64>,
+    ) -> Vec<(String, String)> {
+        let by_id: std::collections::HashMap<i64, char> =
+            vocab.iter().map(|(c, id)| (*id, *c)).collect();
+        mapped
+            .words
+            .iter()
+            .enumerate()
+            .map(|(w, range)| {
+                let phonemes: String = mapped
+                    .ids
+                    .iter()
+                    .zip(&mapped.token_words)
+                    .filter(|(_, tw)| **tw == Some(w as u32))
+                    .map(|(id, _)| by_id[id])
+                    .collect();
+                (text[range.clone()].to_string(), phonemes)
+            })
+            .collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    }
+
+    /// Each phoneme word of a fixed IPA line goes to its word of the text,
+    /// punctuation and the space between words to none, with no second
+    /// espeak-ng call when the counts match.
+    #[test]
+    fn tokens_map_to_their_words_from_fixed_ipa() {
+        use super::{phonemize_mapped, PhonemeStyle};
+        let vocab = canora_vocab();
+        let text = "Olá, mundo  bonito.";
+        let calls = std::cell::RefCell::new(Vec::new());
+        let mut run = fixed_espeak(&["olˈa", "mˈundʊ bonˈitʊ"], &[], &calls);
+        let mapped =
+            phonemize_mapped(text, "pt-br", &vocab, PhonemeStyle::Plain, &mut run, true).unwrap();
+        assert_eq!(calls.borrow().len(), 1);
+        assert_eq!(calls.borrow()[0], ["Olá", "mundo bonito"]);
+        assert_eq!(mapped.words, vec![0..4, 6..11, 13..19]);
+        assert_eq!(
+            words_and_phonemes(text, &mapped, &vocab),
+            pairs(&[("Olá", "olˈa"), ("mundo", "mˈundʊ"), ("bonito", "bonˈitʊ")])
+        );
+        assert_eq!(mapped.ids.len(), mapped.token_words.len());
+        let none: Vec<i64> = mapped
+            .ids
+            .iter()
+            .zip(&mapped.token_words)
+            .filter(|(_, w)| w.is_none())
+            .map(|(id, _)| *id)
+            .collect();
+        assert_eq!(none, vec![vocab[&','], vocab[&' '], vocab[&'.']]);
+    }
+
+    /// A number espeak-ng reads as several words is counted again word by
+    /// word, in one call for every part that did not pair up, and its
+    /// phoneme words all go to it. The ids stay those of the text in
+    /// context.
+    #[test]
+    fn a_word_read_as_several_is_counted_alone() {
+        use super::{phonemize_mapped, PhonemeStyle};
+        let vocab = canora_vocab();
+        let text = "Em 2026 vamos, e 10 km.";
+        let first = [
+            "ej dˈojs mˈiw i vˈintʃi i sˈejs vˈɐmʊs",
+            "i dˈɛs kilˈomeʈɾʊs",
+        ];
+        let alone = ["ej", "dˈojs mˈiw i vˈintʃi i sˈejs", "vˈɐmʊs"];
+        let calls = std::cell::RefCell::new(Vec::new());
+        let mut run = fixed_espeak(&first, &alone, &calls);
+        let mapped =
+            phonemize_mapped(text, "pt-br", &vocab, PhonemeStyle::Plain, &mut run, true).unwrap();
+        assert_eq!(calls.borrow().len(), 2);
+        // Only the part that did not pair up is counted again.
+        assert_eq!(calls.borrow()[1], ["Em", "2026", "vamos"]);
+        let got = words_and_phonemes(text, &mapped, &vocab);
+        assert_eq!(
+            got[1],
+            ("2026".to_string(), "dˈojsmˈiwivˈintʃiisˈejs".to_string())
+        );
+        assert_eq!(got[2].0, "vamos");
+        assert_eq!(got[5], ("km".to_string(), "kilˈomeʈɾʊs".to_string()));
+
+        // Without the recount (the audio-only path) the same ids come out,
+        // with each part that did not pair up as one block.
+        let calls = std::cell::RefCell::new(Vec::new());
+        let mut run = fixed_espeak(&first, &alone, &calls);
+        let blocks =
+            phonemize_mapped(text, "pt-br", &vocab, PhonemeStyle::Plain, &mut run, false).unwrap();
+        assert_eq!(calls.borrow().len(), 1);
+        assert_eq!(blocks.ids, mapped.ids);
+        assert_eq!(
+            blocks
+                .words
+                .iter()
+                .map(|r| &text[r.clone()])
+                .collect::<Vec<_>>(),
+            ["Em 2026 vamos", "e", "10", "km"]
+        );
+    }
+
+    /// When the words alone do not add up to the phonemes in context, the
+    /// phonemes align them. When espeak-ng cannot say how each word reads
+    /// alone, the part is one block.
+    #[test]
+    fn counts_that_do_not_add_up_are_aligned_or_one_block() {
+        use super::{phonemize_mapped, PhonemeStyle};
+        let vocab = canora_vocab();
+        let text = "Vi 2026 coisas. Fim";
+        let first = ["vˈi dˈojs mˈiw vˈintʃi sˈejs kˈojzɐs", "fˈiŋ"];
+        let calls = std::cell::RefCell::new(Vec::new());
+        // Alone, "2026" reads "dois mil e vinte e seis": eight words in all
+        // against six in context.
+        let alone = ["vˈi", "dˈojs mˈiw i vˈintʃi i sˈejs", "kˈojzɐs"];
+        let mut run = fixed_espeak(&first, &alone, &calls);
+        let mapped =
+            phonemize_mapped(text, "pt-br", &vocab, PhonemeStyle::Plain, &mut run, true).unwrap();
+        assert_eq!(calls.borrow()[1], ["Vi", "2026", "coisas"]);
+        assert_eq!(
+            words_and_phonemes(text, &mapped, &vocab),
+            pairs(&[
+                ("Vi", "vˈi"),
+                ("2026", "dˈojsmˈiwvˈintʃisˈejs"),
+                ("coisas", "kˈojzɐs"),
+                ("Fim", "fˈiŋ"),
+            ])
+        );
+
+        // The words alone come back as another number of lines.
+        let calls = std::cell::RefCell::new(Vec::new());
+        let mut run = fixed_espeak(&first, &["vˈi", "dˈojs mˈiw"], &calls);
+        let mapped =
+            phonemize_mapped(text, "pt-br", &vocab, PhonemeStyle::Plain, &mut run, true).unwrap();
+        let got = words_and_phonemes(text, &mapped, &vocab);
+        assert_eq!(got[0].0, "Vi 2026 coisas");
+        assert_eq!(got[1], ("Fim".to_string(), "fˈiŋ".to_string()));
+    }
+
+    /// English goes through misaki's mapping piece by piece and still gives
+    /// the ids of the whole text: "2026" and "$3.50" each get every
+    /// phoneme word espeak-ng reads them as.
+    #[test]
+    fn english_tokens_map_to_their_words_from_fixed_ipa() {
+        use super::{phonemize_mapped, PhonemeStyle};
+        let vocab = canora_vocab();
+        let text = "In 2026, he paid $3.50.";
+        let first = [
+            "ɪn twˈɛnti twˈɛnti sˈɪks",
+            "hiː pˈe^ɪd θɹˈiː dˈɑːlɚz fˈɪfti sˈɛnts",
+        ];
+        let alone = [
+            "ɪn",
+            "twˈɛnti twˈɛnti sˈɪks",
+            "hiː",
+            "pˈe^ɪd",
+            "θɹˈiː dˈɑːlɚz fˈɪfti sˈɛnts",
+        ];
+        let calls = std::cell::RefCell::new(Vec::new());
+        let mut run = fixed_espeak(&first, &alone, &calls);
+        let mapped =
+            phonemize_mapped(text, "en-us", &vocab, PhonemeStyle::Plain, &mut run, true).unwrap();
+        assert_eq!(calls.borrow()[0], ["In 2026", "he paid $3.50"]);
+        assert_eq!(calls.borrow()[1], ["In", "2026", "he", "paid", "$3.50"]);
+        assert_eq!(
+            words_and_phonemes(text, &mapped, &vocab),
+            pairs(&[
+                ("In", "ɪn"),
+                ("2026", "twˈɛntitwˈɛntisˈɪks"),
+                ("he", "hi"),
+                ("paid", "pˈAd"),
+                ("$3.50", "θɹˈidˈɑləɹzfˈɪftisˈɛnts"),
+            ])
+        );
+        let whole: Vec<i64> = "ɪn twˈɛnti twˈɛnti sˈɪks, hi pˈAd θɹˈi dˈɑləɹz fˈɪfti sˈɛnts."
+            .chars()
+            .map(|c| vocab[&c])
+            .collect();
+        assert_eq!(mapped.ids, whole);
+    }
+
+    /// Canora's two-word respelling is one word over both, and quotes
+    /// around a word are not part of its range.
+    #[test]
+    fn canora_respellings_and_quotes_keep_the_words_in_place() {
+        use super::{phonemize_mapped, PhonemeStyle};
+        let vocab = canora_vocab();
+        let text = "Livros, et cetera, e 'MEC'";
+        let calls = std::cell::RefCell::new(Vec::new());
+        let mut run = fixed_espeak(&["lˈivɾʊs", "etesˈɛteɾæ", "i mˈɛki"], &[], &calls);
+        let mapped =
+            phonemize_mapped(text, "pt-br", &vocab, PhonemeStyle::Tied, &mut run, true).unwrap();
+        assert_eq!(calls.borrow()[0], ["Livros", "etecétera", "e 'méqui'"]);
+        assert_eq!(
+            words_and_phonemes(text, &mapped, &vocab),
+            pairs(&[
+                ("Livros", "lˈivɾʊs"),
+                ("et cetera", "etesˈɛteɾæ"),
+                ("e", "i"),
+                ("MEC", "mˈɛki"),
+            ])
+        );
+    }
+
+    fn words(list: &[&str]) -> Vec<String> {
+        list.iter().map(|w| w.to_string()).collect()
+    }
+
+    #[test]
+    fn units_pair_up_by_count_or_become_one_group() {
+        use super::{group_units, UnitGroups};
+        assert_eq!(
+            group_units(&words(&["a", "b"]), 2, None),
+            UnitGroups {
+                groups: vec![0..1, 1..2],
+                of_phoneme_word: vec![0, 1]
+            }
+        );
+        let isolated = [
+            words(&["ɪn"]),
+            words(&["twˈɛnti", "sˈɪks"]),
+            words(&["hˈi"]),
+        ];
+        assert_eq!(
+            group_units(
+                &words(&["ɪn", "twˈɛnti", "sˈɪks", "hˈi"]),
+                3,
+                Some(&isolated)
+            ),
+            UnitGroups {
+                groups: vec![0..1, 1..2, 2..3],
+                of_phoneme_word: vec![0, 1, 1, 2]
+            }
+        );
+        // A word that gives nothing alone (a symbol espeak-ng skips).
+        let isolated = [words(&["ɐ"]), words(&[]), words(&["bˈi"])];
+        assert_eq!(
+            group_units(&words(&["ɐ", "bˈi"]), 3, Some(&isolated)).of_phoneme_word,
+            vec![0, 2]
+        );
+        // Without the words alone, one group.
+        assert_eq!(
+            group_units(&words(&["ɐ", "bˈi"]), 3, None).groups,
+            vec![0..3]
+        );
+    }
+
+    /// espeak-ng runs "for a" and "of the" together in context: only those
+    /// become one group each, found by their phonemes.
+    #[test]
+    fn words_run_together_are_found_by_their_phonemes() {
+        use super::{group_units, UnitGroups};
+        // "the number of the items for a remote server"
+        let context = words(&[
+            "ðə",
+            "nˈʌmbəɹ",
+            "ʌvðɪ",
+            "ˈItəmz",
+            "fɔːɹɐ",
+            "ɹɪmˈOt",
+            "sˈɜːvəɹ",
+        ]);
+        let isolated: Vec<Vec<String>> = [
+            "ðˈə",
+            "nˈʌmbəɹ",
+            "ˈʌv",
+            "ðˈə",
+            "ˈItəmz",
+            "fˈɔːɹ",
+            "ˈA",
+            "ɹɪmˈOt",
+            "sˈɜːvəɹ",
+        ]
+        .iter()
+        .map(|w| words(&[w]))
+        .collect();
+        assert_eq!(
+            group_units(&context, 9, Some(&isolated)),
+            UnitGroups {
+                groups: vec![0..1, 1..2, 2..4, 4..5, 5..7, 7..8, 8..9],
+                of_phoneme_word: vec![0, 1, 2, 3, 4, 5, 6]
+            }
+        );
+    }
+
+    /// With espeak-ng: "2026" and "$3.50" in English, which espeak-ng reads
+    /// as several words, are resolved by counting each word alone, and the
+    /// ids are those of [`phonemize_with_style`].
+    #[test]
+    fn english_numbers_resolve_with_espeak() {
+        use super::{phonemize_with_style, phonemize_with_words};
+        let Some(cfg) = test_espeak() else { return };
+        let vocab = hardcoded_vocab();
+        let text = "In 2026, Dr. Smith paid $3.50.";
+        let mapped =
+            phonemize_with_words(text, "en-us", &vocab, &cfg, PhonemeStyle::Plain).unwrap();
+        assert_eq!(
+            mapped.ids,
+            phonemize_with_style(text, "en-us", &vocab, &cfg, PhonemeStyle::Plain).unwrap()
+        );
+        let got = words_and_phonemes(text, &mapped, &vocab);
+        let words: Vec<&str> = got.iter().map(|(w, _)| w.as_str()).collect();
+        assert_eq!(words, ["In", "2026", "Dr", "Smith", "paid", "$3.50"]);
+        for (word, phonemes) in &got {
+            assert!(!phonemes.is_empty(), "{word} got no phonemes: {got:?}");
+        }
+        // Several phoneme words each: more than one stress mark.
+        for word in [1, 5] {
+            assert!(got[word].1.matches('ˈ').count() >= 2, "{got:?}");
+        }
+    }
+
+    /// With espeak-ng, over the pt and en corpora in both styles: the ids
+    /// never change, and every word that gets tokens lies in the text in
+    /// order.
+    #[test]
+    fn mapped_phonemes_keep_the_ids_on_the_corpus() {
+        use super::{phonemize_with_style, phonemize_with_words};
+        let Some(cfg) = test_espeak() else { return };
+        let vocab = canora_vocab();
+        let corpus = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/language/corpus");
+        for (file, lang) in [("pt.txt", "pt-br"), ("en.txt", "en-us")] {
+            let text = std::fs::read_to_string(format!("{corpus}/{file}")).unwrap();
+            let lines: Vec<&str> = text
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .take(60)
+                .collect();
+            let para = lines.join("\n");
+            for style in [PhonemeStyle::Plain, PhonemeStyle::Tied] {
+                for line in lines.iter().copied().chain([para.as_str()]) {
+                    let mapped = phonemize_with_words(line, lang, &vocab, &cfg, style).unwrap();
+                    let ids = phonemize_with_style(line, lang, &vocab, &cfg, style).unwrap();
+                    assert_eq!(mapped.ids, ids, "{style:?} {line}");
+                    assert_eq!(mapped.token_words.len(), ids.len());
+                    for pair in mapped.words.windows(2) {
+                        assert!(pair[0].end <= pair[1].start, "{line}: {:?}", mapped.words);
+                    }
+                    let mut last = 0;
+                    for w in mapped.token_words.iter().flatten() {
+                        assert!(*w >= last, "{line}");
+                        last = *w;
+                    }
+                }
+            }
+        }
     }
 
     #[test]
