@@ -44,23 +44,42 @@ fn copy_resources_to_the_profile_dir() {
         .unwrap_or_else(|e| panic!("copying {} to {}: {e}", source.display(), target.display()));
 }
 
-/// Copies the files of `from` into `to`, keeping the tree. A file whose
-/// size and modification time already match is left alone.
+/// Makes `to` a copy of the tree `from`: files whose bytes differ are
+/// copied, and entries `from` no longer has are removed, so a resource
+/// taken out of `resources/` (a staged espeak-ng, say) does not linger.
 fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
+    let mut kept = std::collections::HashSet::new();
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let src = entry.path();
         let dst = to.join(entry.file_name());
-        let meta = std::fs::metadata(&src)?;
-        if meta.is_dir() {
+        kept.insert(entry.file_name());
+        if std::fs::metadata(&src)?.is_dir() {
+            if std::fs::symlink_metadata(&dst).is_ok_and(|m| !m.is_dir()) {
+                std::fs::remove_file(&dst)?;
+            }
             copy_tree(&src, &dst)?;
             continue;
         }
-        let fresh = std::fs::metadata(&dst)
-            .is_ok_and(|d| d.len() == meta.len() && d.modified().ok() >= meta.modified().ok());
-        if !fresh {
+        if std::fs::symlink_metadata(&dst).is_ok_and(|m| m.is_dir()) {
+            std::fs::remove_dir_all(&dst)?;
+        }
+        let same =
+            std::fs::read(&dst).is_ok_and(|old| std::fs::read(&src).is_ok_and(|new| old == new));
+        if !same {
             std::fs::copy(&src, &dst)?;
+        }
+    }
+    for entry in std::fs::read_dir(to)? {
+        let entry = entry?;
+        if kept.contains(&entry.file_name()) {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
         }
     }
     Ok(())
