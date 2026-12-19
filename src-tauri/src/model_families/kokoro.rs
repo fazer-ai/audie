@@ -2,12 +2,16 @@ use std::path::Path;
 
 use tts_rs::{
     engines::kokoro::{
-        voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams, PhonemeStyle,
+        model::SAMPLE_RATE, voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams,
+        PhonemeStyle,
     },
     SynthesisEngine, SynthesisResult,
 };
 
-use super::{HfRepo, LoadContext, ModelFamily, SpeechEngine};
+use super::{
+    default_synthesize_timed, openai_compatible::AudioSink, EngineWord, HfRepo, LoadContext,
+    ModelFamily, SpeechEngine, StreamControl, SynthesisRequest, WordSink, WordTimingSupport,
+};
 use crate::managers::model::{
     downloadable_model, file_name, kokoro_languages, EngineType, ModelInfo,
 };
@@ -140,10 +144,165 @@ impl SpeechEngine for KokoroEngine {
         )
         .map_err(|e| e.to_string())
     }
+
+    /// With the durations output (Kokoro-82M v1.0, Canora), the words come
+    /// with the audio. An older model file still on disk has none.
+    fn word_timing(&self) -> WordTimingSupport {
+        if self.reports_word_timings() {
+            WordTimingSupport::WithAudio
+        } else {
+            WordTimingSupport::None
+        }
+    }
+
+    /// The whole audio, then its words.
+    fn synthesize_timed(
+        &mut self,
+        req: &SynthesisRequest<'_>,
+        on_audio: &mut AudioSink<'_>,
+        on_word: &mut WordSink<'_>,
+        control: &StreamControl<'_>,
+    ) -> Result<(), String> {
+        if !self.reports_word_timings() {
+            return default_synthesize_timed(self, req, on_audio, control);
+        }
+        let (samples, words) = self
+            .synthesize_text_timed(
+                req.text,
+                Some(KokoroInferenceParams {
+                    voice: req.voice.to_string(),
+                    speed: req.speed,
+                    lang: req.lang.map(str::to_string),
+                }),
+            )
+            .map_err(|e| e.to_string())?;
+        if !samples.is_empty() {
+            on_audio(samples, SAMPLE_RATE);
+        }
+        for word in words {
+            on_word(EngineWord {
+                text: word.text,
+                start: word.start,
+                end: Some(word.end),
+                sample_rate: SAMPLE_RATE,
+            });
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::{
+        LoadContext, ModelFamily, SpeechEngine, StreamControl, SynthesisRequest, WordTimingSupport,
+    };
+    use super::Kokoro;
+
+    /// An engine with no model loaded (or an older model file, see the
+    /// test below) reports no word timings.
+    #[test]
+    fn without_durations_there_are_no_word_timings() {
+        let engine = tts_rs::engines::kokoro::KokoroEngine::new();
+        assert_eq!(engine.word_timing(), WordTimingSupport::None);
+    }
+
+    /// Through the app's engine trait with the real models: the whole audio
+    /// once, then the words, in order, inside the text and the audio. The
+    /// legacy 8-bit Kokoro reports none and reads as before. Run with
+    /// `KOKORO_DIR` (kokoro-v1.0.fp16.onnx and voices-v1.0.bin),
+    /// `CANORA_DIR` (Canora as the app downloads it), optionally
+    /// `KOKORO_LEGACY_DIR` (kokoro-quant-convinteger.onnx and
+    /// voices-v1.0.bin), and ESPEAK_NG_BIN / ESPEAK_NG_DATA. Point them at
+    /// copies: a load removes the files a loaded newer model replaces.
+    #[test]
+    #[ignore = "needs the Kokoro and Canora models and espeak-ng"]
+    fn kokoro_and_canora_report_their_words() {
+        let env = |k: &str| std::env::var(k).ok();
+        let cases = [
+            (
+                "KOKORO_DIR",
+                "af_heart",
+                None,
+                "In 2026, Dr. Smith paid $3.50 for a coffee.",
+                true,
+            ),
+            (
+                "KOKORO_DIR",
+                "af_heart",
+                Some("pt-br"),
+                "Ela mora em São Paulo.",
+                true,
+            ),
+            (
+                "CANORA_DIR",
+                "pf_beatriz",
+                None,
+                "O pai dele mora em São Paulo, e trabalha no centro.",
+                true,
+            ),
+            ("KOKORO_LEGACY_DIR", "af_heart", None, "Hello there.", false),
+        ];
+        for (var, voice, lang, text, timed) in cases {
+            let Some(dir) = env(var) else {
+                assert_ne!(var, "KOKORO_DIR", "set KOKORO_DIR");
+                continue;
+            };
+            let dir = std::path::PathBuf::from(dir);
+            let ctx = LoadContext {
+                model_dir: &dir,
+                cache_dir: None,
+                espeak_bin: env("ESPEAK_NG_BIN").map(Into::into),
+                espeak_data: env("ESPEAK_NG_DATA").map(Into::into),
+                num_threads: 4,
+            };
+            let mut engine = Kokoro.load(&ctx).unwrap();
+            let expected = if timed {
+                WordTimingSupport::WithAudio
+            } else {
+                WordTimingSupport::None
+            };
+            assert_eq!(engine.word_timing(), expected, "{var}");
+            let mut audio_calls = Vec::new();
+            let mut words = Vec::new();
+            let mut audio_len_at_first_word = None;
+            engine
+                .synthesize_timed(
+                    &SynthesisRequest {
+                        text,
+                        voice,
+                        lang,
+                        speed: 1.25,
+                    },
+                    &mut |samples, rate| audio_calls.push((samples.len(), rate)),
+                    &mut |w| {
+                        audio_len_at_first_word.get_or_insert(words.len());
+                        words.push(w)
+                    },
+                    &StreamControl::unbounded(),
+                )
+                .unwrap();
+            assert_eq!(audio_calls.len(), 1, "{var}");
+            let (len, rate) = audio_calls[0];
+            assert_eq!(rate, 24_000);
+            if !timed {
+                assert!(words.is_empty());
+                continue;
+            }
+            assert!(words.len() >= 4, "{var}: {words:?}");
+            for pair in words.windows(2) {
+                assert!(pair[0].text.end <= pair[1].text.start, "{words:?}");
+                assert!(pair[0].start <= pair[1].start, "{words:?}");
+            }
+            for w in &words {
+                assert_eq!(w.sample_rate, 24_000);
+                assert!(w.end.unwrap() <= len as u64 && w.start <= w.end.unwrap());
+                assert!(text.is_char_boundary(w.text.start) && text.is_char_boundary(w.text.end));
+            }
+            let spoken: Vec<&str> = words.iter().map(|w| &text[w.text.clone()]).collect();
+            println!("{var} {voice} {lang:?}: {spoken:?}");
+        }
+    }
+
     /// Warmup and a missing configured voice use af_heart where the model
     /// lists it, else its first voice (Canora lists only its own).
     #[test]
