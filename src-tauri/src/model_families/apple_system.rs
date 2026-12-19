@@ -424,6 +424,15 @@ impl WordTimes {
     fn audio(&mut self, samples: usize, rate: u32, out: &mut impl FnMut(EngineWord)) {
         self.delivered += samples as u64;
         self.rate = Some(rate);
+        self.ready(out);
+    }
+
+    /// Hands over the words whose audio has been handed over already, as a
+    /// marker that comes after its audio is.
+    fn ready(&mut self, out: &mut impl FnMut(EngineWord)) {
+        let Some(rate) = self.rate else {
+            return;
+        };
         while self
             .pending
             .front()
@@ -809,8 +818,9 @@ pub mod macos {
                     last = Instant::now();
                 }
                 Ok(Piece::Words(marks)) => {
-                    if let Some((times, _)) = words.as_deref_mut() {
+                    if let Some((times, sink)) = words.as_deref_mut() {
                         marks.into_iter().for_each(|mark| times.mark(mark));
+                        times.ready(&mut |word| sink(word));
                     }
                 }
                 Ok(Piece::Done) => {
@@ -1025,6 +1035,10 @@ pub mod macos {
                 on_word.is_some().then_some(&mut |word| words.push(word)),
                 control,
             )?;
+            // A stopped read hands over nothing it gathered.
+            if !(control.keep_going)() {
+                return Ok(());
+            }
             if !samples.is_empty() {
                 on_audio(samples, sample_rate);
             }
@@ -1371,7 +1385,7 @@ mod tests {
 
     #[test]
     fn a_word_waits_for_the_audio_it_starts_in() {
-        let text = "Um. Dois. Três.";
+        let text = "Um. Dois. Três. Quatro.";
         let mut times = WordTimes::new(text);
         let mut got = Vec::new();
         // The markers come before the audio they cover.
@@ -1382,10 +1396,17 @@ mod tests {
         times.audio(1_000, 22_050, &mut |w| got.push(w));
         assert_eq!(got.len(), 2, "Dois starts at 10780");
         assert_eq!((got[1].text.clone(), got[1].start), (4..8, 10_780));
+        // A marker for audio already handed over is ready at once, and a
+        // lone period is no word.
+        times.mark(mark(9, 1, 40_000));
+        times.mark(mark(10, 5, 43_600));
+        times.ready(&mut |w| got.push(w));
+        assert_eq!(got.len(), 3);
+        assert_eq!((got[2].text.clone(), got[2].start), (10..15, 10_900));
         // A marker past the audio, then the end: it closes on the audio.
-        times.mark(mark(10, 5, 1_000_000));
+        times.mark(mark(16, 7, 1_000_000));
         times.finish(&mut |w| got.push(w));
-        assert_eq!((got[2].text.clone(), got[2].start), (10..15, 11_000));
+        assert_eq!((got[3].text.clone(), got[3].start), (17..23, 11_000));
     }
 
     #[test]

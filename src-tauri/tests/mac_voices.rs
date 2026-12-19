@@ -153,13 +153,14 @@ fn marker_offsets_land_on_the_words() {
     let Some(probe) = read("pt-BR", text, true) else {
         return;
     };
-    if probe.words.is_empty() {
-        println!(
-            "mac_voices: no word markers on this Mac ({:?}), the unit is not checked",
-            probe.word_timing
-        );
+    if format!("{:?}", probe.word_timing) == "None" {
+        println!("mac_voices: no word markers on this Mac, the unit is not checked");
         return;
     }
+    assert!(
+        !probe.words.is_empty(),
+        "the engine says it has word timings, but no word came"
+    );
     check_words(&probe, text);
     let words: Vec<&str> = probe.words.iter().map(|w| &text[w.text.clone()]).collect();
     assert_eq!(words, ["Um", "Dois", "Três", "Quatro"]);
