@@ -226,14 +226,20 @@ fn without_unchanged_edits(map: OffsetMap, src: &str, dst: &str) -> OffsetMap {
     OffsetMap::from_edits(map.src_len(), map.dst_len(), edits).unwrap_or(map)
 }
 
-/// `map` with each span of `spans` (in src) that holds a change made into
-/// one edit with the changes in it.
+/// `map` with each span of `spans` (in src) that holds exactly one change
+/// made into one edit with it: the clock word and the hour a rule read
+/// together. A span with several changes was not read as one piece (the
+/// candidate "12 mais 2026" is two numbers, not a date), and stays as is.
 fn whole_spans(map: OffsetMap, spans: &[(usize, usize)]) -> OffsetMap {
     let changed = |start: usize, end: usize| {
-        map.edits().iter().any(|e| {
-            (e.src.start < end && start < e.src.end)
-                || (e.src.is_empty() && start < e.src.start && e.src.start < end)
-        })
+        map.edits()
+            .iter()
+            .filter(|e| {
+                (e.src.start < end && start < e.src.end)
+                    || (e.src.is_empty() && start < e.src.start && e.src.start < end)
+            })
+            .count()
+            == 1
     };
     let mut merged: Vec<Range<usize>> = Vec::new();
     for &(start, end) in spans {
@@ -2928,5 +2934,17 @@ mod tests {
         );
         assert_eq!(super::shared_words("s/dia", "s por dia"), (1, 3));
         assert_eq!(super::shared_words("Pág. ", "Página "), (0, 1));
+    }
+
+    /// A candidate piece that the rules read as separate words keeps them
+    /// separate: "12 mais 2026" is not a date.
+    #[test]
+    fn a_candidate_span_read_apart_is_not_one_block() {
+        let text = "12 mais 2026";
+        let (out, map) = mapped(text, &[]);
+        let at = out.find("mais").unwrap();
+        assert_eq!(&text[map.map_back(at..at + 4)], "mais");
+        let at = out.find("doze").unwrap();
+        assert_eq!(&text[map.map_back(at..at + 4)], "12");
     }
 }
