@@ -218,9 +218,11 @@ const ModelCard: React.FC<ModelCardProps> = ({
             size="sm"
             onClick={handleDelete}
             title={t("modelSelector.deleteModel", { modelName: displayName })}
-            // `!`: the ghost variant sets `text-current` and its own hover
-            // background, which Tailwind emits after these.
-            className="flex items-center gap-1.5 ml-auto text-accent-on-tint! hover:bg-logo-primary/10!"
+            // `!`: the ghost variant sets `text-current` and its own hover and
+            // focus backgrounds, which Tailwind emits after these. Focus takes
+            // the hover tint (a darker one drops the text under 4.5:1 on an
+            // active card) and a ring to stay visible.
+            className="flex items-center gap-1.5 ml-auto text-accent-on-tint! hover:bg-logo-primary/10! focus:bg-logo-primary/10! focus-visible:ring-1 focus-visible:ring-logo-primary"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>{t("common.delete")}</span>

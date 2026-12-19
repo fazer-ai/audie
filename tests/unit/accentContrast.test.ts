@@ -56,11 +56,8 @@ describe("accent text on a translucent accent background", () => {
         "accent/5": over(accent, 0.05, background),
         "accent/10": over(accent, 0.1, background),
         "accent/20": over(accent, 0.2, background),
-        "accent/10 over accent/10": over(
-          accent,
-          0.1,
-          over(accent, 0.1, background),
-        ),
+        "accent/10 over accent/10 (hovered or focused delete on an active card)":
+          over(accent, 0.1, over(accent, 0.1, background)),
         "accent/10 over accent/5": over(
           accent,
           0.1,
