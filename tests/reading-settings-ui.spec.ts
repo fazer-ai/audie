@@ -172,8 +172,56 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
     await mockTauri(page);
     await openGeneral(page);
     const word = page.locator(".word-highlight-preview .hl-word");
-    await expect(word).toHaveText("The");
-    await expect(word).not.toHaveText("The", { timeout: 3000 });
+    await expect(word).toHaveCount(1);
+    const first = await word.textContent();
+    await expect(word).not.toHaveText(first ?? "", { timeout: 3000 });
+  });
+
+  test("in a right to left layout the right arrow goes to the previous swatch", async ({
+    page,
+  }) => {
+    await mockTauri(page, {
+      get_app_settings: { ...defaultSettings, word_highlight_color: "green" },
+    });
+    await openGeneral(page);
+    const group = page.getByRole("radiogroup", { name: "Highlight color" });
+    await group.evaluate((el) => el.setAttribute("dir", "rtl"));
+    await group.getByRole("radio", { name: "Green" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(group.getByRole("radio", { name: "Yellow" })).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(group.getByRole("radio", { name: "Pink" })).toBeFocused();
+    await expect
+      .poll(() => commandArgs(page, "change_word_highlight_color_setting"))
+      .toEqual([{ color: "yellow" }, { color: "green" }, { color: "pink" }]);
+  });
+
+  test("the preview stands still while the window is hidden", async ({
+    page,
+  }) => {
+    await mockTauri(page);
+    await openGeneral(page);
+    const word = page.locator(".word-highlight-preview .hl-word");
+    await expect(word).toHaveCount(1);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const still = await word.textContent();
+    await page.waitForTimeout(1500);
+    await expect(word).toHaveText(still ?? "");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(word).not.toHaveText(still ?? "", { timeout: 3000 });
   });
 
   test("with word highlighting off, the look cannot be changed", async ({

@@ -1,10 +1,12 @@
 /* Lit text of a read. Each view sets the variables for its surface. The
    defaults fit a dark surface, like the overlay's. */
 
+/* Text and fill colors change at once, never through a fade: a word that
+   leaves or enters the marker swaps light text on the sentence for dark
+   text on a bright fill, and a fade between them passes through a moment
+   where both have the same brightness. */
 .hl-text {
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out,
     opacity 200ms ease-out,
     text-decoration-color 120ms ease-out;
 }
@@ -47,13 +49,6 @@
 /* Marker: the word sits on a fill, like a highlighter pen. The padding
    widens the fill past the letters and the negative margin keeps the
    line from moving. */
-/* The marker swaps a light text on the sentence for a dark text on a
-   bright fill. Fading the two colors apart would pass through a moment
-   where both have the same brightness, so they change at once. */
-.hl-style-marker .hl-text {
-  transition: opacity 200ms ease-out;
-}
-
 .hl-style-marker .hl-word {
   text-decoration-line: none;
   border-radius: 3px;

@@ -21,11 +21,14 @@ const PREVIEW_STEP_MS = 650;
 
 /**
  * Keys that move through a radio group: arrows go to the next or previous
- * option, wrapping around, and pick it, as native radios do.
+ * option, wrapping around, and pick it, as native radios do. In a right to
+ * left layout the row runs the other way, so the horizontal arrows flip.
  */
-function radioStep(key: string): number {
-  if (key === "ArrowRight" || key === "ArrowDown") return 1;
-  if (key === "ArrowLeft" || key === "ArrowUp") return -1;
+export function radioStep(key: string, rtl = false): number {
+  const forward = rtl ? "ArrowLeft" : "ArrowRight";
+  const back = rtl ? "ArrowRight" : "ArrowLeft";
+  if (key === forward || key === "ArrowDown") return 1;
+  if (key === back || key === "ArrowUp") return -1;
   return 0;
 }
 
@@ -58,7 +61,8 @@ function RadioRow<T extends string>({
   const tabStop = Math.max(0, options.indexOf(selected));
 
   const onKeyDown = (event: React.KeyboardEvent, index: number) => {
-    const step = radioStep(event.key);
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+    const step = radioStep(event.key, rtl);
     if (step === 0) return;
     event.preventDefault();
     const next = (index + step + options.length) % options.length;
@@ -136,14 +140,38 @@ export const WordHighlightLook: React.FC<WordHighlightLookProps> = React.memo(
     const sample = t("settings.reading.highlightPreview.sample");
     const words = useMemo(() => wordRanges(sample), [sample]);
     const [step, setStep] = useState(0);
+    // The preview only moves while someone can see it: the settings window
+    // stays mounted when it hides to the tray.
+    const previewRef = useRef<HTMLDivElement>(null);
+    const [onScreen, setOnScreen] = useState(true);
+    const [pageVisible, setPageVisible] = useState(
+      typeof document === "undefined" || document.visibilityState !== "hidden",
+    );
     useEffect(() => {
-      if (disabled || words.length === 0) return;
+      const onVisibility = () =>
+        setPageVisible(document.visibilityState !== "hidden");
+      document.addEventListener("visibilitychange", onVisibility);
+      return () =>
+        document.removeEventListener("visibilitychange", onVisibility);
+    }, []);
+    useEffect(() => {
+      const el = previewRef.current;
+      if (!el || typeof IntersectionObserver === "undefined") return;
+      const observer = new IntersectionObserver((entries) => {
+        setOnScreen(entries.some((entry) => entry.isIntersecting));
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, []);
+    const animate = !disabled && onScreen && pageVisible;
+    useEffect(() => {
+      if (!animate || words.length === 0) return;
       const timer = window.setInterval(
         () => setStep((current) => (current + 1) % words.length),
         PREVIEW_STEP_MS,
       );
       return () => window.clearInterval(timer);
-    }, [disabled, words.length]);
+    }, [animate, words.length]);
     const word = words[step % Math.max(words.length, 1)] ?? null;
 
     const chip = (checked: boolean) =>
@@ -220,6 +248,7 @@ export const WordHighlightLook: React.FC<WordHighlightLookProps> = React.memo(
           {/* The overlay's surface, so the preview shows what a read
               looks like there. */}
           <div
+            ref={previewRef}
             className="word-highlight-preview rounded-xl px-3.5 py-3"
             role="img"
             aria-label={`${t("settings.reading.highlightPreview.title")}: ${sample}`}

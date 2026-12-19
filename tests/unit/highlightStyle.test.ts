@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { HighlightedText } from "@/components/reading/HighlightedText";
+import { radioStep } from "@/components/settings/WordHighlightLook";
 import {
   APP_SURFACES,
   HIGHLIGHT_COLORS,
@@ -135,6 +136,16 @@ describe("highlight style mapping", () => {
     expect(highlightColorOf(null)).toBe("blue");
   });
 
+  test("the horizontal arrows flip in a right to left layout", () => {
+    expect(radioStep("ArrowRight")).toBe(1);
+    expect(radioStep("ArrowLeft")).toBe(-1);
+    expect(radioStep("ArrowRight", true)).toBe(-1);
+    expect(radioStep("ArrowLeft", true)).toBe(1);
+    expect(radioStep("ArrowDown", true)).toBe(1);
+    expect(radioStep("ArrowUp", true)).toBe(-1);
+    expect(radioStep("Enter")).toBe(0);
+  });
+
   test("each style has its class", () => {
     expect(highlightStyleClass("underline")).toBe("hl-style-underline");
     expect(highlightStyleClass("marker")).toBe("hl-style-marker");
@@ -195,11 +206,11 @@ describe("highlight style mapping", () => {
     );
     expect(css).not.toMatch(/color-mix\(\s*in/);
     expect(css).toContain(".hl-style-marker .hl-word-engine");
-    // The marker's text and fill change at once, never through a fade
-    // where both have the same brightness.
-    const marker = css.match(/\.hl-style-marker \.hl-text\s*\{([^}]*)\}/);
-    expect(marker?.[1]).toContain("transition: opacity");
-    expect(marker?.[1]).not.toMatch(/color|background/);
+    // Text and fill colors change at once in every style, never through
+    // a fade where both have the same brightness.
+    const base = css.match(/\.hl-text\s*\{([^}]*)\}/);
+    expect(base?.[1]).toContain("opacity");
+    expect(base?.[1]).not.toMatch(/(^|[\s,])(color|background-color)\s/);
     expect(css).toContain(".hl-style-marker .hl-word-estimated");
   });
 });
