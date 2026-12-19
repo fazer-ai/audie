@@ -306,6 +306,19 @@ pub fn change_binding(
         }
     };
 
+    // Validate the new shortcut for the current keyboard implementation,
+    // before the existing one is unregistered (or, for play/pause, released
+    // during a read), so a refused change leaves it working. Turning a
+    // binding off needs no validation.
+    if !binding.eq_ignore_ascii_case("disabled") {
+        if let Err(e) =
+            validate_shortcut_for_implementation(&binding, settings.keyboard_implementation)
+        {
+            warn!("change_binding validation error: {}", e);
+            return Err(e);
+        }
+    }
+
     // Play/pause holds its key only while speech plays, so its change is
     // saved and then synced: during a read that releases the old key and
     // takes the new one, or none when it was turned off.
@@ -322,15 +335,6 @@ pub fn change_binding(
                 error: None,
             });
         }
-    }
-
-    // Validate the new shortcut for the current keyboard implementation,
-    // before the existing one is unregistered, so a refused change leaves it
-    // working.
-    if let Err(e) = validate_shortcut_for_implementation(&binding, settings.keyboard_implementation)
-    {
-        warn!("change_binding validation error: {}", e);
-        return Err(e);
     }
 
     // Unregister the existing binding
