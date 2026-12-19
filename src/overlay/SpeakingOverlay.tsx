@@ -1,11 +1,24 @@
 import { listen } from "@tauri-apps/api/event";
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Pause, Play } from "lucide-react";
 import { SpeakingIcon } from "../components/icons";
 import "./SpeakingOverlay.css";
-import { commands } from "@/bindings";
+import { commands, events, type ReadingSegment } from "@/bindings";
+import { HighlightedText } from "@/components/reading/HighlightedText";
 import i18n, { syncLanguageFromSettings } from "@/i18n";
+import { ReadingClock } from "@/lib/reading/clock";
+import {
+  ReadingTimeline,
+  sameReading,
+  type ActiveReading,
+} from "@/lib/reading/timeline";
 import { getLanguageDirection } from "@/lib/utils/rtl";
 
 type OverlayState = "processing" | "speaking";
@@ -14,6 +27,15 @@ interface OverlayPayload {
   state: OverlayState;
   text?: string;
   animate?: boolean;
+}
+
+/** Lines of text the overlay shows at once. */
+const VISIBLE_LINES = 3;
+
+/** What the overlay lights: a segment's text and the reading in it. */
+interface ReadingView {
+  segment: ReadingSegment;
+  active: ActiveReading | null;
 }
 
 const SpeakingOverlay: React.FC = () => {
@@ -26,6 +48,11 @@ const SpeakingOverlay: React.FC = () => {
   const [spokenText, setSpokenText] = useState<string>("");
   // The read will go on with the text selected meanwhile.
   const [continuing, setContinuing] = useState(false);
+  // The read's timeline, from the typed reading events. Until a segment
+  // arrives (a backend without them), the overlay shows `overlay-text`.
+  const timelineRef = useRef(new ReadingTimeline());
+  const clockRef = useRef(new ReadingClock());
+  const [reading, setReading] = useState<ReadingView | null>(null);
   // Suppresses size transitions when the overlay reappears after being
   // hidden, so it snaps to the correct size instantly instead of animating
   // from the previous state's dimensions.
@@ -63,6 +90,36 @@ const SpeakingOverlay: React.FC = () => {
     return () => ro.disconnect();
   }, []);
 
+  // Recomputes what is lit from the clock, and renders only on a change.
+  const refreshReading = useCallback(() => {
+    const timeline = timelineRef.current;
+    if (!timeline.hasSegment) {
+      setReading(null);
+      return;
+    }
+    const position = clockRef.current.position(performance.now());
+    const segment = timeline.currentSegment(position);
+    if (!segment) {
+      setReading(null);
+      return;
+    }
+    const found = timeline.activeAt(position);
+    const active = found && found.segment === segment.segment ? found : null;
+    setReading((previous) =>
+      previous &&
+      previous.segment === segment &&
+      sameReading(previous.active, active)
+        ? previous
+        : { segment, active },
+    );
+  }, []);
+
+  const resetReading = useCallback(() => {
+    timelineRef.current.reset();
+    clockRef.current.reset();
+    setReading(null);
+  }, []);
+
   useEffect(() => {
     const setupEventListeners = async () => {
       const unlistenShow = await listen("show-overlay", async (event) => {
@@ -80,6 +137,9 @@ const SpeakingOverlay: React.FC = () => {
             setSpokenText(payload.text);
           }
         } else {
+          // A new read starts. Its segment may already be here, so only a
+          // read that ended is dropped.
+          if (timelineRef.current.hasEnded) resetReading();
           setSpokenText("");
           setSpeakingPaused(false);
           setIsTogglingPause(false);
@@ -106,6 +166,28 @@ const SpeakingOverlay: React.FC = () => {
         setIsVisible(false);
         setContinuing(false);
         wasVisibleRef.current = false;
+        resetReading();
+      });
+
+      const unlistenSegment = await events.readingSegment.listen((event) => {
+        const timeline = timelineRef.current;
+        if (event.payload.read_id !== timeline.read) clockRef.current.reset();
+        timeline.addSegment(event.payload);
+        refreshReading();
+      });
+
+      const unlistenChunk = await events.readingChunk.listen((event) => {
+        if (timelineRef.current.addChunk(event.payload)) refreshReading();
+      });
+
+      const unlistenProgress = await events.readingProgress.listen((event) => {
+        if (event.payload.read_id !== timelineRef.current.read) return;
+        clockRef.current.tick(event.payload, performance.now());
+        refreshReading();
+      });
+
+      const unlistenEnded = await events.readingEnded.listen((event) => {
+        timelineRef.current.end(event.payload.read_id);
       });
 
       const unlistenText = await listen<string>("overlay-text", (event) => {
@@ -130,13 +212,114 @@ const SpeakingOverlay: React.FC = () => {
         unlistenShow();
         unlistenHide();
         unlistenText();
+        unlistenSegment();
+        unlistenChunk();
+        unlistenProgress();
+        unlistenEnded();
         unlistenContinuation();
         unlistenPauseState();
       };
     };
 
-    setupEventListeners();
+    let cleanup: (() => void) | undefined;
+    let disposed = false;
+    setupEventListeners().then((unlisten) => {
+      if (disposed) unlisten();
+      else cleanup = unlisten;
+    });
+    return () => {
+      disposed = true;
+      cleanup?.();
+    };
+  }, [refreshReading, resetReading]);
+
+  // Follows the clock between ticks, only while the overlay is on screen.
+  const isSpeaking = state === "speaking";
+  const following = isVisible && isSpeaking && reading !== null;
+  useEffect(() => {
+    if (!following) return;
+    let frame = 0;
+    const step = () => {
+      if (document.visibilityState === "visible") refreshReading();
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [following, refreshReading]);
+
+  // Keeps the line being read as the second of the three visible lines.
+  // The anchor is the timed word, lit or not (word highlighting off still
+  // follows it). Between two words of the same sentence it stays on the
+  // last one, so a long sentence does not scroll back to its start at every
+  // pause. With no timed word, it is the sentence.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollLines, setScrollLines] = useState(0);
+  const lastWordRef = useRef<{
+    segment: string;
+    sentence: number;
+    word: number;
+  } | null>(null);
+  const anchorRef = useRef<number | null>(null);
+  const segmentKey = reading
+    ? `${reading.segment.read_id}:${reading.segment.segment}`
+    : null;
+
+  const measureScroll = useCallback(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const lineHeight = parseFloat(getComputedStyle(scroll).lineHeight) || 19;
+    const totalLines = Math.round(scroll.scrollHeight / lineHeight);
+    const maxLines = Math.max(0, totalLines - VISIBLE_LINES);
+    const anchor = anchorRef.current;
+    const top = anchor === null ? null : offsetTop(scroll, anchor);
+    const line =
+      top === null ? 0 : Math.floor((top + lineHeight / 2) / lineHeight);
+    setScrollLines(Math.min(Math.max(line - 1, 0), maxLines));
   }, []);
+
+  useLayoutEffect(() => {
+    const active = reading?.active ?? null;
+    const sentence = active?.sentence ?? null;
+    const follow = active?.follow ?? null;
+    const last = lastWordRef.current;
+    let anchor: number | null = sentence?.start ?? null;
+    if (follow !== null) {
+      anchor = follow;
+      if (sentence && segmentKey) {
+        lastWordRef.current = {
+          segment: segmentKey,
+          sentence: sentence.start,
+          word: follow,
+        };
+      }
+    } else if (
+      sentence &&
+      last &&
+      last.segment === segmentKey &&
+      last.sentence === sentence.start
+    ) {
+      anchor = last.word;
+    }
+    anchorRef.current = anchor;
+    measureScroll();
+  }, [reading, segmentKey, measureScroll]);
+
+  // The text reflows while the overlay widens from the processing state, or
+  // when the window changes size: measure again then.
+  const hasReading = reading !== null;
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    let width = scroll.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (scroll.clientWidth !== width) {
+        width = scroll.clientWidth;
+        measureScroll();
+      }
+    });
+    ro.observe(scroll);
+    return () => ro.disconnect();
+  }, [hasReading, measureScroll]);
 
   const togglePause = async () => {
     if (isTogglingPause) {
@@ -158,7 +341,6 @@ const SpeakingOverlay: React.FC = () => {
   // Each content layer cross-fades via its own opacity transition — the
   // processing content fades out while the box expands, and the speaking
   // content fades in once the box has reached its full width.
-  const isSpeaking = state === "speaking";
 
   return (
     <div
@@ -194,7 +376,27 @@ const SpeakingOverlay: React.FC = () => {
       >
         <div className="speaking-content">
           <div className="speaking-text-section">
-            <span className="speaking-text">{spokenText}</span>
+            {reading ? (
+              <div className="reading-lines">
+                <div
+                  ref={scrollRef}
+                  className="reading-scroll"
+                  style={{
+                    transform: `translateY(calc(${-scrollLines} * var(--reading-line-height)))`,
+                  }}
+                >
+                  <HighlightedText
+                    key={segmentKey ?? undefined}
+                    text={reading.segment.display_text}
+                    sentence={reading.active?.sentence ?? null}
+                    word={reading.active?.word ?? null}
+                    wordHighlight={reading.segment.word_highlight}
+                  />
+                </div>
+              </div>
+            ) : (
+              <span className="speaking-text">{spokenText}</span>
+            )}
             {continuing && (
               <span className="continuing-label">
                 {t("overlay.continuing")}
@@ -229,5 +431,30 @@ const SpeakingOverlay: React.FC = () => {
     </div>
   );
 };
+
+/**
+ * Top of the character at `offset` (UTF-16) in the lit text inside
+ * `container`, relative to the container, or null when it is not there.
+ */
+function offsetTop(container: HTMLElement, offset: number): number | null {
+  const runs = container.querySelectorAll<HTMLElement>("[data-start]");
+  let run: HTMLElement | null = null;
+  for (const candidate of runs) {
+    if (Number(candidate.dataset.start) <= offset) run = candidate;
+    else break;
+  }
+  const text = run?.firstChild;
+  if (!run || !text || text.nodeType !== Node.TEXT_NODE) return null;
+  const within = Math.min(
+    offset - Number(run.dataset.start),
+    text.textContent?.length ?? 0,
+  );
+  const range = document.createRange();
+  range.setStart(text, within);
+  range.setEnd(text, Math.min(within + 1, text.textContent?.length ?? 0));
+  const rect = range.getClientRects()[0] ?? run.getClientRects()[0];
+  if (!rect) return null;
+  return rect.top - container.getBoundingClientRect().top;
+}
 
 export default SpeakingOverlay;
