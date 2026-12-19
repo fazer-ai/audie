@@ -290,7 +290,7 @@ impl ChunkTimelineBuilder {
     /// reported them, an estimate otherwise. Each call is a new revision.
     pub fn snapshot(&mut self) -> ChunkTimeline {
         let span = 0..self.delivered_len().max(self.expected_len());
-        let timeline = self.build(span, None);
+        let timeline = self.build(span, None, &[]);
         self.revision += 1;
         timeline
     }
@@ -307,7 +307,16 @@ impl ChunkTimelineBuilder {
             let weight = estimate::total_weight(&self.weights());
             self.pace.observe(weight, span.end - span.start);
         }
-        let timeline = self.build(span, Some(len));
+        let silences: Vec<Range<u64>> = match samples {
+            Some(s) if estimate::FIT_PAUSES_TO_SILENCES => {
+                estimate::silences(s, self.read_rate, span.start as usize..span.end as usize)
+                    .into_iter()
+                    .map(|r| r.start as u64..r.end as u64)
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let timeline = self.build(span, Some(len), &silences);
         self.revision += 1;
         timeline
     }
@@ -507,9 +516,11 @@ impl ChunkTimelineBuilder {
         Some(blocks)
     }
 
-    /// The estimate, spread over `span`.
-    fn estimated_blocks(&self, span: Range<u64>) -> Vec<Block> {
-        let times = estimate::distribute(&self.weights(), span);
+    /// The estimate, spread over `span`, its pauses on `silences` when the
+    /// audio is known.
+    fn estimated_blocks(&self, span: Range<u64>, silences: &[Range<u64>]) -> Vec<Block> {
+        let max_shift = estimate::SILENCE_MAX_SHIFT_MS as u64 * self.read_rate as u64 / 1000;
+        let times = estimate::distribute_fitted(&self.weights(), span, silences, max_shift);
         self.words
             .iter()
             .zip(times)
@@ -521,7 +532,7 @@ impl ChunkTimelineBuilder {
             .collect()
     }
 
-    fn build(&self, span: Range<u64>, len: Option<u64>) -> ChunkTimeline {
+    fn build(&self, span: Range<u64>, len: Option<u64>, silences: &[Range<u64>]) -> ChunkTimeline {
         let fallback = if self.rewritten {
             Some(FallbackReason::LlmRewrite)
         } else if self.words.is_empty() {
@@ -536,7 +547,10 @@ impl ChunkTimelineBuilder {
             None => {
                 let (blocks, source) = match self.engine_blocks(len.is_some()) {
                     Some(blocks) => (blocks, TimingSource::Engine),
-                    None => (self.estimated_blocks(span), TimingSource::Estimated),
+                    None => (
+                        self.estimated_blocks(span, silences),
+                        TimingSource::Estimated,
+                    ),
                 };
                 let blocks = merge_blocks(blocks);
                 let sentences = self.sentences_of(&blocks, source);
