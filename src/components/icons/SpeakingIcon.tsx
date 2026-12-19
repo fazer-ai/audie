@@ -10,7 +10,7 @@ interface SpeakingIconProps {
 const SpeakingIcon: React.FC<SpeakingIconProps> = ({
   width = 24,
   height = 24,
-  color = "#9BE870",
+  color = "#409cff",
   className = "",
 }) => {
   return (
