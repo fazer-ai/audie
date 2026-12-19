@@ -18,7 +18,7 @@
     background 300ms ease-out,
     border-color 300ms ease-out;
   box-sizing: border-box;
-  border: 1px solid rgba(155, 232, 112, 0.3);
+  border: 1px solid rgba(64, 156, 255, 0.3);
   /* Never selectable: on Linux a selection becomes PRIMARY, which the
      continuation would then read back. */
   user-select: none;
@@ -152,7 +152,7 @@
 
 /* Shown once the read will go on with the text selected meanwhile. */
 .continuing-label {
-  color: rgba(155, 232, 112, 0.85);
+  color: rgba(64, 156, 255, 0.85);
   font-size: 11px;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -194,7 +194,7 @@
 .waveform-bar {
   width: 3px;
   border-radius: 1.5px;
-  background: #9be870;
+  background: #409cff;
   height: 5px;
   animation: waveform-bounce 1.2s ease-in-out infinite;
 }
@@ -237,9 +237,9 @@
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  border: 1px solid rgba(155, 232, 112, 0.4);
-  background: rgba(155, 232, 112, 0.12);
-  color: #9be870;
+  border: 1px solid rgba(64, 156, 255, 0.4);
+  background: rgba(64, 156, 255, 0.12);
+  color: #409cff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -252,8 +252,8 @@
 }
 
 .speaking-toggle-button:hover {
-  background: rgba(155, 232, 112, 0.22);
-  border-color: rgba(155, 232, 112, 0.6);
+  background: rgba(64, 156, 255, 0.22);
+  border-color: rgba(64, 156, 255, 0.6);
   transform: scale(1.06);
 }
 
@@ -263,7 +263,7 @@
 
 .speaking-toggle-button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(155, 232, 112, 0.4);
+  box-shadow: 0 0 0 2px rgba(64, 156, 255, 0.4);
 }
 
 .speaking-toggle-button:disabled {
