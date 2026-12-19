@@ -35,12 +35,17 @@
 /* Estimated: a fainter underline and no change of color, since the
    timing is a guess. */
 .hl-word-estimated {
-  /* The channels first, for a WebKit without color-mix() (macOS 13.0),
-     where a view sets --color-logo-primary-rgb, as the overlay does. */
+  /* The token's channels, where a view sets them (the overlay does), for a
+     WebKit without color-mix() (macOS 13.0). */
   text-decoration-color: rgb(var(--color-logo-primary-rgb) / 0.5);
-  text-decoration-color: color-mix(
-    in srgb,
-    var(--color-logo-primary) 50%,
-    transparent
-  );
+}
+
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .hl-word-estimated {
+    text-decoration-color: color-mix(
+      in srgb,
+      var(--color-logo-primary) 50%,
+      transparent
+    );
+  }
 }

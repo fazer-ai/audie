@@ -73,7 +73,12 @@ describe("highlighted text", () => {
     expect(rule("hl-word-engine")).not.toBe(rule("hl-word-estimated"));
     expect(rule("hl-word-engine")).toContain("var(--color-logo-primary)");
     expect(rule("hl-word-estimated")).toContain(
-      "var(--color-logo-primary) 50%",
+      "var(--color-logo-primary-rgb) / 0.5",
+    );
+    // color-mix() only where it is supported: with var() inside, an older
+    // WebKit would keep it and drop the channel fallback.
+    expect(css).toMatch(
+      /@supports \(color: color-mix\([^)]*\)\) \{\s*\.hl-word-estimated \{[^}]*var\(--color-logo-primary\) 50%/,
     );
     expect(rule("hl-word-estimated")).not.toMatch(/(^|[;\s])color:/);
   });
