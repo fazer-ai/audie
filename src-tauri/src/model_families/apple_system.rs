@@ -358,7 +358,8 @@ enum Piece {
 /// "mundo,"), which the highlight leaves out.
 #[cfg(any(target_os = "macos", test))]
 fn is_edge_punctuation(c: char) -> bool {
-    c.is_whitespace() || ".,;:!?…\"'“”‘’«»()[]{}¿¡".contains(c)
+    c.is_whitespace()
+        || ".,;:!?…\"'“”‘’«»()[]{}¿¡。、，．！？：；「」『』（）【】《》〈〉·।॥".contains(c)
 }
 
 /// Turns one read's word markers into [`EngineWord`]s, in the order and
@@ -812,13 +813,21 @@ pub mod macos {
                     }
                     let len = samples.len();
                     on_audio(samples, rate);
+                    // A stop asked while the sink took the audio leaves the
+                    // words of a read that is over unsaid.
+                    if !(control.keep_going)() {
+                        stop();
+                        return Ok(());
+                    }
                     if let Some((times, sink)) = words.as_deref_mut() {
                         times.audio(len, rate, &mut |word| sink(word));
                     }
                     last = Instant::now();
                 }
                 Ok(Piece::Words(marks)) => {
-                    if let Some((times, sink)) = words.as_deref_mut() {
+                    if let Some((times, sink)) =
+                        words.as_deref_mut().filter(|_| (control.keep_going)())
+                    {
                         marks.into_iter().for_each(|mark| times.mark(mark));
                         times.ready(&mut |word| sink(word));
                     }
@@ -1042,7 +1051,9 @@ pub mod macos {
             if !samples.is_empty() {
                 on_audio(samples, sample_rate);
             }
-            words.into_iter().for_each(on_word.unwrap_or(&mut |_| {}));
+            if (control.keep_going)() {
+                words.into_iter().for_each(on_word.unwrap_or(&mut |_| {}));
+            }
             Ok(())
         }
     }
@@ -1381,6 +1392,25 @@ mod tests {
         );
         let starts: Vec<_> = got.iter().map(|(_, s)| *s).collect();
         assert!(starts.windows(2).all(|p| p[0] < p[1]), "{starts:?}");
+    }
+
+    #[test]
+    fn cjk_and_hindi_punctuation_is_left_out() {
+        // UTF-16: "世界。" is 0..3, "你好，" is 3..6, "。" alone at 6,
+        // "नमस्ते।" is 7..14.
+        let text = "世界。你好，。नमस्ते।";
+        let got = words_of(
+            text,
+            &[
+                mark(0, 3, 0),
+                mark(3, 3, 4_000),
+                mark(6, 1, 8_000),
+                mark(7, 7, 12_000),
+            ],
+            10_000,
+        );
+        let words: Vec<_> = got.iter().map(|(w, _)| w.as_str()).collect();
+        assert_eq!(words, ["世界", "你好", "नमस्ते"]);
     }
 
     #[test]

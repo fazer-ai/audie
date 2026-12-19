@@ -175,13 +175,22 @@ fn marker_offsets_land_on_the_words() {
         .iter()
         .map(|w| w.start * probe.marker_offset_divisor)
         .collect();
+    // Words and onsets are both in time order: each word may take a
+    // later onset than the one the previous word took, never the same.
     let hits = |divisor: u64| {
-        raw.iter()
-            .filter(|offset| {
-                let at = *offset / divisor;
-                onsets.iter().any(|o| o.abs_diff(at) <= tolerance)
-            })
-            .count()
+        let mut next = 0;
+        let mut count = 0;
+        for offset in &raw {
+            let at = *offset / divisor;
+            if let Some(i) = onsets[next..]
+                .iter()
+                .position(|o| o.abs_diff(at) <= tolerance)
+            {
+                next += i + 1;
+                count += 1;
+            }
+        }
+        count
     };
     let readings: Vec<(u64, usize)> = [1, 2, 4].iter().map(|d| (*d, hits(*d))).collect();
     println!(
