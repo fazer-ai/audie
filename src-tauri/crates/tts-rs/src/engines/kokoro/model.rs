@@ -67,6 +67,8 @@ pub struct KokoroModel {
     speed_is_int32: bool,
     /// How espeak-ng's IPA becomes this model's phonemes.
     phoneme_style: PhonemeStyle,
+    /// The `.onnx` file the session was built from.
+    onnx_path: std::path::PathBuf,
 }
 
 impl KokoroModel {
@@ -82,10 +84,21 @@ impl KokoroModel {
         optimized_cache_dir: Option<&Path>,
         phoneme_style: PhonemeStyle,
     ) -> Result<Self, KokoroError> {
-        let onnx_path = find_onnx_file(model_dir)?;
-        log::info!("Loading Kokoro model from {}", onnx_path.display());
-
-        let session = init_session(&onnx_path, num_threads, optimized_cache_dir)?;
+        // The preferred file first. One that fails to load (a newer model
+        // ONNX Runtime cannot build, or a disk too full for its graph
+        // cache) gives way to the next one there, so an install that still
+        // has the model it migrates from keeps reading.
+        let (onnx_path, session) = first_that_loads(find_onnx_files(model_dir)?, |path| {
+            log::info!("Loading Kokoro model from {}", path.display());
+            init_session(path, num_threads, optimized_cache_dir)
+        })
+        .map_err(|e| match e {
+            Some(e) => e,
+            None => KokoroError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("No .onnx file found in {}", model_dir.display()),
+            )),
+        })?;
 
         // Detect input names at load time
         let tokens_input_name = detect_tokens_input(&session);
@@ -122,7 +135,13 @@ impl KokoroModel {
             tokens_input_name,
             speed_is_int32,
             phoneme_style,
+            onnx_path,
         })
+    }
+
+    /// The `.onnx` file this model was loaded from.
+    pub fn onnx_path(&self) -> &Path {
+        &self.onnx_path
     }
 
     /// Synthesize audio from text using the given voice and speed. The text
@@ -190,32 +209,59 @@ const GRAPH_STAMP_SUFFIX: &str = "-optimized.stamp";
 /// [`PREFERRED_ONNX_FILES`] there, else the first other `.onnx` file by name
 /// that is not a cached graph.
 pub fn find_onnx_file(model_dir: &Path) -> Result<std::path::PathBuf, KokoroError> {
-    for name in PREFERRED_ONNX_FILES {
-        let path = model_dir.join(name);
-        if path.is_file() {
-            return Ok(path);
-        }
-    }
+    find_onnx_files(model_dir)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| {
+            KokoroError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("No .onnx file found in {}", model_dir.display()),
+            ))
+        })
+}
 
+/// The model files in `model_dir`, in the order a load tries them: those of
+/// [`PREFERRED_ONNX_FILES`] there, best first, then any other `.onnx` file
+/// by name that is not a cached graph.
+pub fn find_onnx_files(model_dir: &Path) -> Result<Vec<std::path::PathBuf>, KokoroError> {
+    let mut files: Vec<std::path::PathBuf> = PREFERRED_ONNX_FILES
+        .iter()
+        .map(|name| model_dir.join(name))
+        .filter(|path| path.is_file())
+        .collect();
     let mut others: Vec<std::path::PathBuf> = std::fs::read_dir(model_dir)?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             path.extension().and_then(|e| e.to_str()) == Some("onnx")
                 && !name.ends_with(GRAPH_CACHE_SUFFIX)
+                && !PREFERRED_ONNX_FILES.contains(&name)
                 && path.is_file()
         })
         .collect();
     others.sort();
-    if let Some(path) = others.into_iter().next() {
-        log::info!("Using ONNX file: {}", path.display());
-        return Ok(path);
-    }
+    files.extend(others);
+    Ok(files)
+}
 
-    Err(KokoroError::Io(std::io::Error::new(
-        std::io::ErrorKind::NotFound,
-        format!("No .onnx file found in {}", model_dir.display()),
-    )))
+/// The first of `candidates` that `load` accepts, with what it built. When
+/// none does: the error of the first (the preferred file's), or `None` with
+/// no candidate at all.
+fn first_that_loads<T>(
+    candidates: Vec<std::path::PathBuf>,
+    mut load: impl FnMut(&Path) -> Result<T, KokoroError>,
+) -> Result<(std::path::PathBuf, T), Option<KokoroError>> {
+    let mut first_error = None;
+    for path in candidates {
+        match load(&path) {
+            Ok(built) => return Ok((path, built)),
+            Err(e) => {
+                log::warn!("Could not load {}: {e}", path.display());
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    Err(first_error)
 }
 
 /// Where the optimized graph of `onnx_path` is cached in `cache_dir`, and
@@ -793,6 +839,72 @@ mod model_file_tests {
         assert!(!replaced_stamp.exists());
         assert!(model.exists());
         assert!(voices.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_model_that_fails_to_load_gives_way_to_the_next_one() {
+        let dir = temp_dir("fallback");
+        touch(&dir, "kokoro-v1.0.fp16.onnx", b"new");
+        touch(&dir, "kokoro-quant-convinteger.onnx", b"old");
+        let mut tried = Vec::new();
+        let (path, built) = first_that_loads(find_onnx_files(&dir).unwrap(), |p| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            tried.push(name.clone());
+            if name == "kokoro-v1.0.fp16.onnx" {
+                Err(KokoroError::Config("cannot build".into()))
+            } else {
+                Ok(name)
+            }
+        })
+        .unwrap();
+        assert_eq!(built, "kokoro-quant-convinteger.onnx");
+        assert_eq!(path, dir.join("kokoro-quant-convinteger.onnx"));
+        assert_eq!(
+            tried,
+            ["kokoro-v1.0.fp16.onnx", "kokoro-quant-convinteger.onnx"]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn when_nothing_loads_the_preferred_file_error_is_returned() {
+        let dir = temp_dir("none-loads");
+        touch(&dir, "kokoro-v1.0.fp16.onnx", b"new");
+        touch(&dir, "kokoro-quant-convinteger.onnx", b"old");
+        let error = first_that_loads(find_onnx_files(&dir).unwrap(), |p| {
+            Err::<(), _>(KokoroError::Config(p.display().to_string()))
+        })
+        .unwrap_err()
+        .unwrap();
+        assert!(
+            error.to_string().contains("kokoro-v1.0.fp16.onnx"),
+            "{error}"
+        );
+        assert!(first_that_loads(Vec::new(), |_| Ok(()))
+            .unwrap_err()
+            .is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// With a real model: a replacement file ONNX Runtime cannot build
+    /// leaves the install reading with the model it replaces. Run with
+    /// `KOKORO_LEGACY_DIR` set to a directory holding
+    /// `kokoro-quant-convinteger.onnx` and `voices-v1.0.bin`.
+    #[test]
+    #[ignore]
+    fn a_broken_replacement_loads_the_legacy_model() {
+        let source = PathBuf::from(std::env::var("KOKORO_LEGACY_DIR").unwrap());
+        let dir = temp_dir("real-fallback");
+        for name in ["kokoro-quant-convinteger.onnx", "voices-v1.0.bin"] {
+            fs::copy(source.join(name), dir.join(name)).unwrap();
+        }
+        touch(&dir, "kokoro-v1.0.fp16.onnx", b"not a model");
+        let model = KokoroModel::load(&dir, Some(2), Some(&dir), PhonemeStyle::Plain).unwrap();
+        assert_eq!(model.onnx_path(), dir.join("kokoro-quant-convinteger.onnx"));
+        assert!(dir
+            .join("kokoro-quant-convinteger-optimized.stamp")
+            .exists());
         let _ = fs::remove_dir_all(&dir);
     }
 }

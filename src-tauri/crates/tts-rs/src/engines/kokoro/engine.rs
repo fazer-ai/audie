@@ -126,6 +126,12 @@ impl KokoroEngine {
         self.model.as_ref().is_some_and(|m| m.has_voice(voice))
     }
 
+    /// The `.onnx` file the loaded model came from: the preferred one, or
+    /// the next when the preferred one failed to load.
+    pub fn model_file(&self) -> Option<&Path> {
+        self.model.as_ref().map(|m| m.onnx_path())
+    }
+
     /// List all available voice names (requires model to be loaded).
     pub fn list_voices(&self) -> Vec<&str> {
         self.model

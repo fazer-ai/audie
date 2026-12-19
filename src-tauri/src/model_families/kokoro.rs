@@ -2,8 +2,7 @@ use std::path::Path;
 
 use tts_rs::{
     engines::kokoro::{
-        model::find_onnx_file, voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams,
-        PhonemeStyle,
+        voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams, PhonemeStyle,
     },
     SynthesisEngine, SynthesisResult,
 };
@@ -78,9 +77,6 @@ impl ModelFamily for Kokoro {
     }
 
     fn load(&self, ctx: &LoadContext) -> Result<Box<dyn SpeechEngine>, String> {
-        // The file the load will use, read first: one that arrives during
-        // the load is used (and its older files removed) on the next one.
-        let model_file = find_onnx_file(ctx.model_dir).ok();
         let mut engine = KokoroEngine::with_espeak(ctx.espeak_bin.clone(), ctx.espeak_data.clone());
         engine
             .load_model_with_params(
@@ -92,9 +88,10 @@ impl ModelFamily for Kokoro {
                 },
             )
             .map_err(|e| e.to_string())?;
-        // A newer model file loaded: the older files it replaces go.
-        if let Some(name) = model_file
-            .as_deref()
+        // A newer model file loaded: the older files it replaces go. When
+        // it failed and an older one loaded instead, nothing goes.
+        if let Some(name) = engine
+            .model_file()
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
         {
