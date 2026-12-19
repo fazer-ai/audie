@@ -15,12 +15,15 @@
 //!
 //! ```text
 //! models/kokoro/
-//! ├── kokoro-quant-convinteger.onnx   # 8-bit quantized model (88MB, CPU-optimized)
-//! └── voices-v1.0.bin                  # Voice data archive (.npz format)
+//! ├── kokoro-v1.0.fp16.onnx   # Kokoro-82M v1.0, half precision (156 MB), with durations
+//! └── voices-v1.0.bin         # Voice data archive (.npz format)
 //! ```
 //!
+//! The 8-bit `kokoro-quant-convinteger.onnx` of earlier versions still loads
+//! when it is the only model there (see [`model::find_onnx_file`]).
+//!
 //! Download links:
-//! - Model: <https://github.com/taylorchu/kokoro-onnx/releases/tag/v0.2.0>
+//! - Model: <https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1>
 //! - Voices: <https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0>
 //!
 //! # Language Support

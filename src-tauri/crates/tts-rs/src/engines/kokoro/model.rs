@@ -67,25 +67,38 @@ pub struct KokoroModel {
     speed_is_int32: bool,
     /// How espeak-ng's IPA becomes this model's phonemes.
     phoneme_style: PhonemeStyle,
+    /// The `.onnx` file the session was built from.
+    onnx_path: std::path::PathBuf,
 }
 
 impl KokoroModel {
     /// Load the Kokoro model from a directory.
     ///
     /// The directory must contain:
-    /// - An `.onnx` file (preferably `kokoro-quant-convinteger.onnx`)
+    /// - An `.onnx` file (see [`find_onnx_file`] for which one is used)
     /// - A `voices-v1.0.bin` voice archive
     /// - Optionally a `config.json` for vocabulary (falls back to hardcoded)
     pub fn load(
         model_dir: &Path,
         num_threads: Option<usize>,
-        optimized_cache_path: Option<&Path>,
+        optimized_cache_dir: Option<&Path>,
         phoneme_style: PhonemeStyle,
     ) -> Result<Self, KokoroError> {
-        let onnx_path = find_onnx_file(model_dir)?;
-        log::info!("Loading Kokoro model from {}", onnx_path.display());
-
-        let session = init_session(&onnx_path, num_threads, optimized_cache_path)?;
+        // The preferred file first. One that fails to load (a newer model
+        // ONNX Runtime cannot build, or a disk too full for its graph
+        // cache) gives way to the next one there, so an install that still
+        // has the model it migrates from keeps reading.
+        let (onnx_path, session) = first_that_loads(find_onnx_files(model_dir)?, |path| {
+            log::info!("Loading Kokoro model from {}", path.display());
+            init_session(path, num_threads, optimized_cache_dir)
+        })
+        .map_err(|e| match e {
+            Some(e) => e,
+            None => KokoroError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("No .onnx file found in {}", model_dir.display()),
+            )),
+        })?;
 
         // Detect input names at load time
         let tokens_input_name = detect_tokens_input(&session);
@@ -122,7 +135,13 @@ impl KokoroModel {
             tokens_input_name,
             speed_is_int32,
             phoneme_style,
+            onnx_path,
         })
+    }
+
+    /// The `.onnx` file this model was loaded from.
+    pub fn onnx_path(&self) -> &Path {
+        &self.onnx_path
     }
 
     /// Synthesize audio from text using the given voice and speed. The text
@@ -172,95 +191,288 @@ impl KokoroModel {
     }
 }
 
-/// Find the ONNX model file in the given directory.
-///
-/// Prefers `kokoro-quant-convinteger.onnx`, then falls back to the first `.onnx` file found.
-fn find_onnx_file(model_dir: &Path) -> Result<std::path::PathBuf, KokoroError> {
-    let preferred = model_dir.join("kokoro-quant-convinteger.onnx");
-    if preferred.exists() {
-        return Ok(preferred);
-    }
+/// Model files [`find_onnx_file`] prefers, best first: Kokoro-82M v1.0 in
+/// half precision (with the `duration` output), the 8-bit export it
+/// replaces, and the name a Hugging Face export uses.
+pub const PREFERRED_ONNX_FILES: [&str; 3] = [
+    "kokoro-v1.0.fp16.onnx",
+    "kokoro-quant-convinteger.onnx",
+    "model.onnx",
+];
 
-    // Scan for any .onnx file
-    for entry in std::fs::read_dir(model_dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let is_graph_cache = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.ends_with("-optimized.onnx"));
-        if path.extension().and_then(|e| e.to_str()) == Some("onnx") && !is_graph_cache {
-            log::info!("Using ONNX file: {}", path.display());
-            return Ok(path);
-        }
-    }
+/// Suffix of the optimized graph cached next to a model.
+const GRAPH_CACHE_SUFFIX: &str = "-optimized.onnx";
+/// Suffix of the stamp that ties a cached graph to its source file.
+const GRAPH_STAMP_SUFFIX: &str = "-optimized.stamp";
 
-    Err(KokoroError::Io(std::io::Error::new(
-        std::io::ErrorKind::NotFound,
-        format!("No .onnx file found in {}", model_dir.display()),
-    )))
+/// Find the ONNX model file in the given directory: the first of
+/// [`PREFERRED_ONNX_FILES`] there, else the first other `.onnx` file by name
+/// that is not a cached graph.
+pub fn find_onnx_file(model_dir: &Path) -> Result<std::path::PathBuf, KokoroError> {
+    find_onnx_files(model_dir)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| {
+            KokoroError::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("No .onnx file found in {}", model_dir.display()),
+            ))
+        })
 }
 
-/// Initialize an ONNX session with optional on-disk graph caching.
-///
-/// The first time a model is loaded, ORT runs Level3 graph optimization (5–10 s)
-/// and serialises the result to `optimized_cache_path`.  Every subsequent load
-/// reads the pre-optimized file directly at `Disable` optimization level, cutting
-/// cold-start time to under one second.
-///
-/// If `optimized_cache_path` is `None` the original behaviour (always Level3) is
-/// preserved, which is useful for unit-testing or read-only deployments.
-pub(crate) fn init_session(
-    onnx_path: &Path,
-    num_threads: Option<usize>,
-    optimized_cache_path: Option<&Path>,
-) -> Result<Session, KokoroError> {
-    let providers = vec![CPUExecutionProvider::default().build()];
+/// The model files in `model_dir`, in the order a load tries them: those of
+/// [`PREFERRED_ONNX_FILES`] there, best first, then any other `.onnx` file
+/// by name that is not a cached graph.
+pub fn find_onnx_files(model_dir: &Path) -> Result<Vec<std::path::PathBuf>, KokoroError> {
+    let mut files: Vec<std::path::PathBuf> = PREFERRED_ONNX_FILES
+        .iter()
+        .map(|name| model_dir.join(name))
+        .filter(|path| path.is_file())
+        .collect();
+    let mut others: Vec<std::path::PathBuf> = std::fs::read_dir(model_dir)?
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            path.extension().and_then(|e| e.to_str()) == Some("onnx")
+                && !name.ends_with(GRAPH_CACHE_SUFFIX)
+                && !PREFERRED_ONNX_FILES.contains(&name)
+                && path.is_file()
+        })
+        .collect();
+    others.sort();
+    files.extend(others);
+    Ok(files)
+}
 
-    // Choose load path and optimization level depending on cache state.
-    let (load_path, opt_level, write_cache) = match optimized_cache_path {
-        // Pre-optimized graph already on disk → load it directly, skip optimization.
-        Some(cache) if cache.exists() => {
-            log::info!(
-                "Loading pre-optimized Kokoro graph ({:.1} MB) from {:?} — skipping Level3",
-                cache
-                    .metadata()
-                    .map(|m| m.len() as f64 / 1_048_576.0)
-                    .unwrap_or(0.0),
-                cache
-            );
-            (cache, GraphOptimizationLevel::Disable, false)
+/// The first of `candidates` that `load` accepts, with what it built. When
+/// none does: the error of the first (the preferred file's), or `None` with
+/// no candidate at all.
+fn first_that_loads<T>(
+    candidates: Vec<std::path::PathBuf>,
+    mut load: impl FnMut(&Path) -> Result<T, KokoroError>,
+) -> Result<(std::path::PathBuf, T), Option<KokoroError>> {
+    let mut first_error = None;
+    for path in candidates {
+        match load(&path) {
+            Ok(built) => return Ok((path, built)),
+            Err(e) => {
+                log::warn!("Could not load {}: {e}", path.display());
+                first_error.get_or_insert(e);
+            }
         }
-        // Cache path given but file does not exist yet → build + persist.
-        Some(cache) => {
-            log::info!(
-                "First load: running Level3 optimization; saving graph to {:?}",
-                cache
-            );
-            (onnx_path, GraphOptimizationLevel::Level3, true)
-        }
-        // No cache path → original behaviour.
-        None => (onnx_path, GraphOptimizationLevel::Level3, false),
-    };
-
-    let mut builder = Session::builder()?
-        .with_optimization_level(opt_level)?
-        .with_execution_providers(providers)?
-        .with_parallel_execution(true)?;
-
-    if write_cache {
-        // Serialise the optimized graph so the next launch can skip optimization.
-        let cache = optimized_cache_path.unwrap();
-        builder = builder.with_optimized_model_path(cache)?;
     }
+    Err(first_error)
+}
 
+/// Where the optimized graph of `onnx_path` is cached in `cache_dir`, and
+/// the stamp its source must match.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GraphCache {
+    /// `<model name without .onnx>-optimized.onnx`.
+    pub graph: std::path::PathBuf,
+    /// `<model name without .onnx>-optimized.stamp`, holding [`Self::source`].
+    pub stamp: std::path::PathBuf,
+    /// Size and modification time of the source model.
+    pub source: String,
+    /// Whether `graph` is there and was built from the source as it is now.
+    pub valid: bool,
+}
+
+/// Size and modification time (ns since the epoch) of `path`, as a stamp.
+fn source_stamp(path: &Path) -> std::io::Result<String> {
+    let meta = std::fs::metadata(path)?;
+    let modified = meta
+        .modified()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Ok(format!("{} {}", meta.len(), modified))
+}
+
+/// Finds the cached graph of `onnx_path` in `cache_dir`, and deletes it
+/// when it cannot be used: a cache without a stamp, or with the stamp of
+/// another source. The graphs of other models stay until this one has
+/// loaded (see [`remove_other_graph_caches`]).
+pub(crate) fn prepare_graph_cache(
+    onnx_path: &Path,
+    cache_dir: &Path,
+) -> std::io::Result<GraphCache> {
+    let stem = graph_stem(onnx_path);
+    let graph = cache_dir.join(format!("{stem}{GRAPH_CACHE_SUFFIX}"));
+    let stamp = cache_dir.join(format!("{stem}{GRAPH_STAMP_SUFFIX}"));
+    let source = source_stamp(onnx_path)?;
+    let valid =
+        graph.is_file() && std::fs::read_to_string(&stamp).is_ok_and(|s| s.trim() == source);
+    if !valid {
+        remove_cache_file(&graph);
+        remove_cache_file(&stamp);
+    }
+    Ok(GraphCache {
+        graph,
+        stamp,
+        source,
+        valid,
+    })
+}
+
+fn graph_stem(onnx_path: &Path) -> &str {
+    onnx_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("model")
+}
+
+/// Deletes, once `loaded` has loaded, the cached graphs in `cache_dir` of
+/// any other model (one it replaced, or a file that failed to load), and
+/// the `kokoro-optimized.onnx` of older versions, which carried no link to
+/// its source.
+pub(crate) fn remove_other_graph_caches(loaded: &Path, cache_dir: &Path) {
+    let stem = graph_stem(loaded);
+    let keep = [
+        format!("{stem}{GRAPH_CACHE_SUFFIX}"),
+        format!("{stem}{GRAPH_STAMP_SUFFIX}"),
+    ];
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let is_cache = name.ends_with(GRAPH_CACHE_SUFFIX) || name.ends_with(GRAPH_STAMP_SUFFIX);
+        if is_cache && !keep.iter().any(|k| k == name) {
+            remove_cache_file(&path);
+        }
+    }
+}
+
+fn remove_cache_file(path: &Path) {
+    match std::fs::remove_file(path) {
+        Ok(()) => log::info!("Removed stale graph cache {}", path.display()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => log::warn!("Could not remove {}: {e}", path.display()),
+    }
+}
+
+/// Builds a session from `path` at `level`, serialising the optimized
+/// graph to `save_to` when given.
+fn build_session(
+    path: &Path,
+    level: GraphOptimizationLevel,
+    save_to: Option<&Path>,
+    num_threads: Option<usize>,
+) -> Result<Session, KokoroError> {
+    let mut builder = Session::builder()?
+        .with_optimization_level(level)?
+        .with_execution_providers(vec![CPUExecutionProvider::default().build()])?
+        .with_parallel_execution(true)?;
+    if let Some(graph) = save_to {
+        builder = builder.with_optimized_model_path(graph)?;
+    }
     if let Some(threads) = num_threads {
         builder = builder
             .with_intra_threads(threads)?
             .with_inter_threads(threads)?;
     }
+    Ok(builder.commit_from_file(path)?)
+}
 
-    Ok(builder.commit_from_file(load_path)?)
+/// Initialize an ONNX session with optional on-disk graph caching.
+///
+/// The first time a model is loaded, ORT runs Level3 graph optimization (5 to
+/// 10 s) and serialises the result to `<model>-optimized.onnx` in
+/// `optimized_cache_dir`, stamped with the size and modification time of the
+/// model. Every later load of the same file reads the pre-optimized graph
+/// at `Disable` optimization level, in under a second. A model that changed
+/// (another file, or the same name with other bytes) is optimized again.
+///
+/// The cache never makes a load fail: a cached graph that does not load is
+/// deleted and the model built from its source, and a graph that cannot be
+/// written (a full disk) leaves the model optimized in memory only. Once
+/// the model loaded, the graphs of other models in the directory go.
+///
+/// With `optimized_cache_dir` `None` the graph is always optimized in memory,
+/// which is useful for unit-testing or read-only deployments.
+pub(crate) fn init_session(
+    onnx_path: &Path,
+    num_threads: Option<usize>,
+    optimized_cache_dir: Option<&Path>,
+) -> Result<Session, KokoroError> {
+    let Some(dir) = optimized_cache_dir else {
+        return build_session(onnx_path, GraphOptimizationLevel::Level3, None, num_threads);
+    };
+    let cache = match prepare_graph_cache(onnx_path, dir) {
+        Ok(cache) => cache,
+        Err(e) => {
+            log::warn!("Graph cache unavailable in {}: {e}", dir.display());
+            return build_session(onnx_path, GraphOptimizationLevel::Level3, None, num_threads);
+        }
+    };
+
+    if cache.valid {
+        log::info!(
+            "Loading pre-optimized Kokoro graph ({:.1} MB) from {:?}, skipping Level3",
+            cache
+                .graph
+                .metadata()
+                .map(|m| m.len() as f64 / 1_048_576.0)
+                .unwrap_or(0.0),
+            cache.graph
+        );
+        match build_session(
+            &cache.graph,
+            GraphOptimizationLevel::Disable,
+            None,
+            num_threads,
+        ) {
+            Ok(session) => {
+                remove_other_graph_caches(onnx_path, dir);
+                return Ok(session);
+            }
+            Err(e) => {
+                log::warn!(
+                    "Cached graph {:?} did not load, rebuilding: {e}",
+                    cache.graph
+                );
+                remove_cache_file(&cache.graph);
+                remove_cache_file(&cache.stamp);
+            }
+        }
+    }
+
+    log::info!(
+        "First load of {:?}: running Level3 optimization; saving graph to {:?}",
+        onnx_path,
+        cache.graph
+    );
+    let session = match build_session(
+        onnx_path,
+        GraphOptimizationLevel::Level3,
+        Some(&cache.graph),
+        num_threads,
+    ) {
+        Ok(session) => {
+            // The stamp goes last: a graph whose load failed or was cut
+            // short has none, and is rebuilt next time.
+            if cache.graph.is_file() {
+                if let Err(e) = std::fs::write(&cache.stamp, &cache.source) {
+                    log::warn!("Could not stamp {}: {e}", cache.graph.display());
+                    remove_cache_file(&cache.graph);
+                }
+            }
+            session
+        }
+        Err(e) => {
+            // Saving the graph may be what failed (a full disk): the model
+            // is built again, in memory only. A model that cannot be
+            // built fails here with its own error.
+            log::warn!("Could not build {:?} with its graph cache: {e}", onnx_path);
+            remove_cache_file(&cache.graph);
+            remove_cache_file(&cache.stamp);
+            build_session(onnx_path, GraphOptimizationLevel::Level3, None, num_threads)?
+        }
+    };
+    remove_other_graph_caches(onnx_path, dir);
+    Ok(session)
 }
 
 /// Detect the token input name ("input_ids" or "tokens") from session inputs.
@@ -556,5 +768,231 @@ mod tests {
     #[test]
     fn an_empty_chunk_uses_the_first_row() {
         assert_eq!(style_row(0), 0);
+    }
+}
+
+#[cfg(test)]
+mod model_file_tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "tts-rs-kokoro-{name}-{}-{:?}",
+            std::process::id(),
+            std::time::Instant::now()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn touch(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = dir.join(name);
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn found(dir: &Path) -> String {
+        find_onnx_file(dir)
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    fn find_onnx_file_prefers_the_new_model_then_the_old_then_any() {
+        let dir = temp_dir("order");
+        touch(&dir, "kokoro-optimized.onnx", b"legacy cache");
+        touch(&dir, "zeta.onnx", b"z");
+        touch(&dir, "alpha.onnx", b"a");
+        assert_eq!(found(&dir), "alpha.onnx");
+        touch(&dir, "model.onnx", b"m");
+        assert_eq!(found(&dir), "model.onnx");
+        touch(&dir, "kokoro-quant-convinteger.onnx", b"old");
+        assert_eq!(found(&dir), "kokoro-quant-convinteger.onnx");
+        touch(&dir, "kokoro-v1.0.fp16.onnx.partial", b"half");
+        assert_eq!(found(&dir), "kokoro-quant-convinteger.onnx");
+        touch(&dir, "kokoro-v1.0.fp16.onnx", b"new");
+        assert_eq!(found(&dir), "kokoro-v1.0.fp16.onnx");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn find_onnx_file_never_picks_a_graph_cache() {
+        let dir = temp_dir("only-cache");
+        touch(&dir, "kokoro-optimized.onnx", b"legacy cache");
+        touch(&dir, "model-optimized.onnx", b"cache");
+        assert!(find_onnx_file(&dir).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_graph_cache_is_named_after_its_source_and_kept_while_stamped() {
+        let dir = temp_dir("stamped");
+        let model = touch(&dir, "kokoro-v1.0.fp16.onnx", b"model bytes");
+        let first = prepare_graph_cache(&model, &dir).unwrap();
+        assert_eq!(first.graph, dir.join("kokoro-v1.0.fp16-optimized.onnx"));
+        assert_eq!(first.stamp, dir.join("kokoro-v1.0.fp16-optimized.stamp"));
+        assert!(!first.valid);
+
+        fs::write(&first.graph, b"optimized").unwrap();
+        fs::write(&first.stamp, &first.source).unwrap();
+        let again = prepare_graph_cache(&model, &dir).unwrap();
+        assert!(again.valid);
+        assert!(again.graph.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cache_with_another_stamp_or_none_is_deleted() {
+        let dir = temp_dir("stale");
+        let model = touch(&dir, "kokoro-v1.0.fp16.onnx", b"model bytes");
+        let graph = touch(&dir, "kokoro-v1.0.fp16-optimized.onnx", b"optimized");
+        let stamp = touch(&dir, "kokoro-v1.0.fp16-optimized.stamp", b"11 12345");
+        let cache = prepare_graph_cache(&model, &dir).unwrap();
+        assert!(!cache.valid);
+        assert!(!graph.exists());
+        assert!(!stamp.exists());
+
+        // Without a stamp, a graph is never trusted.
+        touch(&dir, "kokoro-v1.0.fp16-optimized.onnx", b"optimized");
+        let cache = prepare_graph_cache(&model, &dir).unwrap();
+        assert!(!cache.valid);
+        assert!(!graph.exists());
+
+        // The same name with other bytes is another source.
+        fs::write(&graph, b"optimized").unwrap();
+        fs::write(&stamp, &cache.source).unwrap();
+        fs::write(&model, b"other model bytes, longer").unwrap();
+        let cache = prepare_graph_cache(&model, &dir).unwrap();
+        assert!(!cache.valid);
+        assert!(!graph.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_legacy_cache_and_the_caches_of_other_models_are_deleted() {
+        let dir = temp_dir("legacy");
+        let model = touch(&dir, "kokoro-v1.0.fp16.onnx", b"model bytes");
+        let legacy = touch(&dir, "kokoro-optimized.onnx", b"old graph");
+        let replaced = touch(&dir, "kokoro-quant-convinteger-optimized.onnx", b"old");
+        let replaced_stamp = touch(&dir, "kokoro-quant-convinteger-optimized.stamp", b"1 2");
+        let voices = touch(&dir, "voices-v1.0.bin", b"voices");
+        let cache = prepare_graph_cache(&model, &dir).unwrap();
+        // Kept until the model loaded: it may still be the one that loads.
+        assert!(legacy.exists() && replaced.exists() && replaced_stamp.exists());
+        fs::write(&cache.graph, b"optimized").unwrap();
+        fs::write(&cache.stamp, &cache.source).unwrap();
+        remove_other_graph_caches(&model, &dir);
+        assert!(cache.graph.exists() && cache.stamp.exists());
+        assert!(!legacy.exists());
+        assert!(!replaced.exists());
+        assert!(!replaced_stamp.exists());
+        assert!(model.exists());
+        assert!(voices.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_model_that_fails_to_load_gives_way_to_the_next_one() {
+        let dir = temp_dir("fallback");
+        touch(&dir, "kokoro-v1.0.fp16.onnx", b"new");
+        touch(&dir, "kokoro-quant-convinteger.onnx", b"old");
+        let mut tried = Vec::new();
+        let (path, built) = first_that_loads(find_onnx_files(&dir).unwrap(), |p| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            tried.push(name.clone());
+            if name == "kokoro-v1.0.fp16.onnx" {
+                Err(KokoroError::Config("cannot build".into()))
+            } else {
+                Ok(name)
+            }
+        })
+        .unwrap();
+        assert_eq!(built, "kokoro-quant-convinteger.onnx");
+        assert_eq!(path, dir.join("kokoro-quant-convinteger.onnx"));
+        assert_eq!(
+            tried,
+            ["kokoro-v1.0.fp16.onnx", "kokoro-quant-convinteger.onnx"]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn when_nothing_loads_the_preferred_file_error_is_returned() {
+        let dir = temp_dir("none-loads");
+        touch(&dir, "kokoro-v1.0.fp16.onnx", b"new");
+        touch(&dir, "kokoro-quant-convinteger.onnx", b"old");
+        let error = first_that_loads(find_onnx_files(&dir).unwrap(), |p| {
+            Err::<(), _>(KokoroError::Config(p.display().to_string()))
+        })
+        .unwrap_err()
+        .unwrap();
+        assert!(
+            error.to_string().contains("kokoro-v1.0.fp16.onnx"),
+            "{error}"
+        );
+        assert!(first_that_loads(Vec::new(), |_| Ok(()))
+            .unwrap_err()
+            .is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// With a real model: a replacement file ONNX Runtime cannot build
+    /// leaves the install reading with the model it replaces. Run with
+    /// `KOKORO_LEGACY_DIR` set to a directory holding
+    /// `kokoro-quant-convinteger.onnx` and `voices-v1.0.bin`.
+    #[test]
+    #[ignore]
+    fn a_broken_replacement_loads_the_legacy_model() {
+        let source = PathBuf::from(std::env::var("KOKORO_LEGACY_DIR").unwrap());
+        let dir = temp_dir("real-fallback");
+        for name in ["kokoro-quant-convinteger.onnx", "voices-v1.0.bin"] {
+            fs::copy(source.join(name), dir.join(name)).unwrap();
+        }
+        touch(&dir, "kokoro-v1.0.fp16.onnx", b"not a model");
+        let model = KokoroModel::load(&dir, Some(2), Some(&dir), PhonemeStyle::Plain).unwrap();
+        assert_eq!(model.onnx_path(), dir.join("kokoro-quant-convinteger.onnx"));
+        assert!(dir
+            .join("kokoro-quant-convinteger-optimized.stamp")
+            .exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// With a real model: a cache that cannot be written (a read-only or
+    /// full cache directory) and a cached graph that does not load both
+    /// leave the model loading from its source. Run with
+    /// `KOKORO_LEGACY_DIR` as above.
+    #[test]
+    #[ignore]
+    fn a_broken_graph_cache_never_fails_the_load() {
+        let source = PathBuf::from(std::env::var("KOKORO_LEGACY_DIR").unwrap());
+        let dir = temp_dir("real-cache");
+        let model = dir.join("kokoro-quant-convinteger.onnx");
+        fs::copy(source.join("kokoro-quant-convinteger.onnx"), &model).unwrap();
+
+        // A stamped graph that is not a model: deleted, rebuilt, stamped.
+        let cache = prepare_graph_cache(&model, &dir).unwrap();
+        fs::write(&cache.graph, b"not a graph").unwrap();
+        fs::write(&cache.stamp, &cache.source).unwrap();
+        init_session(&model, Some(2), Some(&dir)).unwrap();
+        assert!(fs::metadata(&cache.graph).unwrap().len() > 1_000_000);
+        assert!(prepare_graph_cache(&model, &dir).unwrap().valid);
+
+        // A cache directory that refuses writes.
+        let readonly = temp_dir("real-cache-ro");
+        let mut perms = fs::metadata(&readonly).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&readonly, perms.clone()).unwrap();
+        let loaded = init_session(&model, Some(2), Some(&readonly));
+        perms.set_readonly(false);
+        fs::set_permissions(&readonly, perms).unwrap();
+        loaded.unwrap();
+        let _ = fs::remove_dir_all(&readonly);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

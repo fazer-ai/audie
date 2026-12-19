@@ -79,6 +79,7 @@
     "extractingMultiple": "正在解压 {{count}} 个模型...",
     "extractingGeneric": "解压中...",
     "downloading": "下载中 {{percentage}}%",
+    "updating": "Downloading the new version in the background: {{percentage}}%",
     "downloadingMultiple": "正在下载 {{count}} 个模型...",
     "modelReady": "模型已就绪",
     "loading": "正在加载 {{modelName}}...",

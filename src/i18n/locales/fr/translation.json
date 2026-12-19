@@ -79,6 +79,7 @@
     "extractingMultiple": "Extraction de {{count}} modèles...",
     "extractingGeneric": "Extraction...",
     "downloading": "Téléchargement {{percentage}}%",
+    "updating": "Downloading the new version in the background: {{percentage}}%",
     "downloadingMultiple": "Téléchargement de {{count}} modèles...",
     "modelReady": "Modèle Prêt",
     "loading": "Chargement de {{modelName}}...",

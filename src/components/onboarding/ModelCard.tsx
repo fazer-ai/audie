@@ -51,6 +51,9 @@ interface ModelCardProps {
   onCancel?: (modelId: string) => void;
   downloadProgress?: number;
   downloadSpeed?: number; // MB/s
+  /** The model works and downloads newer files in the background: the
+   *  progress shows under its usual status. */
+  updating?: boolean;
   showRecommended?: boolean;
 }
 
@@ -66,6 +69,7 @@ const ModelCard: React.FC<ModelCardProps> = ({
   onCancel,
   downloadProgress,
   downloadSpeed,
+  updating = false,
   showRecommended = true,
 }) => {
   const { t, i18n } = useTranslation();
@@ -114,6 +118,9 @@ const ModelCard: React.FC<ModelCardProps> = ({
     <div
       onClick={handleClick}
       onKeyDown={(e) => {
+        // Enter on a button inside the card (the update's Cancel) is that
+        // button's, not a selection of the model.
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" && isClickable) handleClick();
       }}
       role={isClickable ? "button" : undefined}
@@ -231,19 +238,25 @@ const ModelCard: React.FC<ModelCardProps> = ({
       </div>
 
       {/* Download/extract progress */}
-      {status === "downloading" && downloadProgress !== undefined && (
+      {/* A background update shows from its start, before the first
+          progress arrives, so it can be cancelled from the beginning. */}
+      {((status === "downloading" && downloadProgress !== undefined) ||
+        updating) && (
         <div className="w-full mt-3">
           <div className="w-full h-1.5 bg-mid-gray/20 rounded-full overflow-hidden">
             <div
               className="h-full bg-logo-primary rounded-full transition-all duration-300"
-              style={{ width: `${downloadProgress}%` }}
+              style={{ width: `${downloadProgress ?? 0}%` }}
             />
           </div>
           <div className="flex items-center justify-between text-xs mt-1">
             <span className="text-text/50">
-              {t("modelSelector.downloading", {
-                percentage: Math.round(downloadProgress),
-              })}
+              {t(
+                updating
+                  ? "modelSelector.updating"
+                  : "modelSelector.downloading",
+                { percentage: Math.round(downloadProgress ?? 0) },
+              )}
             </span>
             <div className="flex items-center gap-2">
               {downloadSpeed !== undefined && downloadSpeed > 0 && (

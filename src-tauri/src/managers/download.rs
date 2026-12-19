@@ -404,6 +404,7 @@ mod tests {
             filename: "file.bin".to_string(),
             size_mb: 1,
             sha256: Some(sha256_hex(data)),
+            replaces: Vec::new(),
         }
     }
 
@@ -559,5 +560,151 @@ mod tests {
         let download = jobs.claim("m", Duration::ZERO).await.unwrap();
         assert!(matches!(download, Claim::Claimed(_)));
         assert!(jobs.reserve("m").is_none());
+    }
+
+    /// A server for `body` that honors `Range: bytes=N-`. The first
+    /// request gets only the first `cut` bytes and then a silent
+    /// connection, the way a dropped network leaves a download.
+    async fn serve_ranged(
+        body: Vec<u8>,
+        cut: usize,
+    ) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = Arc::clone(&requests);
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let body = body.clone();
+                let n = counter.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let read = socket.read(&mut buf).await.unwrap_or(0);
+                    let request = String::from_utf8_lossy(&buf[..read]).to_lowercase();
+                    let from = request
+                        .lines()
+                        .find_map(|l| l.strip_prefix("range: bytes="))
+                        .and_then(|r| r.trim().trim_end_matches('-').parse::<usize>().ok())
+                        .unwrap_or(0);
+                    let rest = &body[from.min(body.len())..];
+                    let status = if from > 0 {
+                        "206 Partial Content"
+                    } else {
+                        "200 OK"
+                    };
+                    let head = format!(
+                        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        rest.len()
+                    );
+                    let _ = socket.write_all(head.as_bytes()).await;
+                    if n == 0 {
+                        let _ = socket.write_all(&rest[..cut.min(rest.len())]).await;
+                        let _ = socket.flush().await;
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                    } else {
+                        let _ = socket.write_all(rest).await;
+                        let _ = socket.flush().await;
+                    }
+                });
+            }
+        });
+        (format!("http://{addr}/file.bin"), requests)
+    }
+
+    /// A newer file that replaces an older one, the way the Kokoro model
+    /// migrates: only the missing file is fetched.
+    fn replacing(url: String, data: &[u8]) -> ModelComponent {
+        ModelComponent {
+            replaces: vec!["old.bin".to_string()],
+            ..component(url, data)
+        }
+    }
+
+    /// A download cut midway resumes from the partial file on the next
+    /// attempt, asks only for the rest, and installs the checked file.
+    #[tokio::test]
+    async fn an_interrupted_download_resumes() {
+        let data: Vec<u8> = (0..64 * 1024).map(|i| (i % 251) as u8).collect();
+        let (url, requests) = serve_ranged(data.clone(), 20_000).await;
+        let dir = temp_dir("resume");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("old.bin"), b"old model").unwrap();
+        let components = [replacing(url, &data)];
+
+        let error = download_components(
+            &reqwest::Client::new(),
+            &dir,
+            &components,
+            &AtomicBool::new(false),
+            Duration::from_millis(400),
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("connection stopped"), "{error}");
+        assert_eq!(
+            fs::read(dir.join("file.bin.partial")).unwrap(),
+            data[..20_000]
+        );
+        assert!(!dir.join("file.bin").exists());
+
+        let mut first_progress = None;
+        let outcome = download_components(
+            &reqwest::Client::new(),
+            &dir,
+            &components,
+            &AtomicBool::new(false),
+            Duration::from_secs(5),
+            |done, _| {
+                first_progress.get_or_insert(done);
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome, Outcome::Completed(data.len() as u64));
+        assert_eq!(first_progress, Some(20_000));
+        assert_eq!(requests.load(Ordering::SeqCst), 2);
+        assert_eq!(fs::read(dir.join("file.bin")).unwrap(), data);
+        assert!(!dir.join("file.bin.partial").exists());
+        // The download never deletes the file it replaces: that waits for
+        // a load of the new one.
+        assert!(dir.join("old.bin").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A newer file with the wrong SHA-256 is discarded and changes
+    /// nothing: the older file stays and still stands in for it.
+    #[tokio::test]
+    async fn a_wrong_sha_swaps_nothing() {
+        let data = b"not the model the list names".to_vec();
+        let url = serve(data.clone(), data.len(), false).await;
+        let dir = temp_dir("bad-sha");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("old.bin"), b"old model").unwrap();
+        let mut component = replacing(url, b"the real model");
+        component.size_mb = 1;
+        let error = download_components(
+            &reqwest::Client::new(),
+            &dir,
+            std::slice::from_ref(&component),
+            &AtomicBool::new(false),
+            Duration::from_secs(5),
+            |_, _| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("SHA-256"), "{error}");
+        assert!(!dir.join("file.bin").exists());
+        assert!(!dir.join("file.bin.partial").exists());
+        assert_eq!(fs::read(dir.join("old.bin")).unwrap(), b"old model");
+        assert!(super::super::model::component_present(&dir, &component));
+        assert!(super::super::model::replacement_pending(
+            &dir,
+            std::slice::from_ref(&component)
+        ));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

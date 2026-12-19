@@ -11,15 +11,17 @@ pub struct KokoroModelParams {
     /// Number of CPU threads to use for inference.
     /// `None` uses the ORT default (typically all available cores).
     pub num_threads: Option<usize>,
-    /// Path for caching the Level3-optimized ONNX graph.
+    /// Directory for caching the Level3-optimized ONNX graph, as
+    /// `<model>-optimized.onnx` with a stamp of its source.
     ///
     /// - First load: ORT runs Level3 optimization and serialises the result here.
-    /// - Subsequent loads: the pre-built graph is loaded at `Disable` optimization,
-    ///   skipping the expensive 5–10 s re-optimization step entirely.
+    /// - Subsequent loads of the same model file: the pre-built graph is loaded
+    ///   at `Disable` optimization, skipping the 5 to 10 s re-optimization step.
+    /// - Caches of any other model file in the directory are deleted.
     ///
-    /// Always write to a writable location (e.g. app data dir); bundled resource
+    /// Always use a writable location (e.g. app data dir); bundled resource
     /// directories may be read-only.
-    pub optimized_model_cache_path: Option<PathBuf>,
+    pub optimized_model_cache_dir: Option<PathBuf>,
     /// How espeak-ng's IPA becomes the model's phonemes: plain for
     /// Kokoro-82M as the app always ran it, tied for models trained on
     /// Kokoro's own pipeline (misaki), such as Canora Portuguese. English
@@ -124,6 +126,12 @@ impl KokoroEngine {
         self.model.as_ref().is_some_and(|m| m.has_voice(voice))
     }
 
+    /// The `.onnx` file the loaded model came from: the preferred one, or
+    /// the next when the preferred one failed to load.
+    pub fn model_file(&self) -> Option<&Path> {
+        self.model.as_ref().map(|m| m.onnx_path())
+    }
+
     /// List all available voice names (requires model to be loaded).
     pub fn list_voices(&self) -> Vec<&str> {
         self.model
@@ -151,7 +159,7 @@ impl SynthesisEngine for KokoroEngine {
         let model = KokoroModel::load(
             model_path,
             params.num_threads,
-            params.optimized_model_cache_path.as_deref(),
+            params.optimized_model_cache_dir.as_deref(),
             params.phoneme_style,
         )?;
         self.model = Some(model);
