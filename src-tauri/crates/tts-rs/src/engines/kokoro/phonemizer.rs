@@ -908,20 +908,27 @@ fn split_punctuation_units(text: &str) -> Vec<UnitPart> {
     let mut current = None;
     let mut run = String::new();
     let mut run_has_punct = false;
+    // Whether the run has a mark that already pauses. Brackets and quotes
+    // do not, so a newline after them still ends the sentence.
+    let mut run_pauses = false;
 
     for (idx, ch) in text.char_indices() {
-        if ch == '\r' {
+        // A CR is a newline of its own unless an LF follows it (CRLF).
+        if ch == '\r' && text[idx + 1..].starts_with('\n') {
             continue;
         }
-        // A newline ends a sentence, unless punctuation in the run already does.
-        if ch == '\n' && !run_has_punct {
+        let newline = matches!(ch, '\n' | '\r');
+        // A newline ends a sentence, unless punctuation in the run already pauses.
+        if newline && !run_pauses {
             end_unit(&mut units, &mut current);
             run.push('.');
             run_has_punct = true;
+            run_pauses = true;
         } else if let Some(punct) = misaki_punctuation(text, idx, ch) {
             end_unit(&mut units, &mut current);
             run.push(punct);
             run_has_punct = true;
+            run_pauses |= !is_bracket_or_quote(punct);
         } else if ch.is_whitespace() {
             end_unit(&mut units, &mut current);
             if !run.ends_with(' ') {
@@ -929,6 +936,7 @@ fn split_punctuation_units(text: &str) -> Vec<UnitPart> {
             }
         } else {
             flush_run(&mut parts, &mut units, &mut run, &mut run_has_punct);
+            run_pauses = false;
             push_unit_char(&mut current, idx, ch);
         }
     }
@@ -936,6 +944,11 @@ fn split_punctuation_units(text: &str) -> Vec<UnitPart> {
     flush_run(&mut parts, &mut units, &mut run, &mut run_has_punct);
     flush_units(&mut parts, &mut units);
     parts
+}
+
+/// Marks that wrap words without a pause of their own.
+fn is_bracket_or_quote(ch: char) -> bool {
+    matches!(ch, '"' | '(' | ')' | '«' | '»' | '\u{201c}' | '\u{201d}')
 }
 
 /// Ends a run of whitespace and punctuation. A run with punctuation becomes its
@@ -2067,6 +2080,51 @@ mod tests {
         assert_eq!(
             split_punctuation_runs("a\r\nb"),
             vec![text("a"), punct("."), text("b")]
+        );
+    }
+
+    #[test]
+    fn english_lone_carriage_return_ends_a_sentence() {
+        assert_eq!(
+            split_punctuation_runs("first\rsecond"),
+            vec![text("first"), punct("."), text("second")]
+        );
+        assert_eq!(
+            split_punctuation_runs("one\r\rtwo"),
+            vec![text("one"), punct(". "), text("two")]
+        );
+    }
+
+    #[test]
+    fn english_newline_after_a_bracket_or_quote_ends_a_sentence() {
+        assert_eq!(
+            split_punctuation_runs("First (example)\nNext"),
+            vec![
+                text("First"),
+                punct(" ("),
+                text("example"),
+                punct(")."),
+                text("Next")
+            ]
+        );
+        assert_eq!(
+            split_punctuation_runs("He said \u{201c}go\u{201d}\nThen"),
+            vec![
+                text("He said"),
+                punct(" \u{201c}"),
+                text("go"),
+                punct("\u{201d}."),
+                text("Then")
+            ]
+        );
+        // A mark that already pauses keeps the newline from adding another.
+        assert_eq!(
+            split_punctuation_runs("(done.)\nNext"),
+            vec![punct("("), text("done"), punct(".) "), text("Next")]
+        );
+        assert_eq!(
+            split_punctuation_runs("Items,\nnext"),
+            vec![text("Items"), punct(", "), text("next")]
         );
     }
 
