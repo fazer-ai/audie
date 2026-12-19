@@ -900,6 +900,17 @@ async isLaptop() : Promise<Result<boolean, string>> {
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+readingChunk: ChunkTimeline,
+readingEnded: ReadingEnded,
+readingProgress: ReadingProgress,
+readingSegment: ReadingSegment
+}>({
+readingChunk: "reading-chunk",
+readingEnded: "reading-ended",
+readingProgress: "reading-progress",
+readingSegment: "reading-segment"
+})
 
 /** user-defined constants **/
 
@@ -990,6 +1001,47 @@ export type BindingResponse = { success: boolean; binding: ShortcutBinding | nul
  * refused or could not finish.
  */
 export type CallbackPage = { title: string; message: string; failed_title?: string; failed_message?: string }
+/**
+ * Timeline of one chunk of a read. Emitted as `reading-chunk`.
+ */
+export type ChunkTimeline = { read_id: number; 
+/**
+ * The document shown: the original read, even after a restart by click.
+ */
+document_id: number; 
+/**
+ * 0 for the initial text, then one per continuation.
+ */
+segment: number; 
+/**
+ * Global index of the chunk in the read (chunk base plus index).
+ */
+chunk: number; 
+/**
+ * Grows when a better source arrives. The frontend replaces the
+ * previous revision.
+ */
+revision: number; sample_rate: number; 
+/**
+ * Sample of the read's stream where the chunk's sample 0 is
+ * (`ChunkAudio::Started`). In the history file, relative to the WAV.
+ */
+start: number; 
+/**
+ * End of the chunk in the same domain (`ChunkAudio::Finished`), None
+ * while audio is still arriving.
+ */
+end: number | null; text_start: number; text_end: number; 
+/**
+ * Sentences the chunk speaks. The text is the whole sentence, even when
+ * it spans several chunks.
+ */
+sentences: TimedSpan[]; 
+/**
+ * Words or atomic blocks ("2026", "14h30"), in order, without
+ * overlap. Empty with a fallback.
+ */
+words: TimedSpan[]; fallback: FallbackReason | null }
 export type CommunityCredit = { seconds?: number; usedSeconds?: number; 
 /**
  * `active` or `revoked`.
@@ -1005,6 +1057,11 @@ export type EngineType = "Kokoro" | "Piper" | "OpenAiCompatible" |
  * The voices installed on the Mac (macOS only, nothing to download).
  */
 "AppleSystem"
+/**
+ * Why a chunk has no words.
+ */
+export type FallbackReason = "llm_rewrite" | "map_mismatch" | "no_text"
+export type Granularity = "sentence" | "word"
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string }
 export type HistoryRetentionPeriod = "never" | "preserve_limit" | "days_3" | "weeks_2" | "months_3"
 /**
@@ -1106,6 +1163,7 @@ attempt: number }
 export type ModelStatus = { model_id: string; model_name: string; model_description: string; accuracy_score: number; speed_score: number; is_recommended: boolean; model_dir: string; model_files_present: boolean; model_loaded: boolean }
 export type ModelUnloadTimeout = "never" | "immediately" | "min_2" | "min_5" | "min_10" | "min_15" | "hour_1" | "sec_5"
 export type OverlayPosition = "none" | "top" | "bottom"
+export type PlaybackState = "playing" | "paused" | "starved" | "ended"
 /**
  * The preprocessing cache as the settings screen shows it.
  */
@@ -1115,6 +1173,36 @@ export type PronunciationRule = { id: string; term: string; replacement: string;
  * Fields the user edits. The id is assigned by the backend.
  */
 export type PronunciationRuleInput = { term: string; replacement: string; case_sensitive: boolean }
+export type ReadingEndReason = "finished" | "stopped" | "error" | "superseded"
+/**
+ * A read ended. Emitted as `reading-ended`.
+ */
+export type ReadingEnded = { read_id: number; reason: ReadingEndReason }
+/**
+ * Playback position of a read. Emitted as `reading-progress`.
+ */
+export type ReadingProgress = { read_id: number; 
+/**
+ * Value of `played` when emitted.
+ */
+played: number; sample_rate: number; state: PlaybackState; 
+/**
+ * Estimated output latency, in samples of the read (0 when unknown).
+ */
+latency_samples: number }
+/**
+ * The display text of one segment of a read. Emitted as `reading-segment`.
+ */
+export type ReadingSegment = { read_id: number; document_id: number; segment: number; 
+/**
+ * The segment's whole display text.
+ */
+display_text: string; 
+/**
+ * Where the part spoken by this read starts (UTF-16): 0, or the clicked
+ * word on a restart.
+ */
+spoken_from: number; word_highlight: boolean }
 /**
  * What the settings screen sends to save or test a config.
  */
@@ -1163,6 +1251,26 @@ elapsed_ms: number }
 export type ShortcutBinding = { id: string; name: string; description: string; default_binding: string; current_binding: string }
 export type SoundTheme = "marimba" | "pop" | "custom"
 export type Subscription = { status?: string; currentPeriodEnd?: string | null; cancelAtPeriodEnd?: boolean }
+/**
+ * A stretch of the display text with the time it is spoken.
+ */
+export type TimedSpan = { 
+/**
+ * Start and end in the segment's display text, in UTF-16 units.
+ */
+text_start: number; text_end: number; 
+/**
+ * Samples from the chunk's sample 0, at the read's rate.
+ */
+start: number; 
+/**
+ * None: until the end of the chunk ([`ChunkTimeline::end`]).
+ */
+end: number | null; source: TimingSource; granularity: Granularity }
+/**
+ * Where a span's time came from.
+ */
+export type TimingSource = "estimated" | "engine"
 /**
  * An error for the settings screen: a code the front end translates
  * (`settings.models.remoteEngine.backend.<code>`) and its parameters.
