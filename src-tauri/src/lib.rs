@@ -447,6 +447,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::history::get_history_entries,
         commands::history::toggle_history_entry_saved,
         commands::history::get_audio_file_path,
+        commands::history::get_history_timeline,
         commands::history::delete_history_entry,
         commands::history::update_history_limit,
         commands::history::update_history_retention_period,

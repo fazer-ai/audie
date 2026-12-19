@@ -1,5 +1,20 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  useImperativeHandle,
+} from "react";
 import { Play, Pause } from "lucide-react";
+
+/** What a parent can do with the player. */
+export interface AudioPlayerHandle {
+  /**
+   * Moves playback to `seconds` and plays from there. Before the audio is
+   * loaded, it loads it first (through `onLoadRequest`) and then seeks.
+   */
+  seek: (seconds: number) => void;
+}
 
 interface AudioPlayerProps {
   /** Audio source URL. If not provided, onLoadRequest must be provided. */
@@ -8,14 +23,26 @@ interface AudioPlayerProps {
   onLoadRequest?: () => Promise<string | null>;
   className?: string;
   autoPlay?: boolean;
+  /**
+   * Called with the playback position in seconds whenever it changes: every
+   * frame while playing, and on a seek, a drag of the slider or the end.
+   */
+  onTimeChange?: (seconds: number) => void;
 }
 
-export const AudioPlayer: React.FC<AudioPlayerProps> = ({
-  src: initialSrc,
-  onLoadRequest,
-  className = "",
-  autoPlay = false,
-}) => {
+export const AudioPlayer = React.forwardRef<
+  AudioPlayerHandle,
+  AudioPlayerProps
+>(function AudioPlayer(
+  {
+    src: initialSrc,
+    onLoadRequest,
+    className = "",
+    autoPlay = false,
+    onTimeChange,
+  },
+  ref,
+) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -83,7 +110,14 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
     const handleLoadedMetadata = () => {
       setDuration(audio.duration || 0);
-      setCurrentTime(0);
+      const pending = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      if (pending !== null) {
+        audio.currentTime = pending;
+        setCurrentTime(pending);
+      } else {
+        setCurrentTime(0);
+      }
     };
 
     const handleEnded = () => {
@@ -93,17 +127,24 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
     const handlePlay = () => setIsPlaying(true);
     const handlePause = () => setIsPlaying(false);
+    // A seek made on the element itself (not through this player) while
+    // paused, when no frame loop is running to see it.
+    const handleSeeked = () => {
+      if (!isDraggingRef.current) setCurrentTime(audio.currentTime);
+    };
 
     audio.addEventListener("loadedmetadata", handleLoadedMetadata);
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("play", handlePlay);
     audio.addEventListener("pause", handlePause);
+    audio.addEventListener("seeked", handleSeeked);
 
     return () => {
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("play", handlePlay);
       audio.removeEventListener("pause", handlePause);
+      audio.removeEventListener("seeked", handleSeeked);
     };
   }, []);
 
@@ -128,6 +169,17 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
     prevLoadedSrc.current = loadedSrc;
   }, [loadedSrc, autoPlay, initialSrc, onLoadRequest]);
+
+  // Report the position to the parent. The ref keeps a new callback from
+  // re-reporting an unchanged time.
+  const onTimeChangeRef = useRef(onTimeChange);
+  onTimeChangeRef.current = onTimeChange;
+  useEffect(() => {
+    onTimeChangeRef.current?.(currentTime);
+  }, [currentTime]);
+
+  // A seek asked for before the audio was loaded, applied once it is.
+  const pendingSeekRef = useRef<number | null>(null);
 
   // Global drag handlers
   const handleMouseUp = useCallback(() => {
@@ -161,6 +213,45 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     };
   }, [loadedSrc]);
 
+  const loadAndPlay = async () => {
+    if (!onLoadRequest) return;
+    setIsLoading(true);
+    try {
+      const newSrc = await onLoadRequest();
+      if (newSrc) {
+        setLoadedSrc(newSrc);
+        // Playback will be triggered by the useEffect watching loadedSrc
+      } else {
+        pendingSeekRef.current = null;
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    seek: (seconds: number) => {
+      const audio = audioRef.current;
+      if (!audio || !isFinite(seconds)) return;
+      const time = Math.max(0, seconds);
+      if (!src) {
+        if (isLoading || !onLoadRequest) return;
+        pendingSeekRef.current = time;
+        loadAndPlay().catch((error) => {
+          console.error("Playback failed:", error);
+        });
+        return;
+      }
+      audio.currentTime = time;
+      setCurrentTime(time);
+      if (audio.paused) {
+        audio.play().catch((error) => {
+          console.error("Playback failed:", error);
+        });
+      }
+    },
+  }));
+
   const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -172,13 +263,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       } else {
         // If no src loaded yet, request it
         if (!src && onLoadRequest) {
-          setIsLoading(true);
-          const newSrc = await onLoadRequest();
-          setIsLoading(false);
-          if (newSrc) {
-            setLoadedSrc(newSrc);
-            // Playback will be triggered by the useEffect watching loadedSrc
-          }
+          await loadAndPlay();
         } else if (src) {
           await audio.play();
         }
@@ -270,4 +355,4 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       </div>
     </div>
   );
-};
+});

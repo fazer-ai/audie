@@ -876,6 +876,15 @@ async getAudioFilePath(fileName: string) : Promise<Result<string, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * The timeline saved with the history entry of `file_name`, for the
+ * highlight in its player. `None` when the entry has none (saved before
+ * the highlight, or by a voice that built no timeline), when its file was
+ * written by a newer version, or when the history is unavailable.
+ */
+async getHistoryTimeline(fileName: string) : Promise<HistoryTimeline | null> {
+    return await TAURI_INVOKE("get_history_timeline", { fileName });
+},
 async deleteHistoryEntry(id: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("delete_history_entry", { id }) };
@@ -1092,6 +1101,11 @@ export type FallbackReason = "llm_rewrite" | "map_mismatch" | "no_text"
 export type Granularity = "sentence" | "word"
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string }
 export type HistoryRetentionPeriod = "never" | "preserve_limit" | "days_3" | "weeks_2" | "months_3"
+/**
+ * File next to a history WAV (`<name>.timeline.json`). A reader that finds
+ * a `version` above [`HISTORY_TIMELINE_VERSION`] ignores the file.
+ */
+export type HistoryTimeline = { version: number; display_text: string; sample_rate: number; chunks: ChunkTimeline[] }
 /**
  * Result of changing keyboard implementation
  */
