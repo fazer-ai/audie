@@ -939,8 +939,7 @@ fn join_short(w: &str, pieces: Vec<Piece>) -> Vec<Piece> {
 /// in bytes of `rest`. The whole of `rest` when it fits the budget and the
 /// hard limit. Otherwise its last clause boundary within both, trying
 /// `:;` first and then `,—`. Without one, a `rest` longer than the hard
-/// limit is cut at its last space before it, as [`split_long_segment`]
-/// does.
+/// limit is cut by [`hard_cut`].
 fn piece_end(rest: &str, budget: usize, limits: ChunkLimits, protected: &Protected<'_>) -> usize {
     if let Some(end) = clause_end(rest, budget, limits.hard_limit, protected) {
         return end;
@@ -948,24 +947,36 @@ fn piece_end(rest: &str, budget: usize, limits: ChunkLimits, protected: &Protect
     if rest.len() <= limits.hard_limit {
         return rest.len();
     }
-    let cut = find_split_index_guarded(rest, limits.target, limits.hard_limit, protected);
-    // The hard cut lands on the first character boundary at or past the
-    // limit. The one before it keeps the chunk within the limit, unless
-    // that splits a protected span or a number.
-    let floor = floor_char_boundary(rest, limits.hard_limit);
-    let cut = if cut > limits.hard_limit
-        && floor > 0
-        && !protected.cuts(rest, floor)
-        && !split_breaks_numeric_connector(rest, floor)
-    {
-        floor
-    } else {
-        cut
-    };
-    if cut == 0 || cut > rest.len() {
+    hard_cut(rest, limits.hard_limit, protected)
+}
+
+/// Where a `rest` longer than `hard_limit` bytes with no clause boundary is
+/// cut: its last space at or before the limit, else the last character
+/// boundary before it that splits neither a protected span nor a number.
+/// Only a protected span longer than the limit moves the cut past it.
+fn hard_cut(rest: &str, hard_limit: usize, protected: &Protected<'_>) -> usize {
+    let limit = floor_char_boundary(rest, hard_limit);
+    let space = rest[..limit]
+        .char_indices()
+        .rev()
+        .find(|(idx, ch)| *idx > 0 && ch.is_whitespace() && !protected.cuts(rest, *idx))
+        .map(|(idx, _)| idx);
+    if let Some(idx) = space {
+        return idx;
+    }
+    let boundary = (1..=limit).rev().find(|&idx| {
+        rest.is_char_boundary(idx)
+            && !protected.cuts(rest, idx)
+            && !split_breaks_numeric_connector(rest, idx)
+    });
+    if let Some(idx) = boundary {
+        return idx;
+    }
+    let past = protected.past(rest, limit);
+    if past == 0 || past > rest.len() {
         rest.len()
     } else {
-        cut
+        past
     }
 }
 
@@ -1446,6 +1457,45 @@ mod plan_tests {
         // character boundary.
         let text = "天".repeat(400);
         let p = plan(&text, Lang::Zh);
+        assert!(p
+            .chunks
+            .iter()
+            .all(|c| c.text.len() <= BUFFERED_CHUNK_LIMITS.hard_limit));
+        assert_plan_holds(&p, false);
+    }
+
+    /// The hard cut never splits a time with its colon, which is no clause
+    /// boundary, and takes the last space before the limit instead.
+    #[test]
+    fn the_hard_cut_keeps_a_time_whole() {
+        let text = format!("{}10:30 {}fim.", "word ".repeat(40), "word ".repeat(40));
+        for shorten in [true, false] {
+            let p = plan_read(
+                &text,
+                ChunkOptions::new(Lang::EnUs, shorten, BUFFERED_CHUNK_LIMITS),
+            );
+            assert!(
+                p.chunks.iter().any(|c| c.text.contains("10:30")),
+                "{:?}",
+                texts(&p)
+            );
+            assert!(p
+                .chunks
+                .iter()
+                .all(|c| c.text.len() <= BUFFERED_CHUNK_LIMITS.hard_limit));
+            assert_plan_holds(&p, false);
+        }
+    }
+
+    /// With the limit inside a protected span and no space before it, the
+    /// cut goes back to just before the span, not past the limit.
+    #[test]
+    fn the_hard_cut_backs_off_before_a_protected_span() {
+        let text = format!("{}3.5{}", "经".repeat(106), "济".repeat(60));
+        assert_eq!(text.find('.'), Some(319));
+        let p = plan(&text, Lang::Zh);
+        assert_eq!(p.chunks[0].text, "经".repeat(106));
+        assert!(p.chunks.iter().any(|c| c.text.contains("3.5")));
         assert!(p
             .chunks
             .iter()
