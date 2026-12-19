@@ -6,7 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { listen } from "@tauri-apps/api/event";
 import { ProgressBar } from "../shared";
 import { useSettings } from "../../hooks/useSettings";
-import { RELEASES_PAGE_URL, UPDATES_ENABLED } from "../../lib/updates";
+import { RELEASES_PAGE_URL, updatesAvailable } from "../../lib/updates";
 import { commands, type UpdateInstallMode } from "../../bindings";
 
 interface UpdateCheckerProps {
@@ -37,9 +37,10 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
 
   const { settings, isLoading } = useSettings();
   const settingsLoaded = !isLoading && settings !== null;
-  // Off when a build ships without in-app updates (see lib/updates).
+  // Off when a build ships without in-app updates and in the dev app (see
+  // lib/updates).
   const updateChecksEnabled =
-    UPDATES_ENABLED && (settings?.update_checks_enabled ?? false);
+    updatesAvailable() && (settings?.update_checks_enabled ?? false);
 
   const upToDateTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const isManualCheckRef = useRef(false);

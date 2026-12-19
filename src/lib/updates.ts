@@ -7,6 +7,14 @@
 export const UPDATES_ENABLED: boolean = true;
 
 /**
+ * Whether this run checks for updates. The dev app (`bun run tauri dev`)
+ * never does: the release feed would offer to replace it with a release.
+ * Keep in sync with `available()` in `src-tauri/src/updates.rs`.
+ */
+export const updatesAvailable = (dev: boolean = import.meta.env.DEV): boolean =>
+  UPDATES_ENABLED && !dev;
+
+/**
  * Where an installation that cannot update itself (a Linux `.deb` or `.rpm`,
  * see `update_install_mode` in `src-tauri/src/updates.rs`) sends the user.
  */

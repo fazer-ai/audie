@@ -26,6 +26,13 @@
 /// Whether in-app updates are available in this build.
 pub const ENABLED: bool = true;
 
+/// Whether this run checks for updates. The dev app (`bun run tauri dev`)
+/// never does: the release feed would offer to replace it with a release.
+/// Keep in sync with `updatesAvailable` in `src/lib/updates.ts`.
+pub fn available() -> bool {
+    ENABLED && !crate::app_identity::is_dev()
+}
+
 /// How this installation takes an update.
 #[derive(serde::Serialize, Debug, Clone, Copy, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "snake_case")]

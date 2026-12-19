@@ -1,5 +1,6 @@
 mod action_coordinator;
 mod actions;
+mod app_identity;
 mod audio_feedback;
 pub mod audio_toolkit;
 mod cli;
@@ -55,7 +56,7 @@ use tauri::image::Image;
 
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, Manager};
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_log::{Builder as LogBuilder, RotationStrategy, Target, TargetKind};
 
 use crate::settings::get_settings;
@@ -148,6 +149,16 @@ fn build_console_filter() -> env_filter::Filter {
     }
 
     builder.build()
+}
+
+/// The app's name in the tray tooltip and the window title. The dev app
+/// says so, so it is never mistaken for an installed release.
+fn app_title() -> &'static str {
+    if app_identity::is_dev() {
+        "fazer.ai reader (dev)"
+    } else {
+        "fazer.ai reader"
+    }
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -257,7 +268,7 @@ fn initialize_core_logic(
             )
             .unwrap(),
         )
-        .tooltip("fazer.ai reader")
+        .tooltip(app_title())
         .show_menu_on_left_click(true)
         .icon_as_template(true)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -266,7 +277,7 @@ fn initialize_core_logic(
             }
             "check_updates" => {
                 let settings = settings::get_settings(app);
-                if updates::ENABLED && settings.update_checks_enabled {
+                if updates::available() && settings.update_checks_enabled {
                     show_main_window(app);
                     let _ = app.emit("check-for-updates", ());
                 }
@@ -309,17 +320,9 @@ fn initialize_core_logic(
         tray::set_tray_visibility(app_handle, false);
     }
 
-    // Get the autostart manager and configure based on user setting
-    let autostart_manager = app_handle.autolaunch();
+    // Sync the login item with the user's setting
     let settings = settings::get_settings(app_handle);
-
-    if settings.autostart_enabled {
-        // Enable autostart if user has opted in
-        let _ = autostart_manager.enable();
-    } else {
-        // Disable autostart if user has opted out
-        let _ = autostart_manager.disable();
-    }
+    app_identity::apply_autostart(app_handle, settings.autostart_enabled);
 
     // Create the speaking overlay window (hidden by default)
     utils::create_speaking_overlay(app_handle);
@@ -329,7 +332,7 @@ fn initialize_core_logic(
 #[specta::specta]
 fn trigger_update_check(app: AppHandle) -> Result<(), String> {
     let settings = settings::get_settings(&app);
-    if !updates::ENABLED || !settings.update_checks_enabled {
+    if !updates::available() || !settings.update_checks_enabled {
         return Ok(());
     }
     app.emit("check-for-updates", ())
@@ -480,6 +483,12 @@ pub fn run() {
     #[cfg(debug_assertions)] // <- Only export on non-release builds
     export_bindings(&specta_builder, "../src/bindings.ts");
 
+    // The identifier comes from the merged config: `tauri.dev.conf.json`
+    // gives the dev app its own (see `app_identity`).
+    let context = tauri::generate_context!();
+    app_identity::init(&context.config().identifier);
+    app_identity::rename_dev_process();
+
     let builder = tauri::Builder::default()
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_dialog::init())
@@ -554,6 +563,11 @@ pub fn run() {
             // Store the file log level in the atomic for the filter to use
             FILE_LOG_LEVEL.store(file_log_level.to_level_filter() as u8, Ordering::Relaxed);
             let app_handle = app.handle().clone();
+            if app_identity::is_dev() {
+                if let Some(main_window) = app.get_webview_window("main") {
+                    let _ = main_window.set_title(app_title());
+                }
+            }
             app.manage(ActionCoordinator::new(app_handle.clone()));
 
             let espeak_paths = resolve_bundled_espeak_ng(&app_handle);
@@ -601,7 +615,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 

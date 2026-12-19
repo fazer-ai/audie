@@ -51,6 +51,8 @@ Before you begin, ensure you have the following installed:
    CMAKE_POLICY_VERSION_MINIMUM=3.5 bun run tauri dev
    ```
 
+The dev app has its own identifier (`ai.fazer.reader.dev`), data folder, keychain entries and default shortcuts, so it runs next to an installed release without touching it. See [BUILD.md](BUILD.md#the-dev-app-runs-apart-from-an-installed-release).
+
 No model download is required for development. On first launch, fazer.ai reader prompts you to download the TTS model (~115 MB) in the app.
 
 For detailed platform-specific setup instructions, see [BUILD.md](BUILD.md).

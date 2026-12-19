@@ -848,15 +848,39 @@ fn default_tts_continue_with_selection() -> bool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
+/// The default shortcuts of a release build: (read aloud, play/pause).
+fn release_default_shortcuts() -> (&'static str, &'static str) {
+    if cfg!(target_os = "macos") {
+        ("option+space", "option+p")
+    } else if cfg!(any(target_os = "windows", target_os = "linux")) {
+        ("ctrl+space", "alt+p")
+    } else {
+        ("alt+space", "alt+p")
+    }
+}
+
+/// The default shortcuts of the dev app (`bun run tauri dev`), none of
+/// them a release default, so a dev app running next to an installed
+/// release never takes its reads. Only defaults: saved bindings stay.
+fn dev_default_shortcuts() -> (&'static str, &'static str) {
+    if cfg!(target_os = "macos") {
+        ("ctrl+option+space", "ctrl+option+p")
+    } else {
+        ("ctrl+alt+space", "ctrl+alt+p")
+    }
+}
+
+fn default_shortcuts(dev: bool) -> (&'static str, &'static str) {
+    if dev {
+        dev_default_shortcuts()
+    } else {
+        release_default_shortcuts()
+    }
+}
+
 pub fn get_default_settings() -> AppSettings {
-    #[cfg(target_os = "windows")]
-    let default_shortcut = "ctrl+space";
-    #[cfg(target_os = "macos")]
-    let default_shortcut = "option+space";
-    #[cfg(target_os = "linux")]
-    let default_shortcut = "ctrl+space";
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    let default_shortcut = "alt+space";
+    let (default_shortcut, default_play_pause_binding) =
+        default_shortcuts(crate::app_identity::is_dev());
 
     let mut bindings = HashMap::new();
     bindings.insert(
@@ -869,11 +893,6 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: default_shortcut.to_string(),
         },
     );
-    #[cfg(target_os = "macos")]
-    let default_play_pause_binding = "option+p";
-    #[cfg(not(target_os = "macos"))]
-    let default_play_pause_binding = "alt+p";
-
     bindings.insert(
         "play_pause".to_string(),
         ShortcutBinding {
@@ -1329,6 +1348,34 @@ pub fn get_history_retention_period(app: &AppHandle) -> HistoryRetentionPeriod {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dev_default_shortcuts_never_take_a_release_default() {
+        let (release_speak, release_play_pause) = super::release_default_shortcuts();
+        let (dev_speak, dev_play_pause) = super::dev_default_shortcuts();
+        for dev in [dev_speak, dev_play_pause] {
+            assert_ne!(dev, release_speak);
+            assert_ne!(dev, release_play_pause);
+        }
+    }
+
+    #[test]
+    fn the_dev_app_defaults_to_the_dev_shortcuts() {
+        assert_eq!(
+            super::default_shortcuts(true),
+            super::dev_default_shortcuts()
+        );
+        assert_eq!(
+            super::default_shortcuts(false),
+            super::release_default_shortcuts()
+        );
+        // Outside the dev app (tests never set its identifier): the release ones.
+        let defaults = super::get_default_settings();
+        let expected = super::release_default_shortcuts();
+        assert_eq!(defaults.bindings["speak"].default_binding, expected.0);
+        assert_eq!(defaults.bindings["speak"].current_binding, expected.0);
+        assert_eq!(defaults.bindings["play_pause"].default_binding, expected.1);
+    }
+
     use super::*;
 
     const ALL_TIMEOUTS: [ModelUnloadTimeout; 8] = [
