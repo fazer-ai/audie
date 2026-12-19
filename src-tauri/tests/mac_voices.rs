@@ -44,9 +44,11 @@ fn main() {
         "mac_voices: {} read {seconds:.1}s at {} Hz in {} pieces, peak {peak:.2}",
         probe.voice, probe.sample_rate, probe.pieces
     );
+    // MAC_VOICE_LANG can be any form the app accepts (`fr-FR`, `en`,
+    // `pt_BR`), while the voice id carries the canonical tag.
     assert!(
-        probe.voice.starts_with(&format!("apple:{lang}:")),
-        "{}",
+        probe.voice.starts_with(&format!("apple:{}:", probe.lang)),
+        "{} for {lang}",
         probe.voice
     );
     assert!(probe.sample_rate >= 8_000, "{}", probe.sample_rate);
