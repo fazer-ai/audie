@@ -194,12 +194,17 @@ impl SynthesisEngine for KokoroEngine {
     }
 }
 
-/// Kokoro's audio at `speed`: unchanged at 1.0, else time-stretched.
-fn apply_speed(samples: Vec<f32>, speed: f32) -> Result<Vec<f32>, wsola::Error> {
+/// Kokoro's audio at `speed`: unchanged at 1.0, else time-stretched. A
+/// speed that is not finite or falls outside the range the stretcher honors
+/// is an error, since zero would ask for an output of infinite length.
+fn apply_speed(samples: Vec<f32>, speed: f32) -> Result<Vec<f32>, KokoroError> {
+    if !speed.is_finite() || !(wsola::MIN_TEMPO..=wsola::MAX_TEMPO).contains(&speed) {
+        return Err(KokoroError::InvalidSpeed(speed));
+    }
     if speed == 1.0 {
         return Ok(samples);
     }
-    time_stretch(samples, speed)
+    Ok(time_stretch(samples, speed)?)
 }
 
 /// Change the tempo of mono audio by `tempo` without changing its pitch (WSOLA).
@@ -261,6 +266,37 @@ mod tests {
         let input = sine(1.0);
         let out = apply_speed(input.clone(), 1.0).unwrap();
         assert_eq!(out, input);
+    }
+
+    /// A speed of zero, a negative one, one past the stretcher's range or
+    /// one that is not finite (a corrupt setting, a caller of the public API)
+    /// is refused with an error instead of panicking on the output buffer.
+    #[test]
+    fn invalid_speed_is_an_error() {
+        for speed in [
+            0.0,
+            -0.0,
+            -1.0,
+            0.1,
+            5.0,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ] {
+            let err = apply_speed(sine(0.5), speed).unwrap_err();
+            assert!(
+                matches!(err, KokoroError::InvalidSpeed(_)),
+                "speed {speed}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn speeds_at_the_edges_of_the_range_are_stretched() {
+        for speed in [wsola::MIN_TEMPO, wsola::MAX_TEMPO] {
+            let out = apply_speed(sine(1.0), speed).unwrap();
+            assert!(!out.is_empty(), "speed {speed}");
+        }
     }
 
     #[test]
