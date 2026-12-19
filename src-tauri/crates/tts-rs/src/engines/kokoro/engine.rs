@@ -22,7 +22,8 @@ pub struct KokoroModelParams {
     pub optimized_model_cache_path: Option<PathBuf>,
     /// How espeak-ng's IPA becomes the model's phonemes: plain for
     /// Kokoro-82M as the app always ran it, tied for models trained on
-    /// Kokoro's own pipeline (misaki), such as Canora Portuguese.
+    /// Kokoro's own pipeline (misaki), such as Canora Portuguese. English
+    /// follows misaki's espeak rules in either style.
     pub phoneme_style: PhonemeStyle,
 }
 

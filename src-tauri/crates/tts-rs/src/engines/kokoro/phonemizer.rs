@@ -39,7 +39,8 @@ pub fn voice_lang(voice: &str) -> &'static str {
     }
 }
 
-/// Convert text to Kokoro phoneme token IDs via espeak-ng.
+/// Convert text to phoneme token IDs via espeak-ng, with espeak-ng's IPA as
+/// it comes: what Piper voices were trained on.
 ///
 /// # Arguments
 /// - `text`: The input text to phonemize
@@ -55,14 +56,15 @@ pub fn phonemize(
     vocab: &HashMap<char, i64>,
     espeak: &EspeakConfig,
 ) -> Result<Vec<i64>, KokoroError> {
-    phonemize_with_style(text, lang, vocab, espeak, PhonemeStyle::Plain)
+    phonemize_espeak(text, lang, vocab, espeak, PhonemeStyle::Plain)
 }
 
-/// How espeak-ng's IPA becomes a model's phonemes.
+/// How espeak-ng's IPA becomes a model's phonemes outside English. English
+/// always goes through misaki's espeak rules (see [`phonemize_with_style`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum PhonemeStyle {
     /// espeak-ng's IPA as it comes, filtered to the vocabulary: how the app
-    /// has always run Kokoro-82M.
+    /// has always run Kokoro-82M outside English.
     #[default]
     Plain,
     /// Kokoro-82M's own pipeline (misaki `EspeakG2P`), which models
@@ -74,8 +76,29 @@ pub enum PhonemeStyle {
     Tied,
 }
 
-/// [`phonemize`] in a given [`PhonemeStyle`].
+/// Kokoro's phoneme token IDs for `text`. English, in either style, is
+/// phonemized the way Kokoro-82M was trained on it: espeak-ng's tied IPA
+/// mapped by misaki's `EspeakFallback`, with punctuation kept as written.
+/// Other languages follow `style`.
 pub fn phonemize_with_style(
+    text: &str,
+    lang: &str,
+    vocab: &HashMap<char, i64>,
+    espeak: &EspeakConfig,
+    style: PhonemeStyle,
+) -> Result<Vec<i64>, KokoroError> {
+    if lang.starts_with("en") {
+        let phonemes = english_phoneme_string(text, lang, espeak)?;
+        return Ok(phonemes
+            .chars()
+            .filter_map(|ch| vocab.get(&ch).copied())
+            .collect());
+    }
+    phonemize_espeak(text, lang, vocab, espeak, style)
+}
+
+/// espeak-ng's IPA in `style`, chunk by chunk between punctuation marks.
+fn phonemize_espeak(
     text: &str,
     lang: &str,
     vocab: &HashMap<char, i64>,
@@ -87,7 +110,7 @@ pub fn phonemize_with_style(
         parts.retain(|part| {
             !matches!(
                 part,
-                TextPart::Punct('"' | '(' | ')' | '\u{201c}' | '\u{201d}')
+                TextPart::Punct(p) if matches!(p.as_str(), "\"" | "(" | ")" | "\u{201c}" | "\u{201d}")
             )
         });
         if lang.starts_with("pt") {
@@ -132,10 +155,8 @@ pub fn phonemize_with_style(
                 }
                 segment_index += 1;
             }
-            TextPart::Punct(ch) => {
-                if let Some(&id) = vocab.get(&ch) {
-                    ids.push(id);
-                }
+            TextPart::Punct(punct) => {
+                ids.extend(punct.chars().filter_map(|ch| vocab.get(&ch).copied()));
             }
         }
     }
@@ -143,10 +164,51 @@ pub fn phonemize_with_style(
     Ok(ids)
 }
 
+/// English text as Kokoro phonemes, the way misaki's espeak fallback
+/// (`EspeakFallback` in misaki's `espeak.py`) writes them: espeak-ng with
+/// tied multi-letter phonemes, punctuation kept as written with the spaces
+/// around it, and espeak's symbols mapped to the ones Kokoro was trained on.
+/// Ported from upstream commit 9edd65c.
+fn english_phoneme_string(
+    text: &str,
+    lang: &str,
+    espeak: &EspeakConfig,
+) -> Result<String, KokoroError> {
+    let parts = split_punctuation_runs(text);
+    let segments: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| match part {
+            TextPart::Text(segment) => Some(segment.as_str()),
+            TextPart::Punct(_) => None,
+        })
+        .collect();
+    let segment_ipa = if segments.is_empty() {
+        Vec::new()
+    } else {
+        espeak_segments(&segments, lang, espeak, true)?
+    };
+
+    let mut ipa = String::new();
+    let mut segment_ipa = segment_ipa.iter();
+    for part in &parts {
+        match part {
+            TextPart::Text(_) => {
+                if let Some(segment) = segment_ipa.next() {
+                    ipa.push_str(&clean_espeak_output(segment));
+                }
+            }
+            TextPart::Punct(punct) => ipa.push_str(punct),
+        }
+    }
+    Ok(english_espeak_to_kokoro(&ipa, lang).trim().to_string())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TextPart {
     Text(String),
-    Punct(char),
+    /// One punctuation mark, or in English a run of them with the whitespace
+    /// around it, as written.
+    Punct(String),
 }
 
 fn split_text_parts(text: &str) -> Vec<TextPart> {
@@ -158,7 +220,7 @@ fn split_text_parts(text: &str) -> Vec<TextPart> {
         if let Some(punct) = map_boundary_punctuation(ch) {
             if !is_numeric_connector_between_digits(text, idx, ch_len, ch) {
                 flush_text_part(&mut parts, &mut current);
-                parts.push(TextPart::Punct(punct));
+                parts.push(TextPart::Punct(punct.to_string()));
                 continue;
             }
         }
@@ -210,6 +272,159 @@ fn is_numeric_connector_between_digits(text: &str, idx: usize, ch_len: usize, ch
     )
 }
 
+/// Punctuation that misaki keeps as written instead of sending it to espeak.
+const PUNCTUATION: &str = ";:,.!?¡¿—…\"«»“”()";
+
+/// Splits English text into words for espeak and runs of punctuation, as
+/// upstream does for misaki. A run of punctuation keeps its
+/// surrounding whitespace, as kokoro.js's `(\s*[punctuation]+\s*)+` does.
+fn split_punctuation_runs(text: &str) -> Vec<TextPart> {
+    let mut parts = Vec::new();
+    let mut words = String::new();
+    let mut run = String::new();
+    let mut run_has_punct = false;
+
+    for (idx, ch) in text.char_indices() {
+        if ch == '\r' {
+            continue;
+        }
+        // A newline ends a sentence, unless punctuation in the run already does.
+        if ch == '\n' && !run_has_punct {
+            run.push('.');
+            run_has_punct = true;
+        } else if let Some(punct) = misaki_punctuation(text, idx, ch) {
+            run.push(punct);
+            run_has_punct = true;
+        } else if ch.is_whitespace() {
+            if !run.ends_with(' ') {
+                run.push(' ');
+            }
+        } else {
+            flush_run(&mut parts, &mut words, &mut run, &mut run_has_punct);
+            words.push(ch);
+        }
+    }
+    flush_run(&mut parts, &mut words, &mut run, &mut run_has_punct);
+    if !words.trim().is_empty() {
+        parts.push(TextPart::Text(words.trim().to_string()));
+    }
+    parts
+}
+
+/// Ends a run of whitespace and punctuation. A run with punctuation becomes its
+/// own part, plain whitespace stays between the words.
+fn flush_run(
+    parts: &mut Vec<TextPart>,
+    words: &mut String,
+    run: &mut String,
+    has_punct: &mut bool,
+) {
+    if *has_punct {
+        if !words.trim().is_empty() {
+            parts.push(TextPart::Text(words.trim().to_string()));
+        }
+        words.clear();
+        parts.push(TextPart::Punct(std::mem::take(run)));
+    } else {
+        words.push_str(run);
+        run.clear();
+    }
+    *has_punct = false;
+}
+
+/// The punctuation `ch` stands for, if it splits English text. A `.` or `,`
+/// between digits stays inside the number.
+fn misaki_punctuation(text: &str, idx: usize, ch: char) -> Option<char> {
+    match ch {
+        '.' | ',' if is_numeric_connector_between_digits(text, idx, ch.len_utf8(), ch) => None,
+        _ if PUNCTUATION.contains(ch) => Some(ch),
+        _ => None,
+    }
+}
+
+/// misaki's `EspeakFallback.E2M`, in its order: longest key first.
+const ENGLISH_E2M: &[(&str, &str)] = &[
+    ("ʔˌn\u{0329}", "ʔn"),
+    ("ʔn\u{0329}", "ʔn"),
+    ("a^ɪ", "I"),
+    ("a^ʊ", "W"),
+    ("d^ʒ", "ʤ"),
+    ("e^ɪ", "A"),
+    ("t^ʃ", "ʧ"),
+    ("ɔ^ɪ", "Y"),
+    ("ə^l", "ᵊl"),
+    ("ʲo", "jo"),
+    ("ʲə", "jə"),
+    ("e", "A"),
+    ("ʲ", ""),
+    ("ɚ", "əɹ"),
+    ("r", "ɹ"),
+    ("x", "k"),
+    ("ç", "k"),
+    ("ɐ", "ə"),
+    ("ɬ", "l"),
+    ("\u{0303}", ""),
+];
+
+/// Maps espeak-ng's tied English IPA to Kokoro's phonemes, as misaki's
+/// `EspeakFallback` does for Kokoro-82M (misaki version other than 2.0):
+/// British for `en-gb`, American otherwise.
+fn english_espeak_to_kokoro(ipa: &str, lang: &str) -> String {
+    let mapped = ENGLISH_E2M
+        .iter()
+        .fold(ipa.to_string(), |text, (old, new)| text.replace(old, new));
+    let mut ps = move_syllabic_marks(&mapped);
+    if lang.starts_with("en-gb") {
+        ps = ps
+            .replace("e^ə", "ɛː")
+            .replace("iə", "ɪə")
+            .replace("ə^ʊ", "Q");
+    } else {
+        ps = ps
+            .replace("o^ʊ", "O")
+            .replace("ɜːɹ", "ɜɹ")
+            .replace("ɜː", "ɜɹ")
+            .replace("ɪə", "iə")
+            .replace('ː', "");
+    }
+    ps.replace('o', "ɔ")
+        .replace('ɾ', "T")
+        .replace('ʔ', "t")
+        .replace('^', "")
+}
+
+/// misaki's `re.sub(r'(\S)̩', r'ᵊ\1', ps).replace(chr(809), '')`: a syllabic
+/// consonant gets a schwa before it.
+fn move_syllabic_marks(ps: &str) -> String {
+    let mut out: Vec<char> = Vec::with_capacity(ps.len());
+    for ch in ps.chars() {
+        if ch != '\u{0329}' {
+            out.push(ch);
+            continue;
+        }
+        if let Some(prev) = out.pop() {
+            if !prev.is_whitespace() {
+                out.push('ᵊ');
+            }
+            out.push(prev);
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// One segment of espeak-ng output as misaki reads it: lines joined with
+/// spaces, pause marks (`_`) and language-switch flags such as `(^e^n)`
+/// removed.
+fn clean_espeak_output(output: &str) -> String {
+    let joined = output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    strip_language_flags(&joined).replace('_', "")
+}
+
 const ESPEAK_SEGMENT_SEPARATOR: &str = "\n\n";
 
 fn phonemize_segments_batch(
@@ -220,13 +435,26 @@ fn phonemize_segments_batch(
     style: PhonemeStyle,
 ) -> Result<Vec<Vec<i64>>, KokoroError> {
     let tied = style == PhonemeStyle::Tied;
-    let to_ids = |line: &str| {
-        if tied {
-            ipa_to_ids(&tied_to_kokoro(line), vocab)
-        } else {
-            ipa_to_ids(line, vocab)
-        }
-    };
+    Ok(espeak_segments(segments, lang, espeak, tied)?
+        .iter()
+        .map(|ipa| {
+            if tied {
+                ipa_to_ids(&tied_to_kokoro(ipa), vocab)
+            } else {
+                ipa_to_ids(ipa, vocab)
+            }
+        })
+        .collect())
+}
+
+/// espeak-ng's IPA for each segment, from one espeak-ng call when it gives
+/// one line per segment. A segment phonemized on its own may span lines.
+fn espeak_segments(
+    segments: &[&str],
+    lang: &str,
+    espeak: &EspeakConfig,
+    tied: bool,
+) -> Result<Vec<String>, KokoroError> {
     // espeak-ng joins consecutive stdin lines into one clause unless they are
     // separated by a blank line, so blank lines give one output line per segment.
     let batched_input = segments.join(ESPEAK_SEGMENT_SEPARATOR);
@@ -240,14 +468,11 @@ fn phonemize_segments_batch(
     if lines.len() != segments.len() {
         return segments
             .iter()
-            .map(|segment| {
-                let output = run_espeak(segment, lang, espeak, tied)?;
-                Ok(output.lines().flat_map(&to_ids).collect())
-            })
+            .map(|segment| run_espeak(segment, lang, espeak, tied))
             .collect();
     }
 
-    Ok(lines.iter().map(|line| to_ids(line)).collect())
+    Ok(lines.iter().map(|line| line.to_string()).collect())
 }
 
 /// The tied pairs Kokoro-82M's pipeline merges (misaki 0.9.4
@@ -555,9 +780,10 @@ fn ipa_to_ids(ipa: &str, vocab: &HashMap<char, i64>) -> Vec<i64> {
 #[cfg(test)]
 mod tests {
     use super::{
-        canonicalize_espeak_stdin_payload, espeak_data_path_arg, ipa_to_ids, phonemize,
-        phonemize_segments_batch, run_espeak, split_text_parts, EspeakConfig, PhonemeStyle,
-        TextPart, ESPEAK_SEGMENT_SEPARATOR,
+        canonicalize_espeak_stdin_payload, clean_espeak_output, english_espeak_to_kokoro,
+        english_phoneme_string, espeak_data_path_arg, ipa_to_ids, phonemize,
+        phonemize_segments_batch, run_espeak, split_punctuation_runs, split_text_parts,
+        EspeakConfig, PhonemeStyle, TextPart, ESPEAK_SEGMENT_SEPARATOR,
     };
     use crate::engines::kokoro::vocab::hardcoded_vocab;
     use std::process::Command;
@@ -622,6 +848,7 @@ mod tests {
         assert_eq!(tied_to_kokoro("nˈɐ^̃ʊ^̃"), "nˈɐ̃ʊ̃");
         assert_eq!(tied_to_kokoro("(e^n)mˈi^ːt^ʃɪŋ(p^t-b^r)"), "mˈiːʧɪŋ");
         assert_eq!(tied_to_kokoro("ɡˈato-gato"), "ɡˈatoɡato");
+        assert_eq!(tied_to_kokoro("t^ʃˈa^ɪ lə- d^zˈo^ʊ"), "ʧˈI lə ʣˈO");
     }
 
     /// Words espeak-ng misreads in a chunk of their own, and respellings,
@@ -750,44 +977,224 @@ mod tests {
         espeak_available().then(EspeakConfig::default)
     }
 
+    fn punct(text: &str) -> TextPart {
+        TextPart::Punct(text.to_string())
+    }
+
+    fn text(text: &str) -> TextPart {
+        TextPart::Text(text.to_string())
+    }
+
     #[test]
     fn splits_text_and_punctuation_parts() {
-        let parts = split_text_parts("Hello, world. Testing!");
         assert_eq!(
-            parts,
+            split_text_parts("Hello, world. Testing!"),
             vec![
-                TextPart::Text("Hello".to_string()),
-                TextPart::Punct(','),
-                TextPart::Text("world".to_string()),
-                TextPart::Punct('.'),
-                TextPart::Text("Testing".to_string()),
-                TextPart::Punct('!'),
+                text("Hello"),
+                punct(","),
+                text("world"),
+                punct("."),
+                text("Testing"),
+                punct("!"),
             ]
         );
     }
 
     #[test]
     fn keeps_decimal_and_thousands_separators_inside_text() {
-        let parts = split_text_parts("Version 2.0 reached 1,000 users.");
         assert_eq!(
-            parts,
-            vec![
-                TextPart::Text("Version 2.0 reached 1,000 users".to_string()),
-                TextPart::Punct('.'),
-            ]
+            split_text_parts("Version 2.0 reached 1,000 users."),
+            vec![text("Version 2.0 reached 1,000 users"), punct(".")]
+        );
+        assert_eq!(
+            split_punctuation_runs("Version 2.0 reached 1,000 users."),
+            vec![text("Version 2.0 reached 1,000 users"), punct(".")]
         );
     }
 
     #[test]
     fn still_splits_comma_when_not_between_digits() {
-        let parts = split_text_parts("Value 2, next");
         assert_eq!(
-            parts,
+            split_text_parts("Value 2, next"),
+            vec![text("Value 2"), punct(","), text("next")]
+        );
+        assert_eq!(
+            split_punctuation_runs("Value 2, next"),
+            vec![text("Value 2"), punct(", "), text("next")]
+        );
+    }
+
+    /// English punctuation runs keep the spaces around them, as misaki and
+    /// kokoro.js do (upstream commit 9edd65c).
+    #[test]
+    fn english_punctuation_keeps_its_surrounding_spaces() {
+        assert_eq!(
+            split_punctuation_runs("Hello, world. Testing!"),
             vec![
-                TextPart::Text("Value 2".to_string()),
-                TextPart::Punct(','),
-                TextPart::Text("next".to_string()),
+                text("Hello"),
+                punct(", "),
+                text("world"),
+                punct(". "),
+                text("Testing"),
+                punct("!"),
             ]
+        );
+        assert_eq!(
+            split_punctuation_runs("Wait \u{2014}\"really\"?"),
+            vec![
+                text("Wait"),
+                punct(" \u{2014}\""),
+                text("really"),
+                punct("\"?")
+            ]
+        );
+    }
+
+    #[test]
+    fn english_newlines_end_a_sentence() {
+        assert_eq!(
+            split_punctuation_runs("First line\nsecond line"),
+            vec![text("First line"), punct("."), text("second line")]
+        );
+        assert_eq!(
+            split_punctuation_runs("Done.\n\nNext"),
+            vec![text("Done"), punct(". "), text("Next")]
+        );
+        assert_eq!(
+            split_punctuation_runs("a\r\nb"),
+            vec![text("a"), punct("."), text("b")]
+        );
+    }
+
+    #[test]
+    fn maps_english_espeak_phonemes_like_misaki() {
+        assert_eq!(
+            english_espeak_to_kokoro("nˈa^ɪn ðˈo^ʊ kˈæɹiɚ flˈuː ɹˈɛd", "en-us"),
+            "nˈIn ðˈO kˈæɹiəɹ flˈu ɹˈɛd"
+        );
+        assert_eq!(
+            english_espeak_to_kokoro("t^ʃˈe^ɪn bˈɒtl\u{0329}", "en-us"),
+            "ʧˈAn bˈɒtᵊl"
+        );
+        assert_eq!(
+            english_espeak_to_kokoro("ɡˈə^ʊ flˈuː", "en-gb"),
+            "ɡˈQ flˈuː"
+        );
+        assert_eq!(english_espeak_to_kokoro("rˈe^ɪn", "en-gb"), "ɹˈAn");
+    }
+
+    /// espeak-ng 1.52's tied IPA for a word and what misaki 0.9.4's
+    /// `EspeakFallback` makes of it, read from its backend's `phonemize` and
+    /// from `EspeakFallback(british)(token)`. American first, then British.
+    const MISAKI_US: &[(&str, &str, &str)] = &[
+        ("water", "wˈɔːɾɚ", "wˈɔTəɹ"),
+        ("button", "bˈʌʔn\u{0329}", "bˈʌtn"),
+        ("bottle", "bˈɑːɾə^l", "bˈɑTᵊl"),
+        ("chain", "t^ʃˈe^ɪn", "ʧˈAn"),
+        ("now", "nˈa^ʊ", "nˈW"),
+        ("boy", "bˈɔ^ɪ", "bˈY"),
+        ("judge", "d^ʒˈʌd^ʒ", "ʤˈʌʤ"),
+        ("church", "t^ʃˈɜːt^ʃ", "ʧˈɜɹʧ"),
+        ("hair", "hˈɛ^ɹ", "hˈɛɹ"),
+        ("go", "ɡˈo^ʊ", "ɡˈO"),
+        ("cute", "kjˈuːt", "kjˈut"),
+        ("garden", "ɡˈɑː^ɹdən", "ɡˈɑɹdən"),
+        ("curious", "kjˈʊ^ɹɹi^əs", "kjˈʊɹɹiəs"),
+        ("certain", "sˈɜːʔn\u{0329}", "sˈɜɹtn"),
+        ("player", "plˈe^ɪɚ", "plˈAəɹ"),
+        ("history", "hˈɪstɚɹi", "hˈɪstəɹɹi"),
+        ("nature", "nˈe^ɪt^ʃɚ", "nˈAʧəɹ"),
+        ("beautiful", "bjˈuːɾifə^l", "bjˈuTifᵊl"),
+        ("Bach", "bˈɑːx", "bˈɑk"),
+        ("fiancé", "fiˈɑːnsˈe^ɪ", "fiˈɑnsˈA"),
+        ("hotel", "ho^ʊtˈɛl", "hOtˈɛl"),
+    ];
+
+    const MISAKI_GB: &[(&str, &str, &str)] = &[
+        ("water", "wˈɔːtə", "wˈɔːtə"),
+        ("bottle", "bˈɒtə^l", "bˈɒtᵊl"),
+        ("chain", "t^ʃˈe^ɪn", "ʧˈAn"),
+        ("church", "t^ʃˈɜːt^ʃ", "ʧˈɜːʧ"),
+        ("hair", "hˈe^ə", "hˈAə"),
+        ("near", "nˈi^ə", "nˈiə"),
+        ("go", "ɡˈə^ʊ", "ɡˈQ"),
+        ("cure", "kjˈʊ^ə", "kjˈʊə"),
+        ("curious", "kjˈʊ^əɹi^əs", "kjˈʊəɹiəs"),
+        ("nature", "nˈe^ɪt^ʃə", "nˈAʧə"),
+        ("loch", "lˈɒx", "lˈɒk"),
+        ("hotel", "hə^ʊtˈɛl", "hQtˈɛl"),
+    ];
+
+    #[test]
+    fn english_espeak_phonemes_map_to_misakis_output() {
+        for (lang, cases) in [("en-us", MISAKI_US), ("en-gb", MISAKI_GB)] {
+            for (word, ipa, misaki) in cases {
+                assert_eq!(
+                    english_espeak_to_kokoro(ipa, lang),
+                    *misaki,
+                    "{lang} {word}"
+                );
+            }
+        }
+    }
+
+    /// End to end through espeak-ng: each word comes out as misaki writes it.
+    /// These words read the same on espeak-ng 1.51 (CI) and 1.52 (bundled).
+    #[test]
+    fn english_words_phonemize_like_misaki() {
+        let Some(cfg) = test_espeak() else { return };
+        for (lang, cases) in [("en-us", MISAKI_US), ("en-gb", MISAKI_GB)] {
+            for (word, _, misaki) in cases {
+                assert_eq!(
+                    english_phoneme_string(word, lang, &cfg).unwrap(),
+                    *misaki,
+                    "{lang} {word}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn removes_language_switch_flags_and_joins_lines() {
+        assert_eq!(
+            clean_espeak_output("mɔ̃ (^e^n)kəmpjˈuːtə(^f^r) e"),
+            "mɔ̃ kəmpjˈuːtə e"
+        );
+        assert_eq!(clean_espeak_output("fˈɜːst\nsˈɛkənd\n"), "fˈɜːst sˈɛkənd");
+        assert_eq!(clean_espeak_output("ɐ_ kˈæt"), "ɐ kˈæt");
+    }
+
+    #[test]
+    fn phonemizes_english_with_spaces_after_punctuation() {
+        let Some(cfg) = test_espeak() else { return };
+        assert_eq!(
+            english_phoneme_string("Hello, nine.", "en-us", &cfg).unwrap(),
+            "həlˈO, nˈIn."
+        );
+        assert_eq!(
+            english_phoneme_string("Say \"boy\" (now).", "en-us", &cfg).unwrap(),
+            "sˈA \"bˈY\" (nˈW)."
+        );
+    }
+
+    /// Kokoro's English goes through misaki's rules in either style, Piper's
+    /// `phonemize` keeps espeak-ng's IPA as it comes.
+    #[test]
+    fn english_uses_misaki_rules_in_kokoro_only() {
+        use super::phonemize_with_style;
+        let Some(cfg) = test_espeak() else { return };
+        let vocab = hardcoded_vocab();
+        let ids = |s: &str| -> Vec<i64> { s.chars().map(|c| vocab[&c]).collect() };
+        for style in [PhonemeStyle::Plain, PhonemeStyle::Tied] {
+            assert_eq!(
+                phonemize_with_style("nine boys", "en-us", &vocab, &cfg, style).unwrap(),
+                ids("nˈIn bˈYz"),
+                "{style:?}"
+            );
+        }
+        assert_eq!(
+            phonemize("nine boys", "en-us", &vocab, &cfg).unwrap(),
+            ids("nˈaɪn bˈɔɪz")
         );
     }
 
