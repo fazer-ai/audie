@@ -248,27 +248,69 @@ const SpeakingOverlay: React.FC = () => {
   }, [following, refreshReading]);
 
   // Keeps the line being read as the second of the three visible lines.
+  // The anchor is the word being read. Between two words of the same
+  // sentence it stays on the last one, so a long sentence does not scroll
+  // back to its start at every pause. With no word, it is the sentence.
   const scrollRef = useRef<HTMLDivElement>(null);
-  const anchorRef = useRef<HTMLSpanElement>(null);
   const [scrollLines, setScrollLines] = useState(0);
+  const lastWordRef = useRef<{ sentence: number; word: number } | null>(null);
+  const anchorRef = useRef<number | null>(null);
   const segmentKey = reading
     ? `${reading.segment.read_id}:${reading.segment.segment}`
     : null;
-  useLayoutEffect(() => {
+
+  const measureScroll = useCallback(() => {
     const scroll = scrollRef.current;
-    const anchor = anchorRef.current;
     if (!scroll) return;
     const lineHeight = parseFloat(getComputedStyle(scroll).lineHeight) || 19;
     const totalLines = Math.round(scroll.scrollHeight / lineHeight);
     const maxLines = Math.max(0, totalLines - VISIBLE_LINES);
-    let line = 0;
-    if (anchor) {
-      const rect = anchor.getClientRects()[0] ?? anchor.getBoundingClientRect();
-      const top = rect.top - scroll.getBoundingClientRect().top;
-      line = Math.floor((top + lineHeight / 2) / lineHeight);
-    }
+    const anchor = anchorRef.current;
+    const top = anchor === null ? null : offsetTop(scroll, anchor);
+    const line =
+      top === null ? 0 : Math.floor((top + lineHeight / 2) / lineHeight);
     setScrollLines(Math.min(Math.max(line - 1, 0), maxLines));
-  }, [reading, segmentKey]);
+  }, []);
+
+  useLayoutEffect(() => {
+    const active = reading?.active ?? null;
+    const sentence = active?.sentence ?? null;
+    let anchor: number | null = sentence?.start ?? null;
+    if (active?.word && sentence) {
+      lastWordRef.current = {
+        sentence: sentence.start,
+        word: active.word.start,
+      };
+      anchor = active.word.start;
+    } else if (active?.word) {
+      anchor = active.word.start;
+    } else if (sentence && lastWordRef.current?.sentence === sentence.start) {
+      anchor = lastWordRef.current.word;
+    }
+    anchorRef.current = anchor;
+    measureScroll();
+  }, [reading, measureScroll]);
+
+  useEffect(() => {
+    lastWordRef.current = null;
+  }, [segmentKey]);
+
+  // The text reflows while the overlay widens from the processing state, or
+  // when the window changes size: measure again then.
+  const hasReading = reading !== null;
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    let width = scroll.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (scroll.clientWidth !== width) {
+        width = scroll.clientWidth;
+        measureScroll();
+      }
+    });
+    ro.observe(scroll);
+    return () => ro.disconnect();
+  }, [hasReading, measureScroll]);
 
   const togglePause = async () => {
     if (isTogglingPause) {
@@ -340,7 +382,6 @@ const SpeakingOverlay: React.FC = () => {
                     sentence={reading.active?.sentence ?? null}
                     word={reading.active?.word ?? null}
                     wordHighlight={reading.segment.word_highlight}
-                    anchorRef={anchorRef}
                   />
                 </div>
               </div>
@@ -381,5 +422,30 @@ const SpeakingOverlay: React.FC = () => {
     </div>
   );
 };
+
+/**
+ * Top of the character at `offset` (UTF-16) in the lit text inside
+ * `container`, relative to the container, or null when it is not there.
+ */
+function offsetTop(container: HTMLElement, offset: number): number | null {
+  const runs = container.querySelectorAll<HTMLElement>("[data-start]");
+  let run: HTMLElement | null = null;
+  for (const candidate of runs) {
+    if (Number(candidate.dataset.start) <= offset) run = candidate;
+    else break;
+  }
+  const text = run?.firstChild;
+  if (!run || !text || text.nodeType !== Node.TEXT_NODE) return null;
+  const within = Math.min(
+    offset - Number(run.dataset.start),
+    text.textContent?.length ?? 0,
+  );
+  const range = document.createRange();
+  range.setStart(text, within);
+  range.setEnd(text, Math.min(within + 1, text.textContent?.length ?? 0));
+  const rect = range.getClientRects()[0] ?? run.getClientRects()[0];
+  if (!rect) return null;
+  return rect.top - container.getBoundingClientRect().top;
+}
 
 export default SpeakingOverlay;

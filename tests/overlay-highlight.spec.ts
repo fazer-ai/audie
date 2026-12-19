@@ -72,11 +72,15 @@ const span = (
   source: "engine" | "estimated" = "engine",
 ) => ({ text_start, text_end, start, end, source, granularity });
 
-/** Words of `sentence` at `offset` in TEXT, one second each from `at`. */
+/**
+ * Words of `sentence` at `offset` in TEXT, one per second, each lasting
+ * `length` seconds (a pause follows a word shorter than 1).
+ */
 function words(
   sentence: string,
   offset: number,
   source: "engine" | "estimated",
+  length = 1,
 ) {
   const out = [];
   const re = /\S+/g;
@@ -89,7 +93,7 @@ function words(
         start,
         start + match[0].length,
         i * RATE,
-        (i + 1) * RATE,
+        Math.round((i + length) * RATE),
         "word",
         source,
       ),
@@ -100,7 +104,7 @@ function words(
 }
 
 /** One chunk per sentence, each 40 s long, back to back. */
-function chunks(source: "engine" | "estimated" | "none") {
+function chunks(source: "engine" | "estimated" | "none", wordLength = 1) {
   const sentences = [
     [S1, 0],
     [S2, s2Start],
@@ -118,7 +122,7 @@ function chunks(source: "engine" | "estimated" | "none") {
     text_start: offset,
     text_end: offset + text.length,
     sentences: [span(offset, offset + text.length, 0, null, "sentence")],
-    words: source === "none" ? [] : words(text, offset, source),
+    words: source === "none" ? [] : words(text, offset, source, wordLength),
     fallback: source === "none" ? "llm_rewrite" : null,
   }));
 }
@@ -152,6 +156,17 @@ async function seek(page: Page, seconds: number, state = "paused") {
     state,
     latency_samples: 0,
   });
+}
+
+/** Visible line (0 to 2) of the lit word, or of `selector`'s first run. */
+function wordLine(page: Page, selector = ".hl-word") {
+  return page.evaluate((selector) => {
+    const box = document
+      .querySelector(".reading-lines")!
+      .getBoundingClientRect();
+    const el = document.querySelector(selector)!.getClientRects()[0];
+    return Math.round((el.top - box.top) / 19);
+  }, selector);
 }
 
 async function shot(page: Page, name: string) {
@@ -277,14 +292,7 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     await expect(page.locator(".hl-word")).toHaveText("O");
     await expect(lines).toHaveCSS("max-height", "57px");
     // The first line is read: nothing to scroll.
-    const top = () =>
-      page.evaluate(() => {
-        const box = document
-          .querySelector(".reading-lines")!
-          .getBoundingClientRect();
-        const word = document.querySelector(".hl-word")!.getClientRects()[0];
-        return Math.round((word.top - box.top) / 19);
-      });
+    const top = () => wordLine(page);
     expect(await top()).toBe(0);
 
     // The last sentence, well past the third line.
@@ -292,5 +300,50 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     await expect(page.locator(".hl-word")).toHaveText("segunda");
     await expect.poll(top).toBe(1);
     await shot(page, "6-rolagem");
+  });
+
+  test("a pause between words of a long sentence keeps the window still", async ({
+    page,
+  }) => {
+    await startRead(page);
+    for (const c of chunks("engine", 0.8)) await emit(page, "reading-chunk", c);
+    // "mais" is on the third line of the second sentence.
+    await seek(page, 40 + 16.5);
+    await expect(page.locator(".hl-word")).toHaveText("mais");
+    await expect.poll(() => wordLine(page)).toBe(1);
+    // The pause after it: no word is lit, the window stays on its line.
+    await seek(page, 40 + 16.9);
+    await expect(page.locator(".hl-word")).toHaveCount(0);
+    await page.waitForTimeout(400);
+    const lines = await page.evaluate(
+      () =>
+        document.querySelector<HTMLElement>(".reading-scroll")!.style.transform,
+    );
+    expect(lines).toContain("-1 *");
+  });
+
+  test("the window is measured again once the overlay widens", async ({
+    page,
+  }) => {
+    await page.goto("/src/overlay/index.html");
+    await page.waitForFunction(() =>
+      (window as any).__listening?.("reading-progress"),
+    );
+    await emit(page, "show-overlay", { state: "processing", animate: true });
+    await emit(page, "reading-segment", {
+      read_id: READ,
+      document_id: READ,
+      segment: 0,
+      display_text: TEXT,
+      spoken_from: 0,
+      word_highlight: true,
+    });
+    for (const c of chunks("engine")) await emit(page, "reading-chunk", c);
+    // Lit while the overlay is still narrow.
+    await seek(page, 80 + 11.5);
+    await expect(page.locator(".hl-word")).toHaveText("segunda");
+    await emit(page, "show-overlay", { state: "speaking", animate: true });
+    await expect(page.locator(".speaking-overlay")).toHaveCSS("width", "540px");
+    await expect.poll(() => wordLine(page)).toBe(1);
   });
 });
