@@ -682,3 +682,41 @@ fn a_streaming_part_keeps_its_last_word_open_until_it_is_over() {
         [(0, Some(4800)), (4800, Some(9600)), (9600, Some(14_400))]
     );
 }
+
+/// The real preprocessing of WP D, normalizer and dictionary included,
+/// through the builder: each spelled-out form comes back as one block.
+#[test]
+fn prepared_chunks_map_back_to_display_blocks() {
+    use crate::preprocess::{cancel::CancelToken, pipeline::prepare_chunk};
+    use crate::text_rules::TextRules;
+    let rules = TextRules::none().normalizing_pt_br(true);
+    for (display, blocks) in [
+        ("Em 2026 vamos.", vec!["Em", "2026", "vamos"]),
+        ("O IBGE divulgou.", vec!["O", "IBGE", "divulgou"]),
+    ] {
+        let prepared = prepare_chunk(0, display, None, &rules, &CancelToken::new());
+        assert!(!prepared.rewritten);
+        let plan = plan(display, &[display]);
+        let index = Utf16Index::new(display);
+        let mut b = ChunkTimelineBuilder::new(
+            PlanChunk {
+                plan: &plan,
+                display_utf16: &index,
+                index: 0,
+                ids: ChunkIds::default(),
+                spoken_from: 0,
+            },
+            PreparedSpeech::from(&prepared),
+            24_000,
+        );
+        let t = b.finish(Some(&vec![0.1; 48_000]));
+        assert_well_formed(&t);
+        assert_eq!(t.fallback, None, "{display}");
+        let words: Vec<&str> = t
+            .words
+            .iter()
+            .map(|w| &display[index.to_byte(w.text_start)..index.to_byte(w.text_end)])
+            .collect();
+        assert_eq!(words, blocks, "{display} spoken as {:?}", prepared.text());
+    }
+}

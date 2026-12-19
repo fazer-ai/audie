@@ -57,6 +57,16 @@ pub struct PreparedSpeech<'a> {
     pub rewritten: bool,
 }
 
+impl<'a> From<&'a crate::preprocess::pipeline::PreparedChunk> for PreparedSpeech<'a> {
+    fn from(chunk: &'a crate::preprocess::pipeline::PreparedChunk) -> Self {
+        Self {
+            runs: &chunk.segments,
+            spoken: &chunk.spoken,
+            rewritten: chunk.rewritten,
+        }
+    }
+}
+
 /// Where a part's audio lands after `join_parts` cut its edge silence and
 /// crossfaded it: time `t` of the part (at its rate) is
 /// `dst_start + (t - src_trim)` of the joined audio, limited to
