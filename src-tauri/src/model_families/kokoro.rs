@@ -2,8 +2,8 @@ use std::path::Path;
 
 use tts_rs::{
     engines::kokoro::{
-        model::SAMPLE_RATE, voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams,
-        PhonemeStyle,
+        model::{KokoroError, SAMPLE_RATE},
+        voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams, PhonemeStyle,
     },
     SynthesisEngine, SynthesisResult,
 };
@@ -17,6 +17,28 @@ use crate::managers::model::{
 };
 
 pub struct Kokoro;
+
+/// What a read reports when the espeak-ng the app ships is missing. The
+/// frontend shows it in the person's language (`src/lib/ttsErrors.ts`),
+/// and the developer hint goes to the log only.
+pub const ESPEAK_MISSING_ERROR: &str = "espeak-missing";
+
+/// An engine error as the read reports it. A missing espeak-ng becomes
+/// [`ESPEAK_MISSING_ERROR`], with tts-rs's install hint in the log.
+fn engine_error(error: &(dyn std::error::Error + 'static)) -> String {
+    match error.downcast_ref::<KokoroError>() {
+        Some(KokoroError::EspeakNotFound) => {
+            log::error!(
+                "{error}. The app runs the espeak-ng in its resources \
+                 (resources/espeak-ng/espeak-ng), else the one on PATH. In a dev \
+                 build, put a binary in src-tauri/resources/espeak-ng/ as the CI \
+                 bundle steps do, or install espeak-ng."
+            );
+            ESPEAK_MISSING_ERROR.to_string()
+        }
+        _ => error.to_string(),
+    }
+}
 
 /// A model with its own raw voices (`*.voice`, such as Canora Portuguese)
 /// was trained on Kokoro-82M's own phoneme pipeline; the Kokoro archive
@@ -91,7 +113,7 @@ impl ModelFamily for Kokoro {
                     phoneme_style: phoneme_style_for(ctx.model_dir),
                 },
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| engine_error(e.as_ref()))?;
         // A newer model file loaded: the older files it replaces go. When
         // it failed and an older one loaded instead, nothing goes.
         if let Some(name) = engine
@@ -142,7 +164,7 @@ impl SpeechEngine for KokoroEngine {
                 lang: lang.map(str::to_string),
             }),
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| engine_error(e.as_ref()))
     }
 
     /// With the durations output (Kokoro-82M v1.0, Canora), the words come
@@ -175,7 +197,7 @@ impl SpeechEngine for KokoroEngine {
                     lang: req.lang.map(str::to_string),
                 }),
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| engine_error(&e))?;
         if !samples.is_empty() {
             on_audio(samples, SAMPLE_RATE);
         }
@@ -197,6 +219,20 @@ mod tests {
         LoadContext, ModelFamily, SpeechEngine, StreamControl, SynthesisRequest, WordTimingSupport,
     };
     use super::Kokoro;
+
+    #[test]
+    fn a_missing_espeak_ng_reaches_the_read_as_its_marker() {
+        use super::{engine_error, KokoroError, ESPEAK_MISSING_ERROR};
+        let boxed: Box<dyn std::error::Error> = Box::new(KokoroError::EspeakNotFound);
+        assert_eq!(engine_error(boxed.as_ref()), ESPEAK_MISSING_ERROR);
+        assert_eq!(
+            engine_error(&KokoroError::EspeakNotFound),
+            ESPEAK_MISSING_ERROR
+        );
+        // Other errors keep their own text.
+        let other = KokoroError::VoiceNotFound("xx".into());
+        assert_eq!(engine_error(&other), other.to_string());
+    }
 
     /// An engine with no model loaded (or an older model file, see the
     /// test below) reports no word timings.

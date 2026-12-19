@@ -732,7 +732,8 @@
     "noSelection": "Selecione um texto e depois pressione o atalho.",
     "loadAppDirectory": "Não foi possível carregar a pasta do app",
     "loadLogDirectory": "Não foi possível carregar a pasta de logs",
-    "modelRetired": "Esta voz não funciona mais: a OpenAI desligou o {{model}} em {{date}}. Escolha outro serviço em Modelos."
+    "modelRetired": "Esta voz não funciona mais: a OpenAI desligou o {{model}} em {{date}}. Escolha outro serviço em Modelos.",
+    "speechEngineMissing": "Está faltando uma parte que o app usa para ler em voz alta. Reinstale o fazer.ai reader para recuperá-la."
   },
   "appLanguage": {
     "title": "Idioma do app",
