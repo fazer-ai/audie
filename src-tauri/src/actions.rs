@@ -291,13 +291,21 @@ fn copy_selection_with_cmd_c(app: &AppHandle) -> Option<String> {
     with_copy_lock(|| copy_selection_with_cmd_c_locked(app))
 }
 
+/// The app in front, which receives the Cmd+C.
+#[cfg(target_os = "macos")]
+fn frontmost_app() -> Option<objc2::rc::Retained<objc2_app_kit::NSRunningApplication>> {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()
+}
+
 #[cfg(target_os = "macos")]
 fn copy_selection_with_cmd_c_locked(app: &AppHandle) -> Option<String> {
     let clipboard = app.clipboard();
     let previous = clipboard.read_text().ok();
+    let copied_from = frontmost_app();
     copy_by_change_count(
         COPY_TIMEOUT,
         clipboard_change_count,
+        || frontmost_app() == copied_from,
         || {
             use crate::input::{send_copy_ctrl_c, EnigoState};
             let Some(enigo_state) = app.try_state::<EnigoState>() else {
@@ -323,13 +331,20 @@ fn copy_selection_with_cmd_c_locked(app: &AppHandle) -> Option<String> {
 /// The copy fallback's logic, apart from the clipboard: records the change
 /// count, sends the copy, then polls until the count moves and the clipboard
 /// holds text (apps often clear the clipboard before writing to it), or
-/// `timeout` passes. `restore` runs only if the count moved, so a copy that
-/// changed nothing leaves the clipboard alone, including when the keystroke
-/// reports an error.
+/// `timeout` passes.
+///
+/// A clipboard change is taken as the copy's only while the app that got
+/// the keystroke stays in front (`same_app`). Once another app comes to the
+/// front, a change may be the user copying there, so the fallback stops
+/// without reading or restoring. `restore` runs only when the count moved
+/// and is still the last one seen, so a copy that changed nothing is left
+/// alone (including when the keystroke reports an error) and a newer write
+/// is never overwritten with the old clipboard.
 #[cfg(any(target_os = "macos", test))]
 fn copy_by_change_count(
     timeout: std::time::Duration,
     mut change_count: impl FnMut() -> isize,
+    mut same_app: impl FnMut() -> bool,
     send_copy: impl FnOnce() -> bool,
     mut read_text: impl FnMut() -> Option<String>,
     restore: impl FnOnce(),
@@ -338,20 +353,32 @@ fn copy_by_change_count(
     if !send_copy() {
         // The keystroke can fail after C was already pressed (releasing
         // Command), so the app may have copied anyway.
-        if change_count() != before {
+        if same_app() && change_count() != before {
             restore();
         }
         return None;
     }
+    let mut seen = before;
+    let mut left = false;
     let copied = poll_until(timeout, || {
-        if change_count() == before {
+        if !same_app() {
+            left = true;
+            return Some(None);
+        }
+        let now = change_count();
+        if now == before {
             return None;
         }
+        seen = now;
         let text = read_text()?;
         let text = text.trim();
-        (!text.is_empty()).then(|| text.to_string())
-    });
-    if change_count() != before {
+        (!text.is_empty()).then(|| Some(text.to_string()))
+    })
+    .flatten();
+    if left {
+        return None;
+    }
+    if seen != before && change_count() == seen {
         restore();
     }
     copied
@@ -805,6 +832,7 @@ mod copy_fallback_tests {
         let copied = copy_by_change_count(
             Duration::from_millis(500),
             || count.get(),
+            || true,
             || {
                 count.set(count.get() + 1);
                 true
@@ -830,6 +858,7 @@ mod copy_fallback_tests {
             timeout,
             || 7,
             || true,
+            || true,
             || panic!("the clipboard must not be read when its count did not move"),
             || restored.set(true),
         );
@@ -845,6 +874,7 @@ mod copy_fallback_tests {
         let copied = copy_by_change_count(
             Duration::from_millis(60),
             || count.get(),
+            || true,
             || {
                 count.set(8);
                 true
@@ -862,6 +892,7 @@ mod copy_fallback_tests {
         let copied = copy_by_change_count(
             Duration::from_secs(5),
             || 7,
+            || true,
             || false,
             || panic!("nothing to read when the copy was never sent"),
             || panic!("nothing to restore when the copy was never sent"),
@@ -877,6 +908,7 @@ mod copy_fallback_tests {
         let copied = copy_by_change_count(
             Duration::from_secs(5),
             || count.get(),
+            || true,
             || {
                 // C went through, then releasing Command failed.
                 count.set(8);
@@ -916,5 +948,93 @@ mod copy_fallback_tests {
             worker.join().unwrap();
         }
         assert_eq!(overlapped.load(Ordering::SeqCst), 0);
+    }
+
+    /// Another app came to the front while the copy was pending: a change
+    /// then may be the user copying there, so it is neither read nor
+    /// overwritten.
+    #[test]
+    fn a_change_after_the_app_lost_focus_is_neither_read_nor_restored() {
+        let count = Cell::new(7);
+        let checks = Cell::new(0);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || count.get(),
+            || {
+                checks.set(checks.get() + 1);
+                if checks.get() < 3 {
+                    return true;
+                }
+                // The user switched apps and copied there.
+                count.set(8);
+                false
+            },
+            || true,
+            || panic!("a change once another app is in front is not read"),
+            || panic!("a change once another app is in front is not restored"),
+        );
+        assert_eq!(copied, None);
+        assert_eq!(count.get(), 8);
+    }
+
+    /// A focus change stops the wait at once, without waiting out the
+    /// timeout.
+    #[test]
+    fn losing_focus_stops_the_wait() {
+        let started = Instant::now();
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || 7,
+            || false,
+            || true,
+            || panic!("nothing is read once another app is in front"),
+            || panic!("nothing is restored once another app is in front"),
+        );
+        assert_eq!(copied, None);
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    /// A keystroke that failed while another app came to the front restores
+    /// nothing, since the change may be the user's.
+    #[test]
+    fn a_failed_keystroke_after_focus_moved_restores_nothing() {
+        let count = Cell::new(7);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || count.get(),
+            || false,
+            || {
+                count.set(9);
+                false
+            },
+            || panic!("a failed keystroke is not read"),
+            || panic!("nothing is restored once another app is in front"),
+        );
+        assert_eq!(copied, None);
+    }
+
+    /// The clipboard changed again after the copy was read: that newer
+    /// write is kept, not overwritten with the old clipboard.
+    #[test]
+    fn a_newer_write_after_the_copy_is_not_overwritten() {
+        let count = Cell::new(7);
+        let restored = Cell::new(false);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || count.get(),
+            || true,
+            || {
+                count.set(8);
+                true
+            },
+            || {
+                let text = Some("selected text".to_string());
+                count.set(9);
+                text
+            },
+            || restored.set(true),
+        );
+        assert_eq!(copied, Some("selected text".into()));
+        assert!(!restored.get());
     }
 }
