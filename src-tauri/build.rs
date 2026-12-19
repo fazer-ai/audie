@@ -1,7 +1,102 @@
 fn main() {
     generate_tray_translations();
 
-    tauri_build::build()
+    tauri_build::build();
+    copy_resources_to_the_profile_dir();
+}
+
+/// tauri-build copies `bundle.resources` to the third ancestor of OUT_DIR,
+/// which was the profile dir (`target/debug`) under cargo's old build
+/// layout, `target/debug/build/<pkg>-<hash>/out`. Since cargo 1.100 the
+/// layout is `target/debug/build/<pkg>/<hash>/out` for good, so the copy
+/// lands in `target/debug/build/resources`, while a dev or `cargo run`
+/// binary looks for its resources next to itself. The tray icon then fails
+/// to load and the espeak-ng of the resources is not found. This puts the
+/// copy where the binary looks. Under the old layout, or once tauri-build
+/// finds the right folder, the third ancestor is no longer `build` and
+/// nothing is done. A `build.build-dir` set apart from the target dir is
+/// not covered: cargo tells a build script nothing about the target dir.
+fn copy_resources_to_the_profile_dir() {
+    use std::path::{Path, PathBuf};
+
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let Some(guess) = out_dir.ancestors().nth(3) else {
+        return;
+    };
+    if guess.file_name().is_none_or(|name| name != "build") {
+        return;
+    }
+    let Some(profile_dir) = guess.parent() else {
+        return;
+    };
+    let source = Path::new("resources");
+    let target = profile_dir.join("resources");
+    println!("cargo:rerun-if-changed=resources");
+    // A target that is the source itself (a symlink to it, as the manual
+    // workaround made) must not be copied onto: the copy would truncate
+    // the source files.
+    if let (Ok(a), Ok(b)) = (source.canonicalize(), target.canonicalize()) {
+        if a == b {
+            return;
+        }
+    }
+    copy_tree(source, &target)
+        .unwrap_or_else(|e| panic!("copying {} to {}: {e}", source.display(), target.display()));
+}
+
+/// Makes `to` a copy of the tree `from`: files whose bytes differ are
+/// copied, and entries `from` no longer has are removed, so a resource
+/// taken out of `resources/` (a staged espeak-ng, say) does not linger.
+/// A symlink in `to` (the manual workaround pointed one at a checkout's
+/// `resources/`) is replaced, never followed, so a shared target dir can
+/// not write into another checkout.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    unlink_if_symlink(to)?;
+    std::fs::create_dir_all(to)?;
+    let mut kept = std::collections::HashSet::new();
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let src = entry.path();
+        let dst = to.join(entry.file_name());
+        kept.insert(entry.file_name());
+        if std::fs::metadata(&src)?.is_dir() {
+            if std::fs::symlink_metadata(&dst).is_ok_and(|m| !m.is_dir()) {
+                std::fs::remove_file(&dst)?;
+            }
+            copy_tree(&src, &dst)?;
+            continue;
+        }
+        unlink_if_symlink(&dst)?;
+        if std::fs::symlink_metadata(&dst).is_ok_and(|m| m.is_dir()) {
+            std::fs::remove_dir_all(&dst)?;
+        }
+        let same =
+            std::fs::read(&dst).is_ok_and(|old| std::fs::read(&src).is_ok_and(|new| old == new));
+        if !same {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    for entry in std::fs::read_dir(to)? {
+        let entry = entry?;
+        if kept.contains(&entry.file_name()) {
+            continue;
+        }
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Removes `path` when it is a symlink (the link, not what it points to).
+fn unlink_if_symlink(path: &std::path::Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        // A directory symlink on Windows goes with remove_dir.
+        std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path))?;
+    }
+    Ok(())
 }
 
 /// Generate tray menu translations from frontend locale files.
