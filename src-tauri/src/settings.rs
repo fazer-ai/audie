@@ -146,6 +146,37 @@ impl Default for KeyboardImplementation {
     }
 }
 
+/// When the reading window opens: only when asked for, kept open between
+/// reads once opened, or by itself for a long text. `AutoLong` is not
+/// offered on Windows.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadingWindowMode {
+    #[default]
+    Manual,
+    KeepOpen,
+    AutoLong,
+}
+
+impl ReadingWindowMode {
+    /// Whether this platform offers `mode`. Windows has no clean selection
+    /// read, so the window never opens by itself there.
+    pub fn is_supported(self) -> bool {
+        !(cfg!(target_os = "windows") && self == ReadingWindowMode::AutoLong)
+    }
+
+    /// Parse a UI value, refusing an unknown mode and one this platform
+    /// does not offer.
+    pub fn from_setting_value(value: &str) -> Result<Self, String> {
+        let mode: Self = serde_json::from_value(Value::String(value.to_string()))
+            .map_err(|_| format!("Invalid reading window mode: {value}"))?;
+        if !mode.is_supported() {
+            return Err(format!("Reading window mode {value} is not available here"));
+        }
+        Ok(mode)
+    }
+}
+
 impl ModelUnloadTimeout {
     /// Parse a UI or stored timeout value.
     ///
@@ -580,6 +611,17 @@ pub struct AppSettings {
     /// again does not call the LLM (see `preprocess::cache`).
     #[serde(default = "default_preprocess_cache_enabled")]
     pub preprocess_cache_enabled: bool,
+    /// Highlight the word being read, besides the sentence. The backend
+    /// times the words either way, so the history has them.
+    #[serde(default = "default_word_highlight")]
+    pub word_highlight: bool,
+    /// When the reading window opens.
+    #[serde(default)]
+    pub reading_window_mode: ReadingWindowMode,
+}
+
+fn default_word_highlight() -> bool {
+    true
 }
 
 fn default_preprocess_cache_enabled() -> bool {
@@ -821,6 +863,8 @@ pub fn get_default_settings() -> AppSettings {
         text_normalizer_enabled: default_text_normalizer_enabled(),
         llm_preprocess: LlmPreprocessSettings::default(),
         preprocess_cache_enabled: default_preprocess_cache_enabled(),
+        word_highlight: default_word_highlight(),
+        reading_window_mode: ReadingWindowMode::default(),
         show_close_button: default_show_close_button(),
     }
 }
@@ -1733,6 +1777,79 @@ mod tests {
         assert!(settings.llm_preprocess.enabled);
         assert_eq!(settings.overlay_position, default_overlay_position());
         assert_eq!(settings.history_limit, default_history_limit());
+    }
+
+    #[test]
+    fn reading_settings_default_to_word_highlight_on_and_manual_window() {
+        let defaults = get_default_settings();
+        assert!(defaults.word_highlight);
+        assert_eq!(defaults.reading_window_mode, ReadingWindowMode::Manual);
+        // A file from before these settings gets the same defaults.
+        let mut stored = stored_defaults();
+        let fields = stored.as_object_mut().unwrap();
+        fields.remove("word_highlight");
+        fields.remove("reading_window_mode");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(!repaired);
+        assert!(settings.word_highlight);
+        assert_eq!(settings.reading_window_mode, ReadingWindowMode::Manual);
+    }
+
+    #[test]
+    fn reading_settings_round_trip_with_their_wire_names() {
+        for (mode, wire) in [
+            (ReadingWindowMode::Manual, "manual"),
+            (ReadingWindowMode::KeepOpen, "keep_open"),
+            (ReadingWindowMode::AutoLong, "auto_long"),
+        ] {
+            let mut stored = stored_defaults();
+            stored["word_highlight"] = serde_json::json!(false);
+            stored["reading_window_mode"] = serde_json::json!(wire);
+            let (settings, repaired) = parse_settings(&stored);
+            assert!(!repaired);
+            assert!(!settings.word_highlight);
+            assert_eq!(settings.reading_window_mode, mode);
+            let saved = merge_into_stored(Some(stored), &settings);
+            assert_eq!(saved["reading_window_mode"], wire);
+            assert_eq!(saved["word_highlight"], false);
+        }
+    }
+
+    #[test]
+    fn an_invalid_reading_setting_resets_alone() {
+        let mut stored = stored_defaults();
+        stored["tts_speed"] = serde_json::json!(1.5);
+        stored["word_highlight"] = serde_json::json!(false);
+        stored["reading_window_mode"] = serde_json::json!("always");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert_eq!(settings.reading_window_mode, ReadingWindowMode::Manual);
+        assert!(!settings.word_highlight);
+        assert_eq!(settings.tts_speed, 1.5);
+
+        stored["reading_window_mode"] = serde_json::json!("keep_open");
+        stored["word_highlight"] = serde_json::json!("yes");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert!(settings.word_highlight);
+        assert_eq!(settings.reading_window_mode, ReadingWindowMode::KeepOpen);
+        assert_eq!(settings.tts_speed, 1.5);
+    }
+
+    #[test]
+    fn the_reading_window_mode_command_value_is_checked() {
+        assert_eq!(
+            ReadingWindowMode::from_setting_value("keep_open").unwrap(),
+            ReadingWindowMode::KeepOpen
+        );
+        assert!(ReadingWindowMode::from_setting_value("keepOpen").is_err());
+        assert!(ReadingWindowMode::from_setting_value("").is_err());
+        let auto_long = ReadingWindowMode::from_setting_value("auto_long");
+        if cfg!(target_os = "windows") {
+            assert!(auto_long.is_err());
+        } else {
+            assert_eq!(auto_long.unwrap(), ReadingWindowMode::AutoLong);
+        }
     }
 
     #[test]

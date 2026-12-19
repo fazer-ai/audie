@@ -8,6 +8,8 @@ import { useSettings } from "../../../hooks/useSettings";
 import { VolumeSlider } from "../VolumeSlider";
 import { ReadingLanguages } from "../ReadingLanguages";
 import { ShowCloseButton } from "../ShowCloseButton";
+import { WordHighlight } from "../WordHighlight";
+import { ReadingWindowMode } from "../ReadingWindowMode";
 
 export const GeneralSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -24,6 +26,10 @@ export const GeneralSettings: React.FC = () => {
         <ShowCloseButton descriptionMode="tooltip" grouped={true} />
       </SettingsGroup>
       <ReadingLanguages />
+      <SettingsGroup title={t("settings.reading.title")}>
+        <WordHighlight descriptionMode="tooltip" grouped={true} />
+        <ReadingWindowMode descriptionMode="tooltip" grouped={true} />
+      </SettingsGroup>
       <SettingsGroup title={t("settings.sound.title")}>
         <OutputDeviceSelector descriptionMode="tooltip" grouped={true} />
         <AudioFeedback descriptionMode="tooltip" grouped={true} />

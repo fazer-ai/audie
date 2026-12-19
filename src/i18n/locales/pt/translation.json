@@ -2,6 +2,7 @@
   "tray": {
     "settings": "Configurações...",
     "checkUpdates": "Verificar atualizações...",
+    "readingWindow": "Janela de leitura",
     "copyLastText": "Copiar último texto",
     "unloadModel": "Descarregar modelo",
     "quit": "Sair"
@@ -144,6 +145,23 @@
       "showCloseButton": {
         "label": "Mostrar botão de fechar",
         "description": "Mostra um botão vermelho de fechar nas telas de processamento e de leitura"
+      }
+    },
+    "reading": {
+      "title": "Texto na tela",
+      "wordHighlight": {
+        "title": "Destacar a palavra",
+        "description": "Além da frase, destaca a palavra que está sendo lida. Quando a voz não informa o tempo de cada palavra, o app estima e o destaque fica mais suave."
+      },
+      "readingWindow": {
+        "title": "Janela de leitura",
+        "description": "Mostra o texto inteiro, acompanha a leitura e deixa você clicar numa palavra para ler a partir dela. A janela nunca tira o foco do app em que você selecionou o texto.",
+        "options": {
+          "manual": "Só quando eu abrir",
+          "keepOpen": "Continuar aberta entre leituras",
+          "autoLong": "Abrir sozinha em textos longos"
+        },
+        "autoLongUnavailable": "No Windows, a janela abre só quando você pede."
       }
     },
     "models": {
@@ -509,7 +527,8 @@
       "save": "Salvar registro",
       "unsave": "Remover dos salvos",
       "delete": "Excluir registro",
-      "deleteError": "Não foi possível excluir o registro. Tente novamente."
+      "deleteError": "Não foi possível excluir o registro. Tente novamente.",
+      "clickToSeek": "Clique numa palavra para ouvir a partir dela."
     },
     "debug": {
       "title": "Depuração",
@@ -698,6 +717,14 @@
     "processing": "Processando...",
     "reading": "Lendo:",
     "close": "Fechar",
-    "continuing": "A seguir: texto selecionado"
+    "continuing": "A seguir: texto selecionado",
+    "openReadingWindow": "Abrir janela de leitura"
+  },
+  "readingWindow": {
+    "title": "Leitura",
+    "close": "Fechar",
+    "hint": "Clique numa palavra para ler a partir dela.",
+    "idle": "Nada sendo lido agora.",
+    "upNext": "A seguir"
   }
 }

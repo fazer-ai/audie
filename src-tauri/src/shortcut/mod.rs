@@ -25,7 +25,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::settings::{
     self, get_settings, KeyboardImplementation, ModelUnloadTimeout, OverlayPosition,
-    ShortcutBinding, SoundTheme,
+    ReadingWindowMode, ShortcutBinding, SoundTheme,
 };
 use crate::tray;
 
@@ -971,6 +971,22 @@ pub fn change_tts_continue_with_selection_setting(
     enabled: bool,
 ) -> Result<(), String> {
     settings::update_settings(&app, |s| s.tts_continue_with_selection = enabled);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_word_highlight_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    settings::update_settings(&app, |s| s.word_highlight = enabled);
+    Ok(())
+}
+
+/// Refuses an unknown mode and `auto_long` on Windows.
+#[tauri::command]
+#[specta::specta]
+pub fn change_reading_window_mode_setting(app: AppHandle, mode: String) -> Result<(), String> {
+    let mode = ReadingWindowMode::from_setting_value(&mode)?;
+    settings::update_settings(&app, |s| s.reading_window_mode = mode);
     Ok(())
 }
 

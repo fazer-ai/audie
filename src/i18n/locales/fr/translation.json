@@ -2,6 +2,7 @@
   "tray": {
     "settings": "Paramètres...",
     "checkUpdates": "Rechercher des mises à jour...",
+    "readingWindow": "Reading window",
     "copyLastText": "Copier le dernier texte",
     "unloadModel": "Décharger le modèle",
     "quit": "Quitter"
@@ -144,6 +145,23 @@
       "showCloseButton": {
         "label": "Show Close Button",
         "description": "Shows a red close button on the processing and playing screens"
+      }
+    },
+    "reading": {
+      "title": "Text on screen",
+      "wordHighlight": {
+        "title": "Highlight the word",
+        "description": "Besides the sentence, highlights the word being read. When the voice does not report each word's timing, the app estimates it and the highlight is softer."
+      },
+      "readingWindow": {
+        "title": "Reading window",
+        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "options": {
+          "manual": "Only when I open it",
+          "keepOpen": "Keep it open between reads",
+          "autoLong": "Open by itself for long texts"
+        },
+        "autoLongUnavailable": "On Windows, the window opens only when you ask."
       }
     },
     "models": {
@@ -509,7 +527,8 @@
       "save": "Enregistrer l'entrée",
       "unsave": "Retirer des favoris",
       "delete": "Supprimer l'entrée",
-      "deleteError": "Échec de la suppression de l'entrée. Veuillez réessayer."
+      "deleteError": "Échec de la suppression de l'entrée. Veuillez réessayer.",
+      "clickToSeek": "Click a word to listen from there."
     },
     "debug": {
       "title": "Débogage",
@@ -698,6 +717,14 @@
     "processing": "Traitement...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text"
+    "continuing": "Up next: selected text",
+    "openReadingWindow": "Open reading window"
+  },
+  "readingWindow": {
+    "title": "Reading",
+    "close": "Close",
+    "hint": "Click a word to read from there.",
+    "idle": "Nothing is being read.",
+    "upNext": "Up next"
   }
 }

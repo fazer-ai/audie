@@ -44,6 +44,8 @@ export const defaultSettings = {
   tts_continue_with_selection: true,
   tts_speed: 1.0,
   update_checks_enabled: true,
+  word_highlight: true,
+  reading_window_mode: "manual",
 };
 
 export type InvokeCall = { cmd: string; args: unknown };
