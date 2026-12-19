@@ -107,6 +107,9 @@ type HeldKey = (String, KeyboardImplementation);
 static PLAY_PAUSE_HELD: Mutex<Option<HeldKey>> = Mutex::new(None);
 /// Whether play/pause should be registered: true while speech plays.
 static PLAY_PAUSE_WANTED: AtomicBool = AtomicBool::new(false);
+/// True while the settings screen records new keys for play/pause, so its
+/// current key does not pause or resume the read meanwhile.
+static PLAY_PAUSE_SUSPENDED: AtomicBool = AtomicBool::new(false);
 
 /// What play/pause must release and take so it holds exactly the key it
 /// should: its current shortcut with the active implementation while speech
@@ -163,7 +166,7 @@ fn sync_play_pause_shortcut(app: &AppHandle, wanted: Option<bool>) {
         let current = settings.bindings.get("play_pause").cloned();
         let steps = play_pause_steps(
             held.as_ref(),
-            wanted,
+            wanted && !PLAY_PAUSE_SUSPENDED.load(Ordering::SeqCst),
             current.as_ref().map(|b| b.current_binding.as_str()),
             settings.keyboard_implementation,
         );
@@ -193,6 +196,13 @@ fn sync_play_pause_shortcut(app: &AppHandle, wanted: Option<bool>) {
             }
         }
     });
+}
+
+/// Releases play/pause while its keys are being recorded, or takes it back
+/// when recording ends, if a read still plays.
+fn set_play_pause_suspended(app: &AppHandle, suspended: bool) {
+    PLAY_PAUSE_SUSPENDED.store(suspended, Ordering::SeqCst);
+    sync_play_pause_shortcut(app, None);
 }
 
 /// Register the play/pause shortcut (called when speaking starts)
@@ -255,6 +265,12 @@ pub fn change_binding(
     id: String,
     binding: String,
 ) -> Result<BindingResponse, String> {
+    // Recording play/pause ends here, whether the change is saved or
+    // refused, so its suspension ends too.
+    if id == "play_pause" {
+        set_play_pause_suspended(&app, false);
+    }
+
     // Reject empty bindings — every shortcut should have a value
     if binding.trim().is_empty() {
         return Err("Binding cannot be empty".to_string());
@@ -383,8 +399,10 @@ pub fn reset_binding(app: AppHandle, id: String) -> Result<BindingResponse, Stri
 #[tauri::command]
 #[specta::specta]
 pub fn suspend_binding(app: AppHandle, id: String) -> Result<(), String> {
-    // Play/pause is registered only while speech plays.
+    // Play/pause holds a key only while speech plays, so it is released
+    // through its sync, which also keeps it released if a read starts.
     if id == "play_pause" {
+        set_play_pause_suspended(&app, true);
         return Ok(());
     }
     if let Some(b) = settings::get_bindings(&app).get(&id).cloned() {
@@ -400,9 +418,10 @@ pub fn suspend_binding(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub fn resume_binding(app: AppHandle, id: String) -> Result<(), String> {
-    // Play/pause is registered only while speech plays, so finishing an edit
-    // must not leave it holding its key while nothing is read.
+    // Play/pause takes its key back only if a read still plays, so
+    // finishing an edit never leaves it holding a key while nothing is read.
     if id == "play_pause" {
+        set_play_pause_suspended(&app, false);
         return Ok(());
     }
     if let Some(b) = settings::get_bindings(&app).get(&id).cloned() {
