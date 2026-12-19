@@ -449,6 +449,12 @@ impl TTSManager {
         }
     }
 
+    /// Whether `request_id` is still the active read (not stopped or
+    /// replaced).
+    pub fn is_request_active(&self, request_id: u64) -> bool {
+        self.requests.is_active(request_id)
+    }
+
     pub fn stop_if_request_active(&self, request_id: u64) -> bool {
         let _request_guard = self.requests.lock();
         if !self.requests.is_active(request_id) {

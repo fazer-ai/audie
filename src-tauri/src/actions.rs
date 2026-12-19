@@ -282,39 +282,102 @@ fn with_copy_lock<T>(copy: impl FnOnce() -> T) -> T {
     copy()
 }
 
+/// Runs the copy fallback for the app in front now, under the lock.
+///
+/// The target is taken before waiting on the lock, because the wait can be
+/// as long as another fallback's whole poll, and the user may switch apps
+/// in that time. After the lock is taken, two guards run before any key is
+/// sent:
+/// - `still_wanted`: a read stopped while it waited sends nothing. Its
+///   result would be dropped anyway, but the keystroke would still land in
+///   whatever app is in front.
+/// - the target is still in front: otherwise the copy would read another
+///   app's selection, which the user never asked to read.
+///
+/// These two checks only skip the work early. Reading the clipboard and
+/// waiting on the input lock still come between them and the keystroke, so
+/// `copy` also gets `may_send` (both checks again), which the keystroke runs
+/// at the last moment, after it holds the input (see `press_when_ready`).
+/// `copy` gets the check "the target is in front" for its own wait as
+/// well (see `copy_by_change_count`). With no app in front there is nothing
+/// to copy from, so nothing is sent.
+#[cfg(any(target_os = "macos", test))]
+fn copy_in_target<A: PartialEq>(
+    frontmost: impl Fn() -> Option<A>,
+    still_wanted: impl Fn() -> bool,
+    copy: impl FnOnce(&dyn Fn() -> bool, &dyn Fn() -> bool) -> Option<String>,
+) -> Option<String> {
+    let target = frontmost()?;
+    with_copy_lock(|| {
+        let in_target = || frontmost().as_ref() == Some(&target);
+        let may_send = || still_wanted() && in_target();
+        if !may_send() {
+            return None;
+        }
+        copy(&in_target, &may_send)
+    })
+}
+
+/// Sends the copy keystroke only if `may_send` still holds once the input
+/// is held. The check runs after `take_input` because taking the input can
+/// wait (another keystroke in flight), and the user can switch apps or stop
+/// the read meanwhile. A keystroke sent to another app would copy its
+/// selection over the user's clipboard, and the fallback could not restore
+/// it, since a change in another app is never taken as the copy. What is
+/// left is the time between this check and the key press, which is no
+/// longer than one function call.
+#[cfg(any(target_os = "macos", test))]
+fn press_when_ready<I>(
+    take_input: impl FnOnce() -> Option<I>,
+    may_send: &dyn Fn() -> bool,
+    press: impl FnOnce(I) -> bool,
+) -> bool {
+    let Some(input) = take_input() else {
+        return false;
+    };
+    may_send() && press(input)
+}
+
 /// Fallback: send Cmd+C and read the clipboard once its change count moves.
 /// Nothing is written before the copy, so a copy that fails leaves the
 /// clipboard as it was. When the copy changed the clipboard, the previous
 /// text is put back, or the clipboard is cleared if it held no text.
 #[cfg(target_os = "macos")]
-fn copy_selection_with_cmd_c(app: &AppHandle) -> Option<String> {
-    with_copy_lock(|| copy_selection_with_cmd_c_locked(app))
+fn copy_selection_with_cmd_c(app: &AppHandle, still_wanted: &dyn Fn() -> bool) -> Option<String> {
+    copy_in_target(frontmost_pid, still_wanted, |in_target, may_send| {
+        copy_selection_with_cmd_c_locked(app, in_target, may_send)
+    })
 }
 
-/// The app in front, which receives the Cmd+C.
+/// The process id of the app in front, which receives the Cmd+C. A pid is
+/// not reused within the fallback's fraction of a second, so it names the
+/// app for that long.
 #[cfg(target_os = "macos")]
-fn frontmost_app() -> Option<objc2::rc::Retained<objc2_app_kit::NSRunningApplication>> {
-    objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()
+fn frontmost_pid() -> Option<i32> {
+    objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .frontmostApplication()
+        .map(|app| app.processIdentifier())
 }
 
 #[cfg(target_os = "macos")]
-fn copy_selection_with_cmd_c_locked(app: &AppHandle) -> Option<String> {
+fn copy_selection_with_cmd_c_locked(
+    app: &AppHandle,
+    in_target: &dyn Fn() -> bool,
+    may_send: &dyn Fn() -> bool,
+) -> Option<String> {
     let clipboard = app.clipboard();
     let previous = clipboard.read_text().ok();
-    let copied_from = frontmost_app();
     copy_by_change_count(
         COPY_TIMEOUT,
         clipboard_change_count,
-        || frontmost_app() == copied_from,
+        in_target,
         || {
             use crate::input::{send_copy_ctrl_c, EnigoState};
-            let Some(enigo_state) = app.try_state::<EnigoState>() else {
-                return false;
-            };
-            let Ok(mut enigo) = enigo_state.0.lock() else {
-                return false;
-            };
-            send_copy_ctrl_c(&mut enigo).is_ok()
+            press_when_ready(
+                || app.try_state::<EnigoState>()?.inner().0.lock().ok(),
+                may_send,
+                |mut enigo| send_copy_ctrl_c(&mut enigo).is_ok(),
+            )
         },
         || clipboard.read_text().ok(),
         || {
@@ -328,57 +391,86 @@ fn copy_selection_with_cmd_c_locked(app: &AppHandle) -> Option<String> {
     )
 }
 
-/// The copy fallback's logic, apart from the clipboard: records the change
-/// count, sends the copy, then polls until the count moves and the clipboard
-/// holds text (apps often clear the clipboard before writing to it), or
-/// `timeout` passes.
+/// The copy fallback's logic, apart from the clipboard.
 ///
-/// A clipboard change is taken as the copy's only while the app that got
-/// the keystroke stays in front (`same_app`). Once another app comes to the
-/// front, a change may be the user copying there, so the fallback stops
-/// without reading or restoring. `restore` runs only when the count moved
-/// and is still the last one seen, so a copy that changed nothing is left
-/// alone (including when the keystroke reports an error) and a newer write
-/// is never overwritten with the old clipboard.
+/// One rule decides everything: the copy is the clipboard write numbered
+/// `before + 1`, and only when that count was seen while the target app
+/// was in front (`in_target`). Anything else is ambiguous, and an
+/// ambiguous clipboard is neither read nor restored. Leaving it alone can
+/// lose the old clipboard in a rare case, while reading or restoring it can
+/// speak (or send to a remote voice) text the user never selected, or
+/// overwrite what the user just copied, which is worse.
+///
+/// Why each case follows from the rule:
+/// - The count is still `before`: the copy has not landed, keep waiting.
+/// - The count is `before + 1` and the target is in front: that write is
+///   the copy. It is read only if the count is still `before + 1` after the
+///   read, so text from a later write is never taken. No text yet (apps clear the clipboard before writing, or the
+///   copy was an image) means keep waiting, at the same count.
+/// - The count went past `before + 1`: some other write happened (the user
+///   copying, or an app that writes twice). Stop, read nothing, restore
+///   nothing. Taking "the latest change" instead is how a user's second copy
+///   got read as the selection (#69).
+/// - The target left the front: stop reading, since a change from then on
+///   may be the user's copy in another app. If the copy was already seen in
+///   the target and nothing wrote after it, it is still restored (#69).
+///
+/// Each poll reads the count before checking the target. So when the
+/// target is still in front after the count is read, the write happened
+/// between two moments with the target in front: the previous poll (or,
+/// for the first poll, the check in `copy_in_target` before the keystroke)
+/// and this one. They are tens of milliseconds apart at most, too little
+/// for a person to switch apps, copy and switch back.
+///
+/// `restore` runs only when the copy was seen and the count is still
+/// `before + 1` right before it, so a newer write is never overwritten. A
+/// keystroke that reports an error is checked once in the same way,
+/// without reading: it may fail while releasing Command, after the app
+/// already copied.
 #[cfg(any(target_os = "macos", test))]
 fn copy_by_change_count(
     timeout: std::time::Duration,
     mut change_count: impl FnMut() -> isize,
-    mut same_app: impl FnMut() -> bool,
+    in_target: impl Fn() -> bool,
     send_copy: impl FnOnce() -> bool,
     mut read_text: impl FnMut() -> Option<String>,
     restore: impl FnOnce(),
 ) -> Option<String> {
     let before = change_count();
-    if !send_copy() {
-        // The keystroke can fail after C was already pressed (releasing
-        // Command), so the app may have copied anyway.
-        if same_app() && change_count() != before {
-            restore();
-        }
-        return None;
-    }
-    let mut seen = before;
-    let mut left = false;
-    let copied = poll_until(timeout, || {
-        if !same_app() {
-            left = true;
+    let ours = before.wrapping_add(1);
+    let sent = send_copy();
+    let mut seen_ours = false;
+    // A failed keystroke gets a single check, so the copy is not waited on.
+    let wait = if sent {
+        timeout
+    } else {
+        std::time::Duration::ZERO
+    };
+    let copied = poll_until(wait, || {
+        let now = change_count();
+        if !in_target() {
             return Some(None);
         }
-        let now = change_count();
         if now == before {
             return None;
         }
-        seen = now;
-        let text = read_text()?;
+        if now != ours {
+            return Some(None);
+        }
+        seen_ours = true;
+        if !sent {
+            return Some(None);
+        }
+        let text = read_text();
+        if change_count() != ours {
+            return Some(None);
+        }
+        let text = text?;
         let text = text.trim();
         (!text.is_empty()).then(|| Some(text.to_string()))
     })
     .flatten();
-    if left {
-        return None;
-    }
-    if seen != before && change_count() == seen {
+    if seen_ours && change_count() == ours {
         restore();
     }
     copied
@@ -540,11 +632,27 @@ const CONTINUATION_AX_TIMEOUT: std::time::Duration = std::time::Duration::from_m
 /// The selection of the app in front.
 pub struct PlatformSelection {
     app: AppHandle,
+    /// Whether the read that asked is still the active one. Checked by the
+    /// copy fallback after it waits on `COPY_LOCK`, so a read stopped
+    /// during that wait sends no copy keystroke.
+    still_wanted: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 impl PlatformSelection {
+    /// For a caller that never copies (the continuation).
     pub fn new(app: &AppHandle) -> Self {
-        Self { app: app.clone() }
+        Self::for_request(app, || true)
+    }
+
+    /// For the shortcut's read, which copies only while `still_wanted`.
+    pub fn for_request(
+        app: &AppHandle,
+        still_wanted: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            app: app.clone(),
+            still_wanted: Box::new(still_wanted),
+        }
     }
 }
 
@@ -572,18 +680,24 @@ impl SelectionSource for PlatformSelection {
     fn clipboard_selection(&self) -> Option<String> {
         #[cfg(target_os = "macos")]
         {
-            copy_selection_with_cmd_c(&self.app)
+            copy_selection_with_cmd_c(&self.app, &*self.still_wanted)
         }
         #[cfg(not(target_os = "macos"))]
         {
-            copy_selection_with_ctrl_c(&self.app)
+            copy_selection_with_ctrl_c(&self.app, &*self.still_wanted)
         }
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn copy_selection_with_ctrl_c(app: &AppHandle) -> Option<String> {
-    with_copy_lock(|| copy_selection_with_ctrl_c_locked(app))
+fn copy_selection_with_ctrl_c(app: &AppHandle, still_wanted: &dyn Fn() -> bool) -> Option<String> {
+    // A read stopped while it waited on the lock sends no Ctrl+C: the
+    // keystroke would land in whatever app is in front now.
+    with_copy_lock(|| {
+        still_wanted()
+            .then(|| copy_selection_with_ctrl_c_locked(app))
+            .flatten()
+    })
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -635,7 +749,12 @@ impl ShortcutAction for SpeakAction {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(SHORTCUT_SETTLE_DELAY_MS));
 
-            let source: Arc<dyn SelectionSource> = Arc::new(PlatformSelection::new(&app_handle));
+            let still_wanted = {
+                let speech = Arc::clone(&speech);
+                move || speech.is_request_active(request_id)
+            };
+            let source: Arc<dyn SelectionSource> =
+                Arc::new(PlatformSelection::for_request(&app_handle, still_wanted));
             let continuing = crate::settings::get_settings(&app_handle).tts_continue_with_selection;
             let selection = selection_for_shortcut(&source, continuing);
             match selection.text {
@@ -809,7 +928,9 @@ mod probe_tests {
 
 #[cfg(test)]
 mod copy_fallback_tests {
-    use super::{copy_by_change_count, poll_until, with_copy_lock};
+    use super::{
+        copy_by_change_count, copy_in_target, poll_until, press_when_ready, with_copy_lock,
+    };
     use std::cell::Cell;
     use std::time::{Duration, Instant};
 
@@ -1013,12 +1134,13 @@ mod copy_fallback_tests {
         assert_eq!(copied, None);
     }
 
-    /// The clipboard changed again after the copy was read: that newer
-    /// write is kept, not overwritten with the old clipboard.
+    /// Race 1 of #69: the app copied something that is not text (an image),
+    /// then the user copied text in the same app before the wait ended. That
+    /// second write is not the copy's, so it is neither read nor
+    /// overwritten with the old clipboard.
     #[test]
-    fn a_newer_write_after_the_copy_is_not_overwritten() {
+    fn a_second_write_while_waiting_for_text_is_neither_read_nor_restored() {
         let count = Cell::new(7);
-        let restored = Cell::new(false);
         let copied = copy_by_change_count(
             Duration::from_secs(5),
             || count.get(),
@@ -1028,13 +1150,267 @@ mod copy_fallback_tests {
                 true
             },
             || {
-                let text = Some("selected text".to_string());
+                if count.get() == 8 {
+                    // The copy was an image: no text. Then the user copies.
+                    count.set(9);
+                    return None;
+                }
+                Some("the user's own copy".into())
+            },
+            || panic!("a newer write than the copy is never overwritten"),
+        );
+        assert_eq!(copied, None);
+    }
+
+    /// A write that lands while the clipboard is being read is not taken
+    /// as the copy: the text read may be that write's.
+    #[test]
+    fn a_write_during_the_read_is_not_taken() {
+        let count = Cell::new(7);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || count.get(),
+            || true,
+            || {
+                count.set(8);
+                true
+            },
+            || {
                 count.set(9);
-                text
+                Some("the user's own copy".into())
+            },
+            || panic!("a newer write than the copy is never overwritten"),
+        );
+        assert_eq!(copied, None);
+    }
+
+    /// Two writes between polls (the copy and another, or an app that
+    /// writes twice) cannot be told apart, so neither is read or restored.
+    #[test]
+    fn two_writes_at_once_are_neither_read_nor_restored() {
+        let count = Cell::new(7);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || count.get(),
+            || true,
+            || {
+                count.set(9);
+                true
+            },
+            || panic!("two writes at once are not read"),
+            || panic!("two writes at once are not restored"),
+        );
+        assert_eq!(copied, None);
+    }
+
+    /// Race 2 of #69: the app copied an image (no text), then the user
+    /// switched apps without copying. The copy was seen while the app was in
+    /// front and nothing wrote after it, so the old clipboard comes back.
+    #[test]
+    fn a_copy_seen_before_focus_moved_is_still_restored() {
+        let count = Cell::new(7);
+        let checks = Cell::new(0);
+        let restored = Cell::new(false);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || count.get(),
+            || {
+                checks.set(checks.get() + 1);
+                checks.get() < 4
+            },
+            || {
+                count.set(8);
+                true
+            },
+            || None,
+            || restored.set(true),
+        );
+        assert_eq!(copied, None);
+        assert!(restored.get());
+    }
+
+    /// The clipboard changed again after the copy was read: the copy is
+    /// still taken, and that newer write is kept, not overwritten with the
+    /// old clipboard.
+    #[test]
+    fn a_newer_write_after_the_copy_is_not_overwritten() {
+        let count = Cell::new(7);
+        let read = Cell::new(false);
+        let counted_after_read = Cell::new(0);
+        let restored = Cell::new(false);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || {
+                if read.get() {
+                    // The check right after the read still sees the copy,
+                    // then the user copies before the restore.
+                    counted_after_read.set(counted_after_read.get() + 1);
+                    if counted_after_read.get() > 1 {
+                        count.set(9);
+                    }
+                }
+                count.get()
+            },
+            || true,
+            || {
+                count.set(8);
+                true
+            },
+            || {
+                read.set(true);
+                Some("selected text".to_string())
             },
             || restored.set(true),
         );
         assert_eq!(copied, Some("selected text".into()));
         assert!(!restored.get());
+    }
+
+    /// Holds `COPY_LOCK` on another thread until the returned sender is
+    /// used, as another fallback still polling would.
+    fn hold_copy_lock() -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        use std::sync::mpsc;
+        let (held_tx, held_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            with_copy_lock(|| {
+                held_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+            })
+        });
+        held_rx.recv().unwrap();
+        (release_tx, holder)
+    }
+
+    /// Race 3 of #69: the target is the app in front when the read asked,
+    /// not when the lock came free. If the user switched apps during the
+    /// wait, no copy is sent.
+    #[test]
+    fn a_target_that_lost_focus_during_the_lock_wait_gets_no_copy() {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        use std::sync::{mpsc, Arc};
+        let front = Arc::new(AtomicI32::new(1));
+        let (release, holder) = hold_copy_lock();
+        let (captured_tx, captured_rx) = mpsc::channel::<()>();
+        let switcher = {
+            let front = Arc::clone(&front);
+            std::thread::spawn(move || {
+                // Once the target is taken, the user switches apps, then the
+                // other fallback ends. The timeout keeps a target taken under
+                // the lock (the bug) from waiting here forever: it then fails.
+                let _ = captured_rx.recv_timeout(Duration::from_secs(2));
+                front.store(2, Ordering::SeqCst);
+                release.send(()).unwrap();
+            })
+        };
+        let copied = copy_in_target(
+            || {
+                // Read first, then signal: the switch must come after the
+                // target was taken.
+                let front = front.load(Ordering::SeqCst);
+                let _ = captured_tx.send(());
+                Some(front)
+            },
+            || true,
+            |_, _| panic!("no copy is sent to an app the read did not ask from"),
+        );
+        assert_eq!(copied, None);
+        switcher.join().unwrap();
+        holder.join().unwrap();
+    }
+
+    /// The P2 of #60: a read stopped while it waited on the lock sends no
+    /// copy once the lock comes free.
+    #[test]
+    fn a_read_stopped_during_the_lock_wait_gets_no_copy() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{mpsc, Arc};
+        let active = Arc::new(AtomicBool::new(true));
+        let (release, holder) = hold_copy_lock();
+        let (captured_tx, captured_rx) = mpsc::channel::<()>();
+        let stopper = {
+            let active = Arc::clone(&active);
+            std::thread::spawn(move || {
+                let _ = captured_rx.recv_timeout(Duration::from_secs(2));
+                active.store(false, Ordering::SeqCst);
+                release.send(()).unwrap();
+            })
+        };
+        let copied = copy_in_target(
+            || {
+                let _ = captured_tx.send(());
+                Some(1)
+            },
+            || active.load(Ordering::SeqCst),
+            |_, _| panic!("a stopped read sends no copy"),
+        );
+        assert_eq!(copied, None);
+        stopper.join().unwrap();
+        holder.join().unwrap();
+    }
+
+    /// The checks handed to the copy follow the target and the request:
+    /// true while the target is in front and the read is active, false
+    /// once either changes after the lock was taken.
+    #[test]
+    fn the_copy_sees_whether_it_may_still_send() {
+        let front = Cell::new(1);
+        let active = Cell::new(true);
+        let copied = copy_in_target(
+            || Some(front.get()),
+            || active.get(),
+            |in_target, may_send| {
+                assert!(in_target() && may_send());
+                active.set(false);
+                assert!(in_target() && !may_send());
+                active.set(true);
+                front.set(2);
+                assert!(!in_target() && !may_send());
+                Some("text".into())
+            },
+        );
+        assert_eq!(copied, Some("text".into()));
+    }
+
+    /// With no app in front there is nothing to copy from.
+    #[test]
+    fn no_app_in_front_gets_no_copy() {
+        let copied = copy_in_target(
+            || None::<i32>,
+            || true,
+            |_, _| panic!("no copy without an app in front"),
+        );
+        assert_eq!(copied, None);
+    }
+
+    /// Round 1 of #72: the user switched apps (or stopped the read) while
+    /// the keystroke waited for the input. The check runs once the input is
+    /// held, so no key is pressed.
+    #[test]
+    fn a_change_while_waiting_for_the_input_sends_no_key() {
+        let ready = Cell::new(true);
+        let sent = press_when_ready(
+            || {
+                ready.set(false);
+                Some(())
+            },
+            &|| ready.get(),
+            |_| panic!("no key once the target or the request changed"),
+        );
+        assert!(!sent);
+    }
+
+    #[test]
+    fn the_key_is_pressed_when_still_ready() {
+        let pressed = Cell::new(false);
+        let sent = press_when_ready(
+            || Some(()),
+            &|| true,
+            |_| {
+                pressed.set(true);
+                true
+            },
+        );
+        assert!(sent && pressed.get());
     }
 }

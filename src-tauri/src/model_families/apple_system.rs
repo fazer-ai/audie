@@ -626,6 +626,9 @@ pub mod macos {
 
     /// What a read with a Mac voice gave (see [`probe`]).
     pub struct Probe {
+        /// The canonical tag of the language asked for (`fr` for `fr-FR`),
+        /// the one the voice id carries.
+        pub lang: &'static str,
         pub voice: String,
         pub samples: Vec<f32>,
         pub sample_rate: u32,
@@ -657,6 +660,7 @@ pub mod macos {
             &StreamControl::unbounded(),
         )?;
         Ok(Probe {
+            lang: lang.tag(),
             voice,
             samples,
             sample_rate,
