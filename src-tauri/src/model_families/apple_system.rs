@@ -13,6 +13,10 @@
 //! `AVSpeechSynthesizer` hands its audio to the main queue, so a synthesis
 //! waits on the main run loop: the app's event loop runs it. A synthesis
 //! never runs on the main thread itself, which would wait on itself.
+//!
+//! A read ends on whichever end signal comes first: the empty buffer the
+//! synthesizer sends on older macOS versions, or its delegate's finish (or
+//! cancel), the only one macOS 27.3 sends.
 
 use super::{HfRepo, LoadContext, ModelFamily, SpeechEngine};
 use crate::language::Lang;
@@ -315,6 +319,60 @@ pub fn installed_languages() -> Vec<String> {
     }
 }
 
+/// What the synthesizer hands a read: a piece of audio, or the end.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, PartialEq)]
+enum Piece {
+    Audio(Vec<f32>, u32),
+    Done,
+}
+
+/// Where the synthesizer's audio and its end signals go. The first end
+/// (an empty buffer, the delegate's finish or cancel) closes the read and
+/// lets go of the channel. Whatever comes after it is dropped.
+#[cfg(any(target_os = "macos", test))]
+struct Feed {
+    tx: std::sync::Mutex<Option<std::sync::mpsc::Sender<Piece>>>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl Feed {
+    fn new(tx: std::sync::mpsc::Sender<Piece>) -> Self {
+        Self {
+            tx: std::sync::Mutex::new(Some(tx)),
+        }
+    }
+
+    fn sender(&self) -> std::sync::MutexGuard<'_, Option<std::sync::mpsc::Sender<Piece>>> {
+        self.tx.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A piece of audio, while the read is open. An empty one is the end.
+    fn audio(&self, samples: Vec<f32>, rate: u32) {
+        if samples.is_empty() {
+            self.end();
+        } else if let Some(tx) = self.sender().as_ref() {
+            let _ = tx.send(Piece::Audio(samples, rate));
+        }
+    }
+
+    /// The end of the read: true for the first one, which closes it.
+    fn end(&self) -> bool {
+        match self.sender().take() {
+            Some(tx) => {
+                let _ = tx.send(Piece::Done);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Lets go of the channel without an end, once the read is over.
+    fn close(&self) {
+        self.sender().take();
+    }
+}
+
 /// Whether this build lists the Mac voices.
 pub fn offered_here() -> bool {
     cfg!(target_os = "macos")
@@ -349,21 +407,25 @@ impl ModelFamily for AppleSystem {
 #[cfg(target_os = "macos")]
 pub mod macos {
     use std::ptr::NonNull;
-    use std::sync::mpsc;
+    use std::sync::{mpsc, Arc};
     use std::time::{Duration, Instant};
 
     use block2::RcBlock;
     use objc2::rc::Retained;
-    use objc2::runtime::NSObjectProtocol;
-    use objc2::sel;
+    use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
+    use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass};
     use objc2_avf_audio::{
         AVAudioBuffer, AVAudioPCMBuffer, AVSpeechBoundary, AVSpeechSynthesisVoice,
-        AVSpeechSynthesisVoiceTraits, AVSpeechSynthesizer, AVSpeechUtterance,
+        AVSpeechSynthesisVoiceTraits, AVSpeechSynthesizer, AVSpeechSynthesizerDelegate,
+        AVSpeechUtterance,
     };
     use objc2_foundation::NSString;
     use tts_rs::SynthesisResult;
 
-    use super::{best_voice_for, offered_voices, rate_for_speed, AppleVoice, Quality, SystemVoice};
+    use super::{
+        best_voice_for, offered_voices, rate_for_speed, AppleVoice, Feed, Piece, Quality,
+        SystemVoice,
+    };
     use crate::model_families::openai_compatible::AudioSink;
     use crate::model_families::{SpeechEngine, StreamControl};
 
@@ -401,9 +463,45 @@ pub mod macos {
         }
     }
 
-    enum Piece {
-        Audio(Vec<f32>, u32),
-        Done,
+    define_class!(
+        /// The delegate of one read's synthesizer: its finish or cancel ends
+        /// the read, since macOS 27.3 no longer sends the empty buffer.
+        // SAFETY: NSObject has no subclassing requirements, and this class
+        // does not implement Drop.
+        #[unsafe(super(NSObject))]
+        #[name = "FazerAiReaderSpeechEnd"]
+        #[ivars = Arc<Feed>]
+        struct SpeechEnd;
+
+        unsafe impl NSObjectProtocol for SpeechEnd {}
+
+        unsafe impl AVSpeechSynthesizerDelegate for SpeechEnd {
+            #[unsafe(method(speechSynthesizer:didFinishSpeechUtterance:))]
+            fn did_finish(
+                &self,
+                _synthesizer: &AVSpeechSynthesizer,
+                _utterance: &AVSpeechUtterance,
+            ) {
+                self.ivars().end();
+            }
+
+            #[unsafe(method(speechSynthesizer:didCancelSpeechUtterance:))]
+            fn did_cancel(
+                &self,
+                _synthesizer: &AVSpeechSynthesizer,
+                _utterance: &AVSpeechUtterance,
+            ) {
+                self.ivars().end();
+            }
+        }
+    );
+
+    impl SpeechEnd {
+        fn new(feed: Arc<Feed>) -> Retained<Self> {
+            let this = Self::alloc().set_ivars(feed);
+            // SAFETY: NSObject's init, on a freshly allocated object.
+            unsafe { msg_send![super(this), init] }
+        }
     }
 
     /// Mono samples of a buffer: channel 0 of float or 16-bit audio.
@@ -450,6 +548,11 @@ pub mod macos {
             return Err("the Mac voices do not read on the main thread".into());
         }
         let (tx, rx) = mpsc::channel::<Piece>();
+        let feed = Arc::new(Feed::new(tx));
+        // The synthesizer is this read's own, and so is its delegate: the
+        // synthesizer holds it weakly, this function keeps it alive until
+        // the read is over.
+        let delegate = SpeechEnd::new(Arc::clone(&feed));
         // SAFETY: AVFoundation objects made and used here, with a block
         // that lives until the synthesizer releases it.
         let synthesizer = unsafe {
@@ -460,23 +563,39 @@ pub mod macos {
             utterance.setVoice(Some(&voice));
             utterance.setRate(rate_for_speed(speed));
             let synthesizer: Retained<AVSpeechSynthesizer> = AVSpeechSynthesizer::new();
+            synthesizer.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+            let sink = Arc::clone(&feed);
             let block = RcBlock::new(move |buffer: NonNull<AVAudioBuffer>| {
-                let piece = match samples_of(buffer.as_ref()) {
-                    Some((samples, _)) if samples.is_empty() => Piece::Done,
-                    Some((samples, rate)) => Piece::Audio(samples, rate),
-                    None => return,
-                };
-                let _ = tx.send(piece);
+                if let Some((samples, rate)) = samples_of(buffer.as_ref()) {
+                    sink.audio(samples, rate);
+                }
             });
             synthesizer.writeUtterance_toBufferCallback(&utterance, RcBlock::as_ptr(&block));
             synthesizer
         };
-        let stop = || {
+        let result = receive(&rx, on_audio, control, || {
             // SAFETY: stopping a synthesizer this thread made.
             unsafe {
                 synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary::Immediate);
             }
-        };
+        });
+        // The read is over: what the synthesizer sends from now on goes
+        // nowhere, and the delegate goes with this function.
+        // SAFETY: clearing the delegate of a synthesizer this thread made.
+        unsafe { synthesizer.setDelegate(None) };
+        feed.close();
+        drop(delegate);
+        result
+    }
+
+    /// Hands the audio that comes through `rx` to `on_audio` until the end,
+    /// a stop asked by `control` (`stop` stops the synthesizer) or a stall.
+    fn receive(
+        rx: &mpsc::Receiver<Piece>,
+        on_audio: &mut AudioSink<'_>,
+        control: &StreamControl<'_>,
+        stop: impl Fn(),
+    ) -> Result<(), String> {
         let mut last = Instant::now();
         loop {
             if !(control.keep_going)() {
@@ -852,6 +971,52 @@ mod tests {
             );
             previous = rate;
         }
+    }
+
+    #[test]
+    fn the_first_end_closes_the_read_and_the_rest_is_dropped() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let feed = Feed::new(tx);
+        feed.audio(vec![0.5, -0.5], 22_050);
+        // macOS 27.3: the delegate's finish, then nothing.
+        assert!(feed.end());
+        // An older macOS would also send the empty buffer, and a cancel can
+        // follow a finish: neither ends the read twice.
+        feed.audio(Vec::new(), 22_050);
+        assert!(!feed.end());
+        feed.audio(vec![0.1], 22_050);
+        let got: Vec<Piece> = rx.try_iter().collect();
+        assert_eq!(got, [Piece::Audio(vec![0.5, -0.5], 22_050), Piece::Done]);
+        assert!(
+            matches!(
+                rx.try_recv(),
+                Err(std::sync::mpsc::TryRecvError::Disconnected)
+            ),
+            "the end lets go of the channel"
+        );
+    }
+
+    #[test]
+    fn the_empty_buffer_still_ends_a_read_on_older_macos() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let feed = Feed::new(tx);
+        feed.audio(vec![0.25], 16_000);
+        feed.audio(Vec::new(), 16_000);
+        assert!(!feed.end(), "the delegate's finish after it is ignored");
+        let got: Vec<Piece> = rx.try_iter().collect();
+        assert_eq!(got, [Piece::Audio(vec![0.25], 16_000), Piece::Done]);
+    }
+
+    #[test]
+    fn closing_a_read_lets_go_of_the_channel_without_an_end() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let feed = Feed::new(tx);
+        feed.close();
+        assert!(!feed.end());
+        assert!(matches!(
+            rx.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Disconnected)
+        ));
     }
 
     #[test]

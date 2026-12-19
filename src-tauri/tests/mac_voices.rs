@@ -2,24 +2,29 @@
 //! the main queue, so this test runs the main run loop (as the app's event
 //! loop does) while a worker thread reads, which a cargo unit test cannot.
 //!
-//! Set MAC_VOICE_WAV=<path> to keep what it read, and MAC_VOICE_TEXT to
-//! read another text.
+//! Set MAC_VOICE_WAV=<path> to keep what it read, MAC_VOICE_TEXT to read
+//! another text and MAC_VOICE_LANG (`en-US`, default `pt-BR`) to read it
+//! with a voice of another language.
 
 #[cfg(target_os = "macos")]
 fn main() {
     use objc2_foundation::{NSDate, NSRunLoop};
     use std::time::{Duration, Instant};
 
+    let lang: &'static str = match std::env::var("MAC_VOICE_LANG") {
+        Ok(lang) => Box::leak(lang.into_boxed_str()),
+        Err(_) => "pt-BR",
+    };
     let text: &'static str = match std::env::var("MAC_VOICE_TEXT") {
         Ok(text) => Box::leak(text.into_boxed_str()),
         Err(_) => "Olá, tudo bem? Esta é a voz do Mac lendo pelo fazer.ai reader.",
     };
     assert!(
-        fazer_ai_reader_lib::mac_voice_probe("pt-BR", text).is_err(),
+        fazer_ai_reader_lib::mac_voice_probe(lang, text).is_err(),
         "a read on the main thread must refuse, not wait on itself"
     );
 
-    let worker = std::thread::spawn(move || fazer_ai_reader_lib::mac_voice_probe("pt-BR", text));
+    let worker = std::thread::spawn(move || fazer_ai_reader_lib::mac_voice_probe(lang, text));
     let deadline = Instant::now() + Duration::from_secs(60);
     while !worker.is_finished() {
         assert!(Instant::now() < deadline, "the Mac voice did not finish");
@@ -28,7 +33,7 @@ fn main() {
     let probe = match worker.join().expect("the read panicked") {
         Ok(probe) => probe,
         Err(e) if e.contains("no Mac voice") => {
-            println!("mac_voices: skipped, no pt-BR voice on this Mac");
+            println!("mac_voices: skipped, no {lang} voice on this Mac");
             return;
         }
         Err(e) => panic!("the Mac voice failed: {e}"),
@@ -39,7 +44,11 @@ fn main() {
         "mac_voices: {} read {seconds:.1}s at {} Hz in {} pieces, peak {peak:.2}",
         probe.voice, probe.sample_rate, probe.pieces
     );
-    assert!(probe.voice.starts_with("apple:pt-BR:"), "{}", probe.voice);
+    assert!(
+        probe.voice.starts_with(&format!("apple:{lang}:")),
+        "{}",
+        probe.voice
+    );
     assert!(probe.sample_rate >= 8_000, "{}", probe.sample_rate);
     assert!(seconds > 1.5 && seconds < 120.0, "{seconds}");
     assert!(peak > 0.05, "silent audio (peak {peak})");
