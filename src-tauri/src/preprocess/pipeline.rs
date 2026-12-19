@@ -64,7 +64,7 @@ pub struct PreparedChunk {
     // Read by the timeline builder, which places the words of the chunk.
     #[cfg_attr(not(test), allow(dead_code))]
     pub spoken: Vec<SpokenRun>,
-    /// The LLM rewrote the chunk (now or from the cache).
+    /// The LLM rewrote the chunk (now or from the cache) into other text.
     #[cfg_attr(not(test), allow(dead_code))]
     pub rewritten: bool,
     pub outcome: PreprocessOutcome,
@@ -914,10 +914,12 @@ pub fn prepare_chunk(
         }
     };
     let (segments, mut spoken) = apply_text_rules_mapped(&text, rules);
+    // An LLM answer equal to the chunk (a passage already ready to read)
+    // keeps the chunk's words, and so its maps.
     let rewritten = matches!(
         outcome,
         PreprocessOutcome::Rewritten | PreprocessOutcome::Cached
-    );
+    ) && text != original;
     if rewritten {
         for run in &mut spoken {
             run.map = None;
@@ -1691,6 +1693,15 @@ mod tests {
 
         let mut failing = Upper::new();
         failing.fail_on = Some("x");
+        let fell_back = prepare(Some(&failing), "x y");
+        assert!(!fell_back.rewritten);
+        assert!(fell_back.spoken[0].map.is_some());
+
+        // An answer equal to the chunk is no rewrite: the maps stay.
+        let unchanged = prepare(Some(&Upper::new()), "JA PRONTO");
+        assert_eq!(unchanged.outcome, PreprocessOutcome::Rewritten);
+        assert!(!unchanged.rewritten);
+        assert!(unchanged.spoken[0].map.is_some());
         let fell_back = prepare(Some(&failing), "x y");
         assert!(!fell_back.rewritten);
         assert!(fell_back.spoken[0].map.is_some());

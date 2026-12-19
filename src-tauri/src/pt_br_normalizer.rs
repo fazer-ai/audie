@@ -1062,12 +1062,57 @@ fn replace_caps(
 }
 
 /// `regex.replace_all(text, template)`, with `$1` and the like expanded.
+/// The words a match copies into its replacement unchanged (the "dia" of
+/// "s/dia" becoming "s por dia") stay out of the edit, so each keeps its own
+/// place in the map.
 fn replace_template(text: &str, regex: &Regex, template: &str) -> String {
-    replace_caps(text, regex, |_, c| {
+    let mut rewrite = Rewrite::new(text);
+    for caps in regex.captures_iter(text) {
+        let Some(m) = caps.get(0) else {
+            continue;
+        };
         let mut rep = String::new();
-        c.expand(template, &mut rep);
-        Some(rep)
-    })
+        caps.expand(template, &mut rep);
+        let (prefix, suffix) = shared_words(m.as_str(), &rep);
+        rewrite.replace(
+            m.start() + prefix..m.end() - suffix,
+            &rep[prefix..rep.len() - suffix],
+        );
+    }
+    rewrite.finish()
+}
+
+/// Bytes of whole words `a` and `b` share at the start and at the end: the
+/// shared text stops at a point where both sides have a word boundary.
+fn shared_words(a: &str, b: &str) -> (usize, usize) {
+    let boundary = |s: &str, at: usize| {
+        let before = s[..at].chars().next_back().is_none_or(|c| !is_word_char(c));
+        let after = s[at..].chars().next().is_none_or(|c| !is_word_char(c));
+        before || after
+    };
+    let mut prefix = 0;
+    for ((i, x), y) in a.char_indices().zip(b.chars()) {
+        if x != y {
+            break;
+        }
+        let at = i + x.len_utf8();
+        if boundary(a, at) && boundary(b, at) {
+            prefix = at;
+        }
+    }
+    let (a_rest, b_rest) = (&a[prefix..], &b[prefix..]);
+    let mut suffix = 0;
+    let mut len = 0;
+    for (x, y) in a_rest.chars().rev().zip(b_rest.chars().rev()) {
+        if x != y {
+            break;
+        }
+        len += x.len_utf8();
+        if boundary(a_rest, a_rest.len() - len) && boundary(b_rest, b_rest.len() - len) {
+            suffix = len;
+        }
+    }
+    (prefix, suffix)
 }
 
 // ---------------------------------------------------------------- ordinals
@@ -2860,5 +2905,28 @@ mod tests {
         assert_eq!(&text[map.map_back(at..at + 5)], "2026");
         let at = out.find("Silva").unwrap();
         assert_eq!(&text[map.map_back(at..at + 5)], "Silva");
+    }
+
+    /// A template rule keeps the words it copies unchanged as their own:
+    /// "Consultas/dia" reads "Consultas por dia", and "Consultas" and "dia"
+    /// map back to themselves.
+    #[test]
+    fn template_rules_keep_copied_words_out_of_the_edit() {
+        for (text, word) in [("Consultas/dia.", "Consultas"), ("Consultas/dia.", "dia")] {
+            let (out, map) = mapped(text, &[]);
+            let at = out.find(word).unwrap_or_else(|| panic!("{word} in {out}"));
+            assert_eq!(&text[map.map_back(at..at + word.len())], word, "{text}");
+        }
+        // "p. 12" keeps its digit, for the number pass to read later.
+        let text = "Veja a p. 12 agora.";
+        let (out, map) = super::run_passes_mapped(text, &[super::abbreviations]);
+        let (out, map) = (out, map.unwrap());
+        let at = out.find("12").unwrap();
+        assert_eq!(
+            map.map_back(at..at + 2),
+            text.find("12").unwrap()..text.find("12").unwrap() + 2
+        );
+        assert_eq!(super::shared_words("s/dia", "s por dia"), (1, 3));
+        assert_eq!(super::shared_words("Pág. ", "Página "), (0, 1));
     }
 }
