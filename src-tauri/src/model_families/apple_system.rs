@@ -17,7 +17,14 @@
 //! A read ends on whichever end signal comes first: the empty buffer the
 //! synthesizer sends on older macOS versions, or its delegate's finish (or
 //! cancel), the only one macOS 27.3 sends.
+//!
+//! A timed read also asks for the synthesizer's word markers
+//! (`writeUtterance:toBufferCallback:toMarkerCallback:`, macOS 13 on), when
+//! the system answers to it: each gives the word's UTF-16 range in the text
+//! and where it starts in the audio (see [`MARKER_OFFSET_DIVISOR`]).
 
+#[cfg(any(target_os = "macos", test))]
+use super::EngineWord;
 use super::{HfRepo, LoadContext, ModelFamily, SpeechEngine};
 use crate::language::Lang;
 use crate::managers::model::{EngineType, ModelInfo};
@@ -319,12 +326,145 @@ pub fn installed_languages() -> Vec<String> {
     }
 }
 
-/// What the synthesizer hands a read: a piece of audio, or the end.
+/// What `AVSpeechSynthesisMarker.byteSampleOffset` counts: bytes of the
+/// float32 mono audio the synthesizer writes, so 4 per sample. Measured on
+/// macOS 27.3 (Luciana and Samantha at 22050 Hz, see tests/mac_voices.rs):
+/// read as bytes over 4, each word lands within 10 ms of its onset, read as
+/// samples or as bytes over 2 it lands seconds late.
+pub const MARKER_OFFSET_DIVISOR: u64 = 4;
+
+/// A word marker as the synthesizer gives it: a UTF-16 range in the
+/// utterance's text and `byteSampleOffset`, cumulative since the start of
+/// the utterance.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WordMark {
+    location: usize,
+    length: usize,
+    byte_offset: u64,
+}
+
+/// What the synthesizer hands a read: a piece of audio, word markers, or
+/// the end.
 #[cfg(any(target_os = "macos", test))]
 #[derive(Debug, PartialEq)]
 enum Piece {
     Audio(Vec<f32>, u32),
+    Words(Vec<WordMark>),
     Done,
+}
+
+/// Punctuation the synthesizer leaves in a word's range ("Dois.",
+/// "mundo,"), which the highlight leaves out.
+#[cfg(any(target_os = "macos", test))]
+fn is_edge_punctuation(c: char) -> bool {
+    c.is_whitespace()
+        || ".,;:!?…\"'“”‘’«»()[]{}¿¡。、，．！？：；「」『』（）【】《》〈〉·।॥".contains(c)
+}
+
+/// Turns one read's word markers into [`EngineWord`]s, in the order and
+/// domain the engine contract asks: byte ranges of the read's text, each
+/// start after the previous one, in samples of the audio handed over. A
+/// word is handed over once the audio it starts in has been, and the rest
+/// at the end. A marker that does not move forward (an emoji read as
+/// several words repeats its range) or covers only punctuation is dropped.
+#[cfg(any(target_os = "macos", test))]
+struct WordTimes {
+    text: String,
+    index: crate::timeline::Utf16Index,
+    /// Words not handed over yet, with their start in samples.
+    pending: std::collections::VecDeque<(std::ops::Range<usize>, u64)>,
+    /// The last word taken: its start byte and its start in samples.
+    last: Option<(usize, u64)>,
+    /// Samples handed over so far, and their rate.
+    delivered: u64,
+    rate: Option<u32>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl WordTimes {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.to_string(),
+            index: crate::timeline::Utf16Index::new(text),
+            pending: std::collections::VecDeque::new(),
+            last: None,
+            delivered: 0,
+            rate: None,
+        }
+    }
+
+    /// The byte range of a marker's UTF-16 range, without the punctuation
+    /// around the word. None when nothing is left.
+    fn byte_range(&self, mark: &WordMark) -> Option<std::ops::Range<usize>> {
+        let start = u32::try_from(mark.location).ok()?;
+        let end = u32::try_from(mark.location.saturating_add(mark.length)).unwrap_or(u32::MAX);
+        let (start, end) = (self.index.to_byte(start), self.index.to_byte(end));
+        let word = self.text.get(start..end)?;
+        let trimmed = word.trim_start_matches(is_edge_punctuation);
+        let start = start + (word.len() - trimmed.len());
+        let trimmed = trimmed.trim_end_matches(is_edge_punctuation);
+        (!trimmed.is_empty()).then(|| start..start + trimmed.len())
+    }
+
+    fn mark(&mut self, mark: WordMark) {
+        let Some(range) = self.byte_range(&mark) else {
+            return;
+        };
+        let start = mark.byte_offset / MARKER_OFFSET_DIVISOR;
+        if let Some((byte, sample)) = self.last {
+            if range.start <= byte || start < sample {
+                return;
+            }
+        }
+        self.last = Some((range.start, start));
+        self.pending.push_back((range, start));
+    }
+
+    /// Audio handed over: the words that start in it are ready.
+    fn audio(&mut self, samples: usize, rate: u32, out: &mut impl FnMut(EngineWord)) {
+        self.delivered += samples as u64;
+        self.rate = Some(rate);
+        self.ready(out);
+    }
+
+    /// Hands over the words whose audio has been handed over already, as a
+    /// marker that comes after its audio is.
+    fn ready(&mut self, out: &mut impl FnMut(EngineWord)) {
+        let Some(rate) = self.rate else {
+            return;
+        };
+        while self
+            .pending
+            .front()
+            .is_some_and(|(_, s)| *s < self.delivered)
+        {
+            if let Some((text, start)) = self.pending.pop_front() {
+                out(EngineWord {
+                    text,
+                    start,
+                    end: None,
+                    sample_rate: rate,
+                });
+            }
+        }
+    }
+
+    /// The end of the read: the words left, none past the audio.
+    fn finish(&mut self, out: &mut impl FnMut(EngineWord)) {
+        let Some(rate) = self.rate else {
+            self.pending.clear();
+            return;
+        };
+        for (text, start) in self.pending.drain(..) {
+            out(EngineWord {
+                text,
+                start: start.min(self.delivered),
+                end: None,
+                sample_rate: rate,
+            });
+        }
+    }
 }
 
 /// Where the synthesizer's audio and its end signals go. The first end
@@ -353,6 +493,16 @@ impl Feed {
             self.end();
         } else if let Some(tx) = self.sender().as_ref() {
             let _ = tx.send(Piece::Audio(samples, rate));
+        }
+    }
+
+    /// Word markers, while the read is open.
+    fn words(&self, marks: Vec<WordMark>) {
+        if marks.is_empty() {
+            return;
+        }
+        if let Some(tx) = self.sender().as_ref() {
+            let _ = tx.send(Piece::Words(marks));
         }
     }
 
@@ -413,21 +563,31 @@ pub mod macos {
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
-    use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass};
+    use objc2::{define_class, msg_send, sel, AllocAnyThread, ClassType, DefinedClass};
     use objc2_avf_audio::{
-        AVAudioBuffer, AVAudioPCMBuffer, AVSpeechBoundary, AVSpeechSynthesisVoice,
-        AVSpeechSynthesisVoiceTraits, AVSpeechSynthesizer, AVSpeechSynthesizerDelegate,
-        AVSpeechUtterance,
+        AVAudioBuffer, AVAudioPCMBuffer, AVSpeechBoundary, AVSpeechSynthesisMarker,
+        AVSpeechSynthesisMarkerMark, AVSpeechSynthesisVoice, AVSpeechSynthesisVoiceTraits,
+        AVSpeechSynthesizer, AVSpeechSynthesizerDelegate, AVSpeechUtterance,
     };
-    use objc2_foundation::NSString;
+    use objc2_foundation::{NSArray, NSString};
     use tts_rs::SynthesisResult;
 
     use super::{
         best_voice_for, offered_voices, rate_for_speed, AppleVoice, Feed, Piece, Quality,
-        SystemVoice,
+        SystemVoice, WordMark, WordTimes,
     };
     use crate::model_families::openai_compatible::AudioSink;
-    use crate::model_families::{SpeechEngine, StreamControl};
+    use crate::model_families::{
+        EngineWord, SpeechEngine, StreamControl, SynthesisRequest, WordSink, WordTimingSupport,
+    };
+
+    /// Whether this Mac's synthesizer gives word markers along with the
+    /// audio. The SDK marks it as macOS 13, the app's oldest, and the
+    /// check stays so a system without it still reads, untimed.
+    pub fn markers_supported() -> bool {
+        AVSpeechSynthesizer::class()
+            .responds_to(sel!(writeUtterance:toBufferCallback:toMarkerCallback:))
+    }
 
     /// Longest wait for the next piece of audio. The first one comes in
     /// well under a second; nothing for this long means the main run loop
@@ -535,13 +695,36 @@ pub mod macos {
         }
     }
 
+    /// The word markers of a marker callback, the others left out.
+    fn word_marks(markers: &NSArray<AVSpeechSynthesisMarker>) -> Vec<WordMark> {
+        // SAFETY: the markers are valid for the callback, and their
+        // properties are plain values.
+        unsafe {
+            markers
+                .iter()
+                .filter(|m| m.mark() == AVSpeechSynthesisMarkerMark::Word)
+                .map(|m| {
+                    let range = m.textRange();
+                    WordMark {
+                        location: range.location,
+                        length: range.length,
+                        byte_offset: m.byteSampleOffset() as u64,
+                    }
+                })
+                .collect()
+        }
+    }
+
     /// Reads `text` with the voice `identifier`, handing each piece of
-    /// audio to `on_audio` on this thread as the system makes it.
+    /// audio to `on_audio` on this thread as the system makes it. With
+    /// `on_word`, and when the synthesizer gives markers, the words go to
+    /// it as well (see [`WordTimes`]).
     pub fn speak(
         text: &str,
         identifier: &str,
         speed: f32,
         on_audio: &mut AudioSink<'_>,
+        on_word: Option<&mut WordSink<'_>>,
         control: &StreamControl<'_>,
     ) -> Result<(), String> {
         if objc2::MainThreadMarker::new().is_some() {
@@ -570,10 +753,24 @@ pub mod macos {
                     sink.audio(samples, rate);
                 }
             });
-            synthesizer.writeUtterance_toBufferCallback(&utterance, RcBlock::as_ptr(&block));
+            if on_word.is_some() && markers_supported() {
+                let marks = Arc::clone(&feed);
+                let marker_block =
+                    RcBlock::new(move |markers: NonNull<NSArray<AVSpeechSynthesisMarker>>| {
+                        marks.words(word_marks(markers.as_ref()));
+                    });
+                synthesizer.writeUtterance_toBufferCallback_toMarkerCallback(
+                    &utterance,
+                    RcBlock::as_ptr(&block),
+                    RcBlock::as_ptr(&marker_block),
+                );
+            } else {
+                synthesizer.writeUtterance_toBufferCallback(&utterance, RcBlock::as_ptr(&block));
+            }
             synthesizer
         };
-        let result = receive(&rx, on_audio, control, || {
+        let mut words = on_word.map(|sink| (WordTimes::new(text), sink));
+        let result = receive(&rx, on_audio, words.as_mut(), control, || {
             // SAFETY: stopping a synthesizer this thread made.
             unsafe {
                 synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary::Immediate);
@@ -588,11 +785,14 @@ pub mod macos {
         result
     }
 
-    /// Hands the audio that comes through `rx` to `on_audio` until the end,
-    /// a stop asked by `control` (`stop` stops the synthesizer) or a stall.
+    /// Hands the audio that comes through `rx` to `on_audio`, and the words
+    /// to `words` once the audio they start in is handed over, until the
+    /// end, a stop asked by `control` (`stop` stops the synthesizer) or a
+    /// stall.
     fn receive(
         rx: &mpsc::Receiver<Piece>,
         on_audio: &mut AudioSink<'_>,
+        mut words: Option<&mut (WordTimes, &mut WordSink<'_>)>,
         control: &StreamControl<'_>,
         stop: impl Fn(),
     ) -> Result<(), String> {
@@ -611,10 +811,33 @@ pub mod macos {
                         }
                         std::thread::sleep(Duration::from_millis(20));
                     }
+                    let len = samples.len();
                     on_audio(samples, rate);
+                    // A stop asked while the sink took the audio leaves the
+                    // words of a read that is over unsaid.
+                    if !(control.keep_going)() {
+                        stop();
+                        return Ok(());
+                    }
+                    if let Some((times, sink)) = words.as_deref_mut() {
+                        times.audio(len, rate, &mut |word| sink(word));
+                    }
                     last = Instant::now();
                 }
-                Ok(Piece::Done) => return Ok(()),
+                Ok(Piece::Words(marks)) => {
+                    if let Some((times, sink)) =
+                        words.as_deref_mut().filter(|_| (control.keep_going)())
+                    {
+                        marks.into_iter().for_each(|mark| times.mark(mark));
+                        times.ready(&mut |word| sink(word));
+                    }
+                }
+                Ok(Piece::Done) => {
+                    if let Some((times, sink)) = words.as_deref_mut() {
+                        times.finish(&mut |word| sink(word));
+                    }
+                    return Ok(());
+                }
                 Err(mpsc::RecvTimeoutError::Timeout) if last.elapsed() < STALL => {}
                 Err(_) => {
                     stop();
@@ -634,29 +857,42 @@ pub mod macos {
         pub sample_rate: u32,
         /// How many times audio came in: more than one means it streams.
         pub pieces: usize,
+        /// The words the engine reported, empty for an untimed read.
+        pub words: Vec<EngineWord>,
+        /// What the engine said it would report.
+        pub word_timing: WordTimingSupport,
+        /// [`super::MARKER_OFFSET_DIVISOR`], which the test checks.
+        pub marker_offset_divisor: u64,
     }
 
     /// Reads `text` with the best Mac voice of `lang` through the engine
     /// the app uses, for the test that runs the main run loop
-    /// (tests/mac_voices.rs). Never on the main thread.
-    pub fn probe(lang: &str, text: &str) -> Result<Probe, String> {
+    /// (tests/mac_voices.rs). `markers: false` reads as a Mac without word
+    /// markers does. Never on the main thread.
+    pub fn probe(lang: &str, text: &str, markers: bool) -> Result<Probe, String> {
         let lang = crate::language::Lang::from_tag(lang).ok_or("unknown language")?;
         let mut engine = AppleEngine::new();
+        engine.markers &= markers;
         let voice = best_voice_for(&engine.voices, lang)
             .map(AppleVoice::id)
             .ok_or("no Mac voice of that language is installed")?;
         let mut samples = Vec::new();
         let mut sample_rate = 0;
         let mut pieces = 0;
-        engine.synthesize_streaming(
-            text,
-            &voice,
-            1.0,
+        let mut words = Vec::new();
+        engine.synthesize_timed(
+            &SynthesisRequest {
+                text,
+                voice: &voice,
+                lang: None,
+                speed: 1.0,
+            },
             &mut |piece, rate| {
                 pieces += 1;
                 sample_rate = rate;
                 samples.extend_from_slice(&piece);
             },
+            &mut |word| words.push(word),
             &StreamControl::unbounded(),
         )?;
         Ok(Probe {
@@ -665,17 +901,23 @@ pub mod macos {
             samples,
             sample_rate,
             pieces,
+            words,
+            word_timing: engine.word_timing(),
+            marker_offset_divisor: super::MARKER_OFFSET_DIVISOR,
         })
     }
 
     pub struct AppleEngine {
         voices: Vec<AppleVoice>,
+        /// Whether reads ask for word markers.
+        markers: bool,
     }
 
     impl AppleEngine {
         pub fn new() -> Self {
             Self {
                 voices: offered_voices(&system_voices()),
+                markers: markers_supported(),
             }
         }
 
@@ -764,7 +1006,59 @@ pub mod macos {
             // downloaded after the load is one a read can choose.
             self.voices = offered_voices(&system_voices());
             let identifier = self.resolve(voice)?;
-            speak(text, &identifier, speed, on_audio, control)
+            speak(text, &identifier, speed, on_audio, None, control)
+        }
+
+        fn word_timing(&self) -> WordTimingSupport {
+            if self.markers {
+                WordTimingSupport::WithAudio
+            } else {
+                WordTimingSupport::None
+            }
+        }
+
+        /// Reads with the word markers when the system gives them. A Mac
+        /// voice does not phonemize, so `req.lang` changes nothing but the
+        /// delivery: with it, the audio goes over at once at the end, as
+        /// [`SpeechEngine::synthesize_in`] has always given it.
+        fn synthesize_timed(
+            &mut self,
+            req: &SynthesisRequest<'_>,
+            on_audio: &mut AudioSink<'_>,
+            on_word: &mut WordSink<'_>,
+            control: &StreamControl<'_>,
+        ) -> Result<(), String> {
+            self.voices = offered_voices(&system_voices());
+            let identifier = self.resolve(req.voice)?;
+            let on_word = self.markers.then_some(on_word);
+            if req.lang.is_none() {
+                return speak(req.text, &identifier, req.speed, on_audio, on_word, control);
+            }
+            let mut samples = Vec::new();
+            let mut sample_rate = 0;
+            let mut words = Vec::new();
+            speak(
+                req.text,
+                &identifier,
+                req.speed,
+                &mut |piece, rate| {
+                    sample_rate = rate;
+                    samples.extend_from_slice(&piece);
+                },
+                on_word.is_some().then_some(&mut |word| words.push(word)),
+                control,
+            )?;
+            // A stopped read hands over nothing it gathered.
+            if !(control.keep_going)() {
+                return Ok(());
+            }
+            if !samples.is_empty() {
+                on_audio(samples, sample_rate);
+            }
+            if (control.keep_going)() {
+                words.into_iter().for_each(on_word.unwrap_or(&mut |_| {}));
+            }
+            Ok(())
         }
     }
 }
@@ -1017,6 +1311,174 @@ mod tests {
             rx.try_recv(),
             Err(std::sync::mpsc::TryRecvError::Disconnected)
         ));
+    }
+
+    fn mark(location: usize, length: usize, byte_offset: u64) -> WordMark {
+        WordMark {
+            location,
+            length,
+            byte_offset,
+        }
+    }
+
+    /// The words `marks` give, with the audio handed over in one piece of
+    /// `samples` at 22050 Hz.
+    fn words_of(text: &str, marks: &[WordMark], samples: usize) -> Vec<(String, u64)> {
+        let mut times = WordTimes::new(text);
+        marks.iter().for_each(|m| times.mark(*m));
+        let mut got = Vec::new();
+        times.audio(samples, 22_050, &mut |w| got.push(w));
+        times.finish(&mut |w| got.push(w));
+        got.into_iter()
+            .map(|w| {
+                assert_eq!(w.sample_rate, 22_050);
+                assert_eq!(w.end, None, "a Mac voice only knows the start");
+                (text[w.text].to_string(), w.start)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn utf16_ranges_become_byte_ranges_with_accents_and_emoji() {
+        // As macOS 27.3 marks it: UTF-16 ranges with the punctuation, the
+        // emoji twice (read as several words), byte offsets of float32.
+        let text = "Olá 😀 mundo, ação é já.";
+        let got = words_of(
+            text,
+            &[
+                mark(0, 3, 0),
+                mark(4, 2, 24_640),
+                mark(4, 2, 62_480),
+                mark(7, 6, 120_560),
+                mark(14, 4, 172_480),
+                mark(19, 1, 209_440),
+                mark(21, 3, 220_000),
+            ],
+            60_000,
+        );
+        assert_eq!(
+            got,
+            [
+                ("Olá".to_string(), 0),
+                ("😀".to_string(), 6_160),
+                ("mundo".to_string(), 30_140),
+                ("ação".to_string(), 43_120),
+                ("é".to_string(), 52_360),
+                ("já".to_string(), 55_000),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_block_the_voice_reads_as_one_word_stays_whole() {
+        // The voice gives a number with its unit (or a money amount) as one
+        // word, spaces included.
+        let text = "Corre a 10 km/h às 14h30, Dr. Silva.";
+        let got = words_of(
+            text,
+            &[
+                mark(0, 5, 0),
+                mark(6, 1, 20_000),
+                mark(8, 7, 34_320),
+                mark(16, 2, 230_120),
+                mark(19, 5, 244_200),
+                // A lone comma, then a word at the same offset.
+                mark(24, 1, 370_040),
+                mark(26, 3, 370_040),
+                mark(30, 6, 409_640),
+            ],
+            200_000,
+        );
+        let words: Vec<_> = got.iter().map(|(w, _)| w.as_str()).collect();
+        assert_eq!(
+            words,
+            ["Corre", "a", "10 km/h", "às", "14h30", "Dr", "Silva"]
+        );
+        let starts: Vec<_> = got.iter().map(|(_, s)| *s).collect();
+        assert!(starts.windows(2).all(|p| p[0] < p[1]), "{starts:?}");
+    }
+
+    #[test]
+    fn cjk_and_hindi_punctuation_is_left_out() {
+        // UTF-16: "世界。" is 0..3, "你好，" is 3..6, "。" alone at 6,
+        // "नमस्ते।" is 7..14.
+        let text = "世界。你好，。नमस्ते।";
+        let got = words_of(
+            text,
+            &[
+                mark(0, 3, 0),
+                mark(3, 3, 4_000),
+                mark(6, 1, 8_000),
+                mark(7, 7, 12_000),
+            ],
+            10_000,
+        );
+        let words: Vec<_> = got.iter().map(|(w, _)| w.as_str()).collect();
+        assert_eq!(words, ["世界", "你好", "नमस्ते"]);
+    }
+
+    #[test]
+    fn a_word_waits_for_the_audio_it_starts_in() {
+        let text = "Um. Dois. Três. Quatro.";
+        let mut times = WordTimes::new(text);
+        let mut got = Vec::new();
+        // The markers come before the audio they cover.
+        times.mark(mark(0, 3, 0));
+        times.mark(mark(4, 5, 43_120));
+        times.audio(10_000, 22_050, &mut |w| got.push(w));
+        assert_eq!(got.len(), 1, "only the first word started");
+        times.audio(1_000, 22_050, &mut |w| got.push(w));
+        assert_eq!(got.len(), 2, "Dois starts at 10780");
+        assert_eq!((got[1].text.clone(), got[1].start), (4..8, 10_780));
+        // A marker for audio already handed over is ready at once, and a
+        // lone period is no word.
+        times.mark(mark(9, 1, 40_000));
+        times.mark(mark(10, 5, 43_600));
+        times.ready(&mut |w| got.push(w));
+        assert_eq!(got.len(), 3);
+        assert_eq!((got[2].text.clone(), got[2].start), (10..15, 10_900));
+        // A marker past the audio, then the end: it closes on the audio.
+        times.mark(mark(16, 7, 1_000_000));
+        times.finish(&mut |w| got.push(w));
+        assert_eq!((got[3].text.clone(), got[3].start), (17..23, 11_000));
+    }
+
+    #[test]
+    fn markers_out_of_range_or_without_audio_give_no_word() {
+        let text = "Um.";
+        // Past the end, and a range that is only punctuation.
+        assert!(words_of(text, &[mark(9, 3, 0), mark(2, 1, 0)], 100).is_empty());
+        // An end past the text closes at the end of the text.
+        assert_eq!(
+            words_of(text, &[mark(0, 40, 0)], 100),
+            [("Um".to_string(), 0)]
+        );
+        // No audio at all: no rate, no word.
+        let mut times = WordTimes::new(text);
+        times.mark(mark(0, 3, 0));
+        let mut got = Vec::new();
+        times.finish(&mut |w| got.push(w));
+        assert!(got.is_empty());
+    }
+
+    #[test]
+    fn word_markers_go_through_the_feed_until_the_end() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let feed = Feed::new(tx);
+        feed.words(Vec::new());
+        feed.words(vec![mark(0, 2, 0)]);
+        feed.audio(vec![0.5], 22_050);
+        assert!(feed.end());
+        feed.words(vec![mark(3, 2, 8)]);
+        let got: Vec<Piece> = rx.try_iter().collect();
+        assert_eq!(
+            got,
+            [
+                Piece::Words(vec![mark(0, 2, 0)]),
+                Piece::Audio(vec![0.5], 22_050),
+                Piece::Done
+            ]
+        );
     }
 
     #[test]
