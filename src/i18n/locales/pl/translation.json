@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Nie udało się przywrócić oryginalnego skrótu",
           "set": "Nie udało się ustawić skrótu: {{error}}",
-          "reset": "Nie udało się zresetować skrótu do wartości domyślnej"
+          "reset": "Nie udało się zresetować skrótu do wartości domyślnej",
+          "inUse": "Ten skrót jest już używany przez inną akcję. Wybierz inny."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Otwórz folder audio",
       "loading": "Wczytywanie historii...",
       "empty": "Brak transkrypcji. Rozpocznij nagrywanie, aby zbudować historię!",
+      "unavailable": "Nie udało się otworzyć historii. Czytanie na głos nadal działa, a szczegóły są w logu.",
       "copyToClipboard": "Kopiuj transkrypcję do schowka",
       "save": "Zapisz transkrypcję",
       "unsave": "Usuń z zapisanych",

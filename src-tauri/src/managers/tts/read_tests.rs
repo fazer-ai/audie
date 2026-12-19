@@ -301,6 +301,9 @@ struct FakeHost {
     chunking: Mutex<Vec<(String, Vec<String>)>>,
     /// Runs once every chunk of a text was synthesized, with its number.
     on_segment_synthesized: Mutex<Option<SegmentHook>>,
+    /// Play/pause requests in order, true to take the key and false to
+    /// release it, kept apart from `events`.
+    play_pause: Mutex<Vec<bool>>,
 }
 
 type SegmentHook = Box<dyn Fn(usize) + Send>;
@@ -315,6 +318,7 @@ impl FakeHost {
             history: None,
             chunking: Mutex::default(),
             on_segment_synthesized: Mutex::default(),
+            play_pause: Mutex::default(),
         }
     }
 
@@ -352,9 +356,13 @@ impl ReadHost for FakeHost {
         self.push(format!("continuation: {pending}"));
     }
 
-    fn register_play_pause(&self) {}
+    fn register_play_pause(&self) {
+        self.play_pause.lock().unwrap().push(true);
+    }
 
-    fn unregister_play_pause(&self) {}
+    fn unregister_play_pause(&self) {
+        self.play_pause.lock().unwrap().push(false);
+    }
 
     fn play_cue(&self, _sound: audio_feedback::SoundType, _keep_going: &dyn Fn() -> bool) {}
 
@@ -799,6 +807,10 @@ fn an_unload_during_a_streamed_continuation_fails_the_read() {
         "{events:?}"
     );
     assert!(events.contains(&"hide".to_string()), "{events:?}");
+    // A read that fails releases play/pause like one that finishes.
+    let play_pause = h.host.play_pause.lock().unwrap().clone();
+    assert_eq!(play_pause.first(), Some(&true), "{play_pause:?}");
+    assert_eq!(play_pause.last(), Some(&false), "{play_pause:?}");
 }
 
 #[test]

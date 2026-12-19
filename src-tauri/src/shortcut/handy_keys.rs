@@ -453,49 +453,6 @@ pub fn init_shortcuts(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Register the play/pause shortcut (called when speaking starts)
-pub fn register_play_pause_shortcut(app: &AppHandle) {
-    #[cfg(target_os = "linux")]
-    {
-        let _ = app;
-        return;
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    {
-        let app_clone = app.clone();
-        tauri::async_runtime::spawn(async move {
-            if let Some(binding) = get_settings(&app_clone).bindings.get("play_pause").cloned() {
-                if let Some(state) = app_clone.try_state::<HandyKeysState>() {
-                    // Ignore error if already registered
-                    let _ = state.register(&binding);
-                }
-            }
-        });
-    }
-}
-
-/// Unregister the play/pause shortcut (called when speaking stops)
-pub fn unregister_play_pause_shortcut(app: &AppHandle) {
-    #[cfg(target_os = "linux")]
-    {
-        let _ = app;
-        return;
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    {
-        let app_clone = app.clone();
-        tauri::async_runtime::spawn(async move {
-            if let Some(binding) = get_settings(&app_clone).bindings.get("play_pause").cloned() {
-                if let Some(state) = app_clone.try_state::<HandyKeysState>() {
-                    let _ = state.unregister(&binding);
-                }
-            }
-        });
-    }
-}
-
 /// Register a shortcut
 pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
     let state = app

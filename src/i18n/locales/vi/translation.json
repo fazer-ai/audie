@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Không thể khôi phục phím tắt gốc",
           "set": "Không thể đặt phím tắt: {{error}}",
-          "reset": "Không thể đặt lại phím tắt về giá trị gốc"
+          "reset": "Không thể đặt lại phím tắt về giá trị gốc",
+          "inUse": "Phím tắt này đã được dùng cho một thao tác khác. Hãy chọn phím tắt khác."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Mở thư mục âm thanh",
       "loading": "Đang tải lịch sử...",
       "empty": "Chưa có văn bản nào được đọc. Sử dụng phím tắt để bắt đầu phát giọng nói!",
+      "unavailable": "Không thể mở lịch sử. Tính năng đọc to vẫn hoạt động, chi tiết có trong nhật ký.",
       "copyToClipboard": "Sao chép văn bản vào clipboard",
       "save": "Lưu mục",
       "unsave": "Xóa khỏi đã lưu",

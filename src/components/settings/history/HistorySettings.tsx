@@ -10,6 +10,13 @@ import { commands, type HistoryEntry } from "@/bindings";
 import { formatDateTime } from "@/utils/dateFormat";
 import { useOsType } from "@/hooks/useOsType";
 
+/**
+ * What the history commands answer when the history database could not be
+ * opened at startup (HISTORY_UNAVAILABLE in src-tauri/src/commands/
+ * history.rs). Reading aloud still works without it.
+ */
+export const HISTORY_UNAVAILABLE = "history-unavailable";
+
 interface OpenHistoryButtonProps {
   onClick: () => void;
   label: string;
@@ -36,6 +43,7 @@ export const HistorySettings: React.FC = () => {
   const osType = useOsType();
   const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
 
   // Loads can answer out of order (one per update event): only the newest
   // one applies.
@@ -44,8 +52,15 @@ export const HistorySettings: React.FC = () => {
     const load = ++loads.current;
     try {
       const result = await commands.getHistoryEntries();
-      if (result.status === "ok" && load === loads.current) {
+      if (load !== loads.current) {
+        return;
+      }
+      if (result.status === "ok") {
         setHistoryEntries(result.data);
+        setUnavailable(false);
+      } else {
+        console.error("Failed to load history entries:", result.error);
+        setUnavailable(result.error === HISTORY_UNAVAILABLE);
       }
     } catch (error) {
       console.error("Failed to load history entries:", error);
@@ -168,14 +183,18 @@ export const HistorySettings: React.FC = () => {
                 {t("settings.history.title")}
               </h2>
             </div>
-            <OpenHistoryButton
-              onClick={openHistoryFolder}
-              label={t("settings.history.openFolder")}
-            />
+            {!unavailable && (
+              <OpenHistoryButton
+                onClick={openHistoryFolder}
+                label={t("settings.history.openFolder")}
+              />
+            )}
           </div>
           <div className="bg-background border border-mid-gray/20 rounded-lg overflow-visible">
             <div className="px-4 py-3 text-center text-text/60">
-              {t("settings.history.empty")}
+              {unavailable
+                ? t("settings.history.unavailable")
+                : t("settings.history.empty")}
             </div>
           </div>
         </div>

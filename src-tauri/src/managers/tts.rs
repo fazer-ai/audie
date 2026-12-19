@@ -1254,6 +1254,9 @@ impl TTSManager {
         }
 
         hide_speaking_overlay(&self.app_handle);
+        // A stopped read never reaches the end of its own loop, which is
+        // where play/pause is otherwise released.
+        crate::shortcut::unregister_play_pause_shortcut(&self.app_handle);
     }
 
     fn wait_for_pending_model_load(&self) -> Result<()> {
@@ -2514,7 +2517,9 @@ fn set_idle_and_cleanup_for_request(
             host.hide_overlay();
         })
         .is_some();
-    if !owned {
+    if owned {
+        host.unregister_play_pause();
+    } else {
         clear_sink_if_owned_by_request(current_sink, request_id);
     }
     owned

@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Échec de la restauration du raccourci original",
           "set": "Échec de la définition du raccourci : {{error}}",
-          "reset": "Échec de la réinitialisation du raccourci à sa valeur d'origine"
+          "reset": "Échec de la réinitialisation du raccourci à sa valeur d'origine",
+          "inUse": "Ce raccourci est déjà utilisé par une autre action. Choisissez-en un autre."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Ouvrir le dossier audio",
       "loading": "Chargement de l'historique...",
       "empty": "Pas encore de texte lu. Utilisez le raccourci pour commencer à parler !",
+      "unavailable": "Impossible d'ouvrir l'historique. La lecture à voix haute fonctionne toujours, et le journal contient les détails.",
       "copyToClipboard": "Copier le texte dans le presse-papiers",
       "save": "Enregistrer l'entrée",
       "unsave": "Retirer des favoris",

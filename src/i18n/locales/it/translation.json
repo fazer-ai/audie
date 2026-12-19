@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Errore nel ripristino della scorciatoia originale",
           "set": "Errore nella configurazione della scorciatoia: {{error}}",
-          "reset": "Errore nella reinizializzazione della scorciatoia al valore originale"
+          "reset": "Errore nella reinizializzazione della scorciatoia al valore originale",
+          "inUse": "Questa scorciatoia è già usata da un'altra azione. Scegline un'altra."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Apri la cartella audio",
       "loading": "Caricamento cronologia...",
       "empty": "Non ci sono ancora trascrizioni. Comincia a registrare per costruire la tua cronologia!",
+      "unavailable": "Impossibile aprire la cronologia. La lettura ad alta voce funziona comunque e il log contiene i dettagli.",
       "copyToClipboard": "Copia la trascrizione negli appunti",
       "save": "Salva la trascrizione",
       "unsave": "Rimuovi dai salvataggi",

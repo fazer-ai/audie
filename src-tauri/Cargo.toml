@@ -125,6 +125,8 @@ gtk = "0.18"
 
 [dev-dependencies]
 tempfile = "3"
+# A mock app, to test the paths that run without a managed state.
+tauri = { version = "2.9.1", features = ["test"] }
 tokio = { version = "1.43.0", features = ["macros", "rt-multi-thread"] }
 minisign-verify = "0.2.4"
 
