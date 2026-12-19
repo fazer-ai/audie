@@ -588,7 +588,6 @@ impl Harness {
             streaming: true,
             limits: STREAMING_CHUNK_LIMITS,
             speed: 1.0,
-            style_index: estimate_kokoro_style_index(&chunks),
             shorten_first_chunk: true,
             reading: remote_reading(),
             companion: Default::default(),

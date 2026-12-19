@@ -33,8 +33,6 @@ pub struct KokoroInferenceParams {
     pub voice: String,
     /// Speech speed multiplier. Range: 0.5–2.0, default 1.0.
     pub speed: f32,
-    /// Override the style vector index. `None` = auto (uses phoneme token count).
-    pub style_index: Option<usize>,
     /// espeak-ng language to phonemize in. `None` = the voice's language.
     pub lang: Option<String>,
 }
@@ -44,7 +42,6 @@ impl Default for KokoroInferenceParams {
         Self {
             voice: "af_heart".to_string(),
             speed: 1.0,
-            style_index: None,
             lang: None,
         }
     }
@@ -183,14 +180,8 @@ impl SynthesisEngine for KokoroEngine {
             }
             p
         });
-        let samples = model.synthesize_text(
-            text,
-            &p.voice,
-            p.speed,
-            p.style_index,
-            &self.espeak,
-            p.lang.as_deref(),
-        )?;
+        let samples =
+            model.synthesize_text(text, &p.voice, p.speed, &self.espeak, p.lang.as_deref())?;
 
         Ok(SynthesisResult {
             samples,

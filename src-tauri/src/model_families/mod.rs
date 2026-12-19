@@ -52,7 +52,6 @@ pub trait SpeechEngine: Send {
         &mut self,
         text: &str,
         voice: &str,
-        style_index: usize,
         speed: f32,
     ) -> Result<SynthesisResult, String>;
 
@@ -65,11 +64,10 @@ pub trait SpeechEngine: Send {
         text: &str,
         voice: &str,
         lang: Option<&str>,
-        style_index: usize,
         speed: f32,
     ) -> Result<SynthesisResult, String> {
         let _ = lang;
-        self.synthesize(text, voice, style_index, speed)
+        self.synthesize(text, voice, speed)
     }
 
     /// Synthesizes `text`, handing audio to `on_audio` (mono samples and
@@ -82,12 +80,11 @@ pub trait SpeechEngine: Send {
         &mut self,
         text: &str,
         voice: &str,
-        style_index: usize,
         speed: f32,
         on_audio: &mut openai_compatible::AudioSink<'_>,
         _control: &StreamControl<'_>,
     ) -> Result<(), String> {
-        let result = self.synthesize(text, voice, style_index, speed)?;
+        let result = self.synthesize(text, voice, speed)?;
         if !result.samples.is_empty() {
             on_audio(result.samples, result.sample_rate);
         }
@@ -104,7 +101,7 @@ pub trait SpeechEngine: Send {
     /// the first real read is fast.
     fn warmup(&mut self) {
         let voice = self.default_voice();
-        let _ = self.synthesize("Hello.", &voice, 0, 1.0);
+        let _ = self.synthesize("Hello.", &voice, 1.0);
     }
 }
 

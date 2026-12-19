@@ -807,7 +807,6 @@ impl SpeechEngine for RemoteEngine {
         &mut self,
         text: &str,
         voice: &str,
-        style_index: usize,
         speed: f32,
     ) -> Result<SynthesisResult, String> {
         let mut samples = Vec::new();
@@ -815,7 +814,6 @@ impl SpeechEngine for RemoteEngine {
         self.synthesize_streaming(
             text,
             voice,
-            style_index,
             speed,
             &mut |piece, rate| {
                 sample_rate = rate;
@@ -833,7 +831,6 @@ impl SpeechEngine for RemoteEngine {
         &mut self,
         text: &str,
         _voice: &str,
-        _style_index: usize,
         speed: f32,
         on_audio: &mut AudioSink<'_>,
         control: &StreamControl<'_>,
@@ -1210,7 +1207,7 @@ mod tests {
             .expect("loads from config.json");
         std::fs::remove_file(&path).unwrap();
         let err = engine
-            .synthesize("oi", "v", 0, 1.0)
+            .synthesize("oi", "v", 1.0)
             .err()
             .expect("must refuse once config.json is gone");
         assert!(err.contains("removed"), "{err}");
@@ -1602,7 +1599,6 @@ mod tests {
         let result = engine.synthesize_streaming(
             "Olá.",
             "v",
-            0,
             1.0,
             &mut |samples, rate| pieces.push((std::time::Instant::now(), samples, rate)),
             &StreamControl {
@@ -1665,7 +1661,6 @@ mod tests {
             let result = engine.synthesize_streaming(
                 "Olá.",
                 "v",
-                0,
                 1.0,
                 &mut |_, _| {
                     handed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1707,7 +1702,6 @@ mod tests {
             let result = engine.synthesize_streaming(
                 "Olá.",
                 "v",
-                0,
                 1.0,
                 &mut |_, _| {
                     handed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1745,7 +1739,6 @@ mod tests {
             let result = engine.synthesize_streaming(
                 "Olá.",
                 "v",
-                0,
                 1.0,
                 &mut |samples, _| {
                     handed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1784,7 +1777,6 @@ mod tests {
         let result = engine.synthesize_streaming(
             "Olá.",
             "v",
-            0,
             1.0,
             &mut |samples, _| {
                 handed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);

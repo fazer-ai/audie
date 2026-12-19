@@ -529,7 +529,6 @@ pub mod macos {
         engine.synthesize_streaming(
             text,
             &voice,
-            0,
             1.0,
             &mut |piece, rate| {
                 pieces += 1;
@@ -602,7 +601,7 @@ pub mod macos {
         fn warmup(&mut self) {
             let voice = self.default_voice();
             if !voice.is_empty() {
-                let _ = self.synthesize("Olá.", &voice, 0, 1.0);
+                let _ = self.synthesize("Olá.", &voice, 1.0);
             }
         }
 
@@ -610,7 +609,6 @@ pub mod macos {
             &mut self,
             text: &str,
             voice: &str,
-            style_index: usize,
             speed: f32,
         ) -> Result<SynthesisResult, String> {
             let mut samples = Vec::new();
@@ -618,7 +616,6 @@ pub mod macos {
             self.synthesize_streaming(
                 text,
                 voice,
-                style_index,
                 speed,
                 &mut |piece, rate| {
                     sample_rate = rate;
@@ -636,7 +633,6 @@ pub mod macos {
             &mut self,
             text: &str,
             voice: &str,
-            _style_index: usize,
             speed: f32,
             on_audio: &mut AudioSink<'_>,
             control: &StreamControl<'_>,
