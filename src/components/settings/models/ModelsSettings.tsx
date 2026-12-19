@@ -260,7 +260,7 @@ export const ModelsSettings: React.FC = () => {
                 onClick={() => setLanguageDropdownOpen(!languageDropdownOpen)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${
                   languageFilter !== "all"
-                    ? "bg-logo-primary/20 text-logo-primary"
+                    ? "bg-logo-primary/20 text-accent-on-tint"
                     : "bg-mid-gray/10 text-text/60 hover:bg-mid-gray/20"
                 }`}
               >
@@ -309,7 +309,7 @@ export const ModelsSettings: React.FC = () => {
                       }}
                       className={`w-full px-3 py-1.5 text-sm text-left transition-colors ${
                         languageFilter === "all"
-                          ? "bg-logo-primary/20 text-logo-primary font-semibold"
+                          ? "bg-logo-primary/20 text-accent-on-tint font-semibold"
                           : "hover:bg-mid-gray/10"
                       }`}
                     >
@@ -326,7 +326,7 @@ export const ModelsSettings: React.FC = () => {
                         }}
                         className={`w-full px-3 py-1.5 text-sm text-left transition-colors ${
                           languageFilter === lang.value
-                            ? "bg-logo-primary/20 text-logo-primary font-semibold"
+                            ? "bg-logo-primary/20 text-accent-on-tint font-semibold"
                             : "hover:bg-mid-gray/10"
                         }`}
                       >
