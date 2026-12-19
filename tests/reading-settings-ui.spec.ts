@@ -98,7 +98,7 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
     await expect(preview).toHaveClass(/hl-style-marker/);
     await expect(preview.locator(".hl-word")).toHaveCSS(
       "background-color",
-      "rgb(90, 169, 255)",
+      "rgb(255, 214, 10)",
     );
   });
 
@@ -110,7 +110,7 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
 
     const group = page.getByRole("radiogroup", { name: "Highlight color" });
     await expect(group.getByRole("radio")).toHaveCount(6);
-    await expect(group.getByRole("radio", { name: "Blue" })).toHaveAttribute(
+    await expect(group.getByRole("radio", { name: "Yellow" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -152,18 +152,18 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
     await openGeneral(page);
 
     const group = page.getByRole("radiogroup", { name: "Highlight color" });
-    await group.getByRole("radio", { name: "Blue" }).focus();
+    await group.getByRole("radio", { name: "Yellow" }).focus();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await expect(group.getByRole("radio", { name: "Pink" })).toBeFocused();
-    await expect(group.getByRole("radio", { name: "Pink" })).toHaveAttribute(
+    await expect(group.getByRole("radio", { name: "Orange" })).toBeFocused();
+    await expect(group.getByRole("radio", { name: "Orange" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     await expect
       .poll(() => commandArgs(page, "change_word_highlight_color_setting"))
-      .toEqual([{ color: "yellow" }, { color: "green" }, { color: "pink" }]);
+      .toEqual([{ color: "green" }, { color: "pink" }, { color: "orange" }]);
   });
 
   test("the preview moves the lit word through the sentence", async ({
@@ -247,7 +247,7 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
   test("screenshots of the settings group", async ({ page }) => {
     test.skip(!shotsDir, "set READING_SHOTS_DIR to save them");
     for (const [name, settings, scheme] of [
-      ["settings-underline-blue-light", {}, "light"],
+      ["settings-underline-yellow-light", {}, "light"],
       [
         "settings-marker-yellow-dark",
         { word_highlight_style: "marker", word_highlight_color: "yellow" },

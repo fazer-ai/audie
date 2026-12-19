@@ -282,6 +282,18 @@ async changeWordHighlightColorSetting(color: string) : Promise<Result<null, stri
 }
 },
 /**
+ * Draws the highlight over the source app (macOS). Tells the open views,
+ * so a read in progress follows the change.
+ */
+async changeInPlaceHighlightSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_in_place_highlight_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Start key recording mode
  */
 async startHandyKeysRecording(bindingId: string) : Promise<Result<null, string>> {
@@ -953,11 +965,13 @@ async isLaptop() : Promise<Result<boolean, string>> {
 
 
 export const events = __makeEvents__<{
+inPlaceHighlight: InPlaceHighlight,
 readingChunk: ChunkTimeline,
 readingEnded: ReadingEnded,
 readingProgress: ReadingProgress,
 readingSegment: ReadingSegment
 }>({
+inPlaceHighlight: "in-place-highlight",
 readingChunk: "reading-chunk",
 readingEnded: "reading-ended",
 readingProgress: "reading-progress",
@@ -1048,7 +1062,13 @@ word_highlight_style?: WordHighlightStyle;
 /**
  * The color of the word highlight.
  */
-word_highlight_color?: WordHighlightColor }
+word_highlight_color?: WordHighlightColor; 
+/**
+ * On macOS, draw the highlight over the text in the app it was
+ * selected from, when that app allows it (see `in_place`). Off, or
+ * where it cannot be drawn, the overlay shows the text.
+ */
+in_place_highlight?: boolean }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 /**
  * Audio format requested from the server.
@@ -1146,6 +1166,11 @@ export type ImplementationChangeResult = { success: boolean;
  * List of binding IDs that were reset to defaults due to incompatibility
  */
 reset_bindings: string[] }
+/**
+ * Whether the read's highlight is drawn over the source app. The overlay
+ * shows only its controls while `active`, and the text otherwise.
+ */
+export type InPlaceHighlight = { read_id: number; active: boolean }
 export type KeyboardImplementation = "tauri" | "handy_keys"
 /**
  * A language the app reads: the languages Kokoro has voices for.
@@ -1389,7 +1414,9 @@ export type Voice = { id: string; name?: string; language?: string }
  * The color of the word highlight, from a fixed palette. Each color has
  * its values per surface in `src/lib/reading/highlightStyle.ts`, chosen
  * so the text on a marker fill keeps 4.5:1. A free color could not
- * promise that.
+ * promise that. Yellow, the classic highlighter, is the default: the
+ * text read in place stays selected, and the system selection is blue by
+ * default, so a blue marker would vanish into it. A saved color stays.
  */
 export type WordHighlightColor = "blue" | "yellow" | "green" | "pink" | "orange" | "purple"
 /**

@@ -1012,6 +1012,19 @@ pub fn change_word_highlight_color_setting(app: AppHandle, color: String) -> Res
     Ok(())
 }
 
+/// Draws the highlight over the source app (macOS). Tells the open views,
+/// so a read in progress follows the change.
+#[tauri::command]
+#[specta::specta]
+pub fn change_in_place_highlight_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    settings::update_settings(&app, |s| s.in_place_highlight = enabled);
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({ "setting": "in_place_highlight", "value": enabled }),
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod play_pause_tests {
     use super::{play_pause_steps, KeyboardImplementation, PlayPauseSteps};

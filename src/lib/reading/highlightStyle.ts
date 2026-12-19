@@ -22,7 +22,12 @@ export const HIGHLIGHT_COLORS: readonly WordHighlightColor[] = [
 ];
 
 export const DEFAULT_HIGHLIGHT_STYLE: WordHighlightStyle = "underline";
-export const DEFAULT_HIGHLIGHT_COLOR: WordHighlightColor = "blue";
+/**
+ * Yellow, the classic highlighter: the source text stays selected while
+ * it is read in place, and the system selection is blue by default, so a
+ * blue marker would vanish into it.
+ */
+export const DEFAULT_HIGHLIGHT_COLOR: WordHighlightColor = "yellow";
 
 /**
  * The surface the text sits on: the overlay is always dark, the reading
@@ -30,43 +35,42 @@ export const DEFAULT_HIGHLIGHT_COLOR: WordHighlightColor = "blue";
  */
 export type ReadingSurface = "dark" | "light";
 
-/** The colors of one palette entry on one surface, all opaque. */
+/**
+ * The colors of one palette entry on one surface, all opaque. Every word
+ * gets the same look, timed by the engine or estimated: one strong
+ * highlight reads clearer than two strengths of it (Gabriel's decision,
+ * 19/12/2026). The timing source stays in the data only.
+ */
 export interface SurfaceColors {
-  /** Under a word timed by the engine. Half of it under an estimated one. */
+  /** Under the word. */
   underline: string;
-  /** Marker fill behind a word timed by the engine. */
+  /** Marker fill behind the word. */
   marker: string;
   /** Text on `marker`. */
   markerText: string;
-  /** Lighter marker fill behind an estimated word. */
-  markerEstimated: string;
-  /** Text on `markerEstimated`. */
-  markerEstimatedText: string;
 }
 
 /**
- * What each surface looks like under the lit sentence, where the word is,
- * and its ordinary text color. The palette's contrast is checked against
- * these (tests/unit/highlightStyle.test.ts).
+ * The background each surface puts behind the word, and its ordinary text
+ * color. The palette's contrast is checked against these
+ * (tests/unit/highlightStyle.test.ts). The sentence being read has no
+ * background of its own.
  */
 export const SURFACES: Record<
   ReadingSurface,
-  { sentence: string; text: string }
+  { background: string; text: string }
 > = {
-  // The overlay: rgba(15, 15, 20, 0.92) with rgba(255, 255, 255, 0.12) on
-  // top for the sentence, over a black desktop (the darkest case).
-  dark: { sentence: "#2b2b2f", text: "#ffffff" },
-  // App.css light theme: --color-background with a faint gray sentence.
-  light: { sentence: "#ececec", text: "#0f0f0f" },
+  // The lightest dark surface: App.css dark theme --color-background (the
+  // overlay is darker still).
+  dark: { background: "#2c2c2e", text: "#ffffff" },
+  // App.css light theme --color-background.
+  light: { background: "#fbfbfb", text: "#0f0f0f" },
 };
-
-/** How much of the marker color the estimated fill keeps. */
-const ESTIMATED_MARKER_SHARE = { dark: 0.4, light: 0.6 } as const;
 
 const DARK_MARKER_TEXT = "#111114";
 const LIGHT_MARKER_TEXT = "#0f0f0f";
 
-/** Underline and marker per color, before the estimated fill is derived. */
+/** Underline and marker per color. */
 const BASE: Record<
   WordHighlightColor,
   Record<ReadingSurface, { underline: string; marker: string }>
@@ -128,12 +132,6 @@ function surfaceColors(
     underline: base.underline,
     marker: base.marker,
     markerText: surface === "dark" ? DARK_MARKER_TEXT : LIGHT_MARKER_TEXT,
-    markerEstimated: mix(
-      base.marker,
-      SURFACES[surface].sentence,
-      ESTIMATED_MARKER_SHARE[surface],
-    ),
-    markerEstimatedText: SURFACES[surface].text,
   };
 }
 
@@ -154,7 +152,10 @@ export const PALETTE: Record<
  * Drawing over another app's text, from a word's rectangle only (AX word
  * bounds in a click-through window). That text cannot be recolored, so
  * the marker is a translucent fill laid over it, and the underline is a
- * bar under the rectangle. `surface` is the app's appearance.
+ * bar under the rectangle. `surface` is the app's appearance. Only the
+ * word is drawn, with no sentence shading. With no word to place (word
+ * highlight off, or a chunk rewritten by the LLM), the sentence's lines
+ * take the fill instead, as the one highlight.
  */
 export interface InPlaceColors {
   /** Fill color of the marker, opaque, drawn at `fillAlpha`. */
@@ -162,13 +163,23 @@ export interface InPlaceColors {
   fillAlpha: number;
   /** `fill` at `fillAlpha`, ready for CSS or a canvas. */
   fillRgba: string;
-  /** Alpha of the fill for an estimated word: lighter. */
-  fillAlphaEstimated: number;
   underline: string;
   /** Thickness of the underline bar, in CSS pixels. */
   underlineThickness: number;
-  /** Alpha of the underline bar for an estimated word. */
-  underlineAlphaEstimated: number;
+  /**
+   * The source text stays selected while it is read. When the system
+   * selection color is close in hue to `fill`, or the fill laid over it
+   * barely changes its brightness (every fill over a light selection), the
+   * fill gets a two tone outline so it does not vanish into the selection
+   * (`needs_outline` in src-tauri/src/in_place/geometry.rs): `outlineInner` on
+   * its edge and `outlineOuter` around that. One of the two stands out
+   * whatever the app draws under it, a light page in a dark system
+   * included, which the panel cannot see.
+   */
+  outlineInner: string;
+  outlineOuter: string;
+  /** Width of each tone of the outline, in points. */
+  outlineWidth: number;
 }
 
 /**
@@ -186,6 +197,8 @@ export const APP_SURFACES: Record<
 
 const IN_PLACE_FILL_ALPHA = { dark: 0.35, light: 0.4 } as const;
 const IN_PLACE_UNDERLINE_THICKNESS = 3;
+const IN_PLACE_OUTLINE_WIDTH = 1;
+const IN_PLACE_OUTLINE = { inner: "#1d1d1f", outer: "#ffffff" } as const;
 
 function inPlaceColors(
   color: WordHighlightColor,
@@ -201,10 +214,11 @@ function inPlaceColors(
     fill,
     fillAlpha,
     fillRgba: `rgba(${r}, ${g}, ${b}, ${fillAlpha})`,
-    fillAlphaEstimated: fillAlpha / 2,
     underline: BASE[color][surface].underline,
     underlineThickness: IN_PLACE_UNDERLINE_THICKNESS,
-    underlineAlphaEstimated: 0.5,
+    outlineInner: IN_PLACE_OUTLINE.inner,
+    outlineOuter: IN_PLACE_OUTLINE.outer,
+    outlineWidth: IN_PLACE_OUTLINE_WIDTH,
   };
 }
 
@@ -242,22 +256,16 @@ export function highlightStyleClass(style: WordHighlightStyle): string {
 
 /**
  * The CSS variables the lit text reads, for a color on a surface.
- * Translucent values are written as rgba() so no view needs color-mix(),
- * which the WebKit of macOS 13.0 lacks.
  */
 export function highlightVariables(
   color: WordHighlightColor,
   surface: ReadingSurface,
 ): Record<string, string> {
   const colors = PALETTE[highlightColorOf(color)][surface];
-  const [r, g, b] = hexToRgb(colors.underline);
   return {
     "--hl-underline": colors.underline,
-    "--hl-underline-estimated": `rgba(${r}, ${g}, ${b}, 0.5)`,
     "--hl-marker": colors.marker,
     "--hl-marker-text": colors.markerText,
-    "--hl-marker-estimated": colors.markerEstimated,
-    "--hl-marker-estimated-text": colors.markerEstimatedText,
   };
 }
 

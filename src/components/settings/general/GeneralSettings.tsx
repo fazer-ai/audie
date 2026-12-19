@@ -11,6 +11,7 @@ import { ShowCloseButton } from "../ShowCloseButton";
 import { WordHighlight } from "../WordHighlight";
 import { ReadingWindowMode } from "../ReadingWindowMode";
 import { WordHighlightLook } from "../WordHighlightLook";
+import { InPlaceHighlight } from "../InPlaceHighlight";
 
 export const GeneralSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -30,6 +31,7 @@ export const GeneralSettings: React.FC = () => {
       <SettingsGroup title={t("settings.reading.title")}>
         <WordHighlight descriptionMode="tooltip" grouped={true} />
         <WordHighlightLook grouped={true} />
+        <InPlaceHighlight descriptionMode="tooltip" grouped={true} />
         <ReadingWindowMode descriptionMode="tooltip" grouped={true} />
       </SettingsGroup>
       <SettingsGroup title={t("settings.sound.title")}>

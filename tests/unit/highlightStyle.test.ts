@@ -28,28 +28,20 @@ describe("highlight palette contrast (WCAG 2)", () => {
   for (const color of HIGHLIGHT_COLORS) {
     for (const surface of surfaces) {
       const colors = PALETTE[color][surface];
-      const { sentence } = SURFACES[surface];
+      const { background } = SURFACES[surface];
 
       test(`${color} on ${surface}: text on the marker keeps 4.5:1`, () => {
         expect(contrast(colors.markerText, colors.marker)).toBeGreaterThan(4.5);
+      });
+
+      test(`${color} on ${surface}: the underline shows on the surface (3:1)`, () => {
+        expect(contrast(colors.underline, background)).toBeGreaterThan(3);
+      });
+
+      test(`${color} on ${surface}: the marker stands out of the surface`, () => {
         expect(
-          contrast(colors.markerEstimatedText, colors.markerEstimated),
-        ).toBeGreaterThan(4.5);
-      });
-
-      test(`${color} on ${surface}: the underline shows on the sentence (3:1)`, () => {
-        expect(contrast(colors.underline, sentence)).toBeGreaterThan(3);
-      });
-
-      test(`${color} on ${surface}: the estimated fill sits between the sentence and the marker`, () => {
-        const [lo, hi] = [luminance(sentence), luminance(colors.marker)].sort(
-          (a, b) => a - b,
-        );
-        const estimated = luminance(colors.markerEstimated);
-        expect(estimated).toBeGreaterThan(lo);
-        expect(estimated).toBeLessThan(hi);
-        expect(colors.markerEstimated).not.toBe(colors.marker);
-        expect(colors.markerEstimated).not.toBe(sentence);
+          Math.abs(luminance(colors.marker) - luminance(background)),
+        ).toBeGreaterThan(0.1);
       });
     }
   }
@@ -79,11 +71,9 @@ describe("highlight drawn in place over another app's text", () => {
 
       test(`${color} in a ${surface} app: the text under the fill keeps 4.5:1`, () => {
         // The fill lies over the text and its background alike.
-        for (const alpha of [colors.fillAlpha, colors.fillAlphaEstimated]) {
-          const text = mix(colors.fill, app.text, alpha);
-          const background = mix(colors.fill, app.background, alpha);
-          expect(contrast(text, background)).toBeGreaterThan(4.5);
-        }
+        const text = mix(colors.fill, app.text, colors.fillAlpha);
+        const background = mix(colors.fill, app.background, colors.fillAlpha);
+        expect(contrast(text, background)).toBeGreaterThan(4.5);
       });
 
       test(`${color} in a ${surface} app: the fill and the underline show`, () => {
@@ -91,10 +81,27 @@ describe("highlight drawn in place over another app's text", () => {
         expect(contrast(filled, app.background)).toBeGreaterThan(1.1);
         expect(colors.fillAlpha).toBeGreaterThan(0);
         expect(colors.fillAlpha).toBeLessThan(0.5);
-        expect(colors.fillAlphaEstimated).toBeLessThan(colors.fillAlpha);
         expect(contrast(colors.underline, app.background)).toBeGreaterThan(3);
         expect(colors.underlineThickness).toBeGreaterThanOrEqual(2);
-        expect(colors.underlineAlphaEstimated).toBeLessThan(1);
+      });
+
+      test(`${color} in a ${surface} app: one tone of the outline stands out of any selection`, () => {
+        // Over a selection of a close hue the fill gets a dark and a light
+        // ring, 2 points in all: whatever the selection under it, one of
+        // the two keeps 3:1 against it.
+        expect(
+          contrast(colors.outlineInner, colors.outlineOuter),
+        ).toBeGreaterThan(15);
+        for (const selection of ["#b3d7ff", "#3f638b", "#ffe566", "#4a4a4a"]) {
+          expect(
+            Math.max(
+              contrast(colors.outlineInner, selection),
+              contrast(colors.outlineOuter, selection),
+            ),
+          ).toBeGreaterThan(3);
+        }
+        expect(colors.outlineWidth * 2).toBeGreaterThanOrEqual(1.5);
+        expect(colors.outlineWidth * 2).toBeLessThanOrEqual(2);
       });
 
       test(`${color} in a ${surface} app: fillRgba is the fill at its alpha`, () => {
@@ -132,8 +139,9 @@ describe("highlight style mapping", () => {
     expect(highlightStyleOf("glow")).toBe("underline");
     expect(highlightStyleOf(undefined)).toBe("underline");
     expect(highlightColorOf("pink")).toBe("pink");
-    expect(highlightColorOf("#ff00ff")).toBe("blue");
-    expect(highlightColorOf(null)).toBe("blue");
+    expect(highlightColorOf("blue")).toBe("blue");
+    expect(highlightColorOf("#ff00ff")).toBe("yellow");
+    expect(highlightColorOf(null)).toBe("yellow");
   });
 
   test("the horizontal arrows flip in a right to left layout", () => {
@@ -155,11 +163,8 @@ describe("highlight style mapping", () => {
     const dark = highlightVariables("yellow", "dark");
     expect(dark).toEqual({
       "--hl-underline": PALETTE.yellow.dark.underline,
-      "--hl-underline-estimated": "rgba(255, 214, 10, 0.5)",
       "--hl-marker": PALETTE.yellow.dark.marker,
       "--hl-marker-text": PALETTE.yellow.dark.markerText,
-      "--hl-marker-estimated": PALETTE.yellow.dark.markerEstimated,
-      "--hl-marker-estimated-text": PALETTE.yellow.dark.markerEstimatedText,
     });
     const light = highlightVariables("yellow", "light");
     expect(light["--hl-marker"]).toBe(PALETTE.yellow.light.marker);
@@ -186,7 +191,7 @@ describe("highlight style mapping", () => {
     );
   });
 
-  test("without style props, HighlightedText is today's blue underline on dark", () => {
+  test("without style props, HighlightedText is a yellow underline on dark", () => {
     const html = renderToStaticMarkup(
       createElement(HighlightedText, {
         text: "Uma frase.",
@@ -196,7 +201,7 @@ describe("highlight style mapping", () => {
       }),
     );
     expect(html).toContain('class="hl-root hl-style-underline"');
-    expect(html).toContain("--hl-underline:#409cff");
+    expect(html).toContain(`--hl-underline:${PALETTE.yellow.dark.underline}`);
   });
 
   test("the lit text CSS does not depend on color-mix()", () => {
@@ -205,12 +210,39 @@ describe("highlight style mapping", () => {
       "utf8",
     );
     expect(css).not.toMatch(/color-mix\(\s*in/);
-    expect(css).toContain(".hl-style-marker .hl-word-engine");
+    expect(css).toContain(".hl-style-marker .hl-word");
     // Text and fill colors change at once in every style, never through
     // a fade where both have the same brightness.
     const base = css.match(/\.hl-text\s*\{([^}]*)\}/);
     expect(base?.[1]).toContain("opacity");
     expect(base?.[1]).not.toMatch(/(^|[\s,])(color|background-color)\s/);
-    expect(css).toContain(".hl-style-marker .hl-word-estimated");
+    // One look for every word: nothing tells an estimated word apart, and
+    // the sentence has no background.
+    expect(css).not.toMatch(/estimated|engine/);
+    expect(css).not.toMatch(/\.hl-sentence/);
+  });
+});
+
+describe("the in-place palette the native panel reads", () => {
+  test("src-tauri/src/in_place/palette.json is IN_PLACE_PALETTE", () => {
+    const json = JSON.parse(
+      readFileSync(
+        join(import.meta.dir, "../../src-tauri/src/in_place/palette.json"),
+        "utf8",
+      ),
+    );
+    const expected = Object.fromEntries(
+      HIGHLIGHT_COLORS.map((color) => [
+        color,
+        Object.fromEntries(
+          surfaces.map((surface) => {
+            const { fillRgba: _css, ...rest } =
+              IN_PLACE_PALETTE[color][surface];
+            return [surface, rest];
+          }),
+        ),
+      ]),
+    );
+    expect(json).toEqual(expected);
   });
 });

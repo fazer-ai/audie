@@ -79,14 +79,14 @@ pub fn align_words(src: &str, dst: &str) -> Option<OffsetMap> {
     map.verify(src, dst).then_some(map)
 }
 
-struct Token {
-    range: Range<usize>,
-    key: String,
+pub(crate) struct Token {
+    pub(crate) range: Range<usize>,
+    pub(crate) key: String,
 }
 
 /// The alphanumeric runs of `text`, each with a key folded for comparison:
 /// lowercase, without combining marks.
-fn tokens(text: &str) -> Vec<Token> {
+pub(crate) fn tokens(text: &str) -> Vec<Token> {
     let mut out = Vec::new();
     let mut start = None;
     let mut push = |start: usize, end: usize| {
@@ -119,7 +119,7 @@ fn tokens(text: &str) -> Vec<Token> {
 
 /// Index pairs of a longest common subsequence of the two token lists, in
 /// order. `None` when the lists are too long to compare.
-fn common_tokens(a: &[Token], b: &[Token]) -> Option<Vec<(usize, usize)>> {
+pub(crate) fn common_tokens(a: &[Token], b: &[Token]) -> Option<Vec<(usize, usize)>> {
     let (n, m) = (a.len(), b.len());
     if n.checked_mul(m)? > MAX_CELLS {
         return None;
@@ -154,7 +154,13 @@ fn common_tokens(a: &[Token], b: &[Token]) -> Option<Vec<(usize, usize)>> {
 
 /// Pushes the edit from `src[s]` to `dst[d]` without the text both share at
 /// the start and at the end, or nothing when they are equal.
-fn push_difference(src: &str, dst: &str, s: Range<usize>, d: Range<usize>, edits: &mut Vec<Edit>) {
+pub(crate) fn push_difference(
+    src: &str,
+    dst: &str,
+    s: Range<usize>,
+    d: Range<usize>,
+    edits: &mut Vec<Edit>,
+) {
     let (a, b) = (&src[s.clone()], &dst[d.clone()]);
     if a == b {
         return;

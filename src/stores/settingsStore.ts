@@ -111,6 +111,8 @@ const settingUpdaters: {
     commands.changeWordHighlightStyleSetting(value as string),
   word_highlight_color: (value) =>
     commands.changeWordHighlightColorSetting(value as string),
+  in_place_highlight: (value) =>
+    commands.changeInPlaceHighlightSetting(value as boolean),
 };
 
 export const useSettingsStore = create<SettingsStore>()(

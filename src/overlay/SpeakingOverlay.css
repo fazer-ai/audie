@@ -133,6 +133,20 @@
   align-items: center;
 }
 
+/* The highlight is drawn over the source app: only the controls show. */
+.speaking-overlay.speaking-state.in-place {
+  width: 112px;
+}
+
+.speaking-overlay.in-place .speaking-text-section {
+  display: none;
+}
+
+.speaking-overlay.in-place .speaking-controls {
+  border-inline-start: none;
+  margin: 0 auto;
+}
+
 /* ── Speaking layer layout ── */
 .speaking-layer {
   width: 100%;

@@ -47,7 +47,7 @@ export const defaultSettings = {
   word_highlight: true,
   reading_window_mode: "manual",
   word_highlight_style: "underline",
-  word_highlight_color: "blue",
+  word_highlight_color: "yellow",
 };
 
 export type InvokeCall = { cmd: string; args: unknown };

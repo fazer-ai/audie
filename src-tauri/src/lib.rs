@@ -7,6 +7,7 @@ mod cli;
 mod commands;
 mod helpers;
 mod hosted;
+mod in_place;
 mod input;
 mod language;
 mod managers;
@@ -348,6 +349,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         timeline::ChunkTimeline,
         timeline::ReadingProgress,
         timeline::ReadingEnded,
+        in_place::InPlaceHighlight,
     ]);
     builder.commands(collect_commands![
         shortcut::change_binding,
@@ -381,6 +383,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         shortcut::change_reading_window_mode_setting,
         shortcut::change_word_highlight_style_setting,
         shortcut::change_word_highlight_color_setting,
+        shortcut::change_in_place_highlight_setting,
         shortcut::handy_keys::start_handy_keys_recording,
         shortcut::handy_keys::stop_handy_keys_recording,
         trigger_update_check,

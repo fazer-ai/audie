@@ -140,11 +140,6 @@ async function shot(page: Page, name: string) {
     .screenshot({ path: `${shotsDir}/${name}.png` });
 }
 
-const css = (page: Page, prop: string) =>
-  page
-    .locator(".hl-word")
-    .evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
-
 test.describe("Overlay highlight style (mocked Tauri backend)", () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -166,7 +161,7 @@ test.describe("Overlay highlight style (mocked Tauri backend)", () => {
     await expect(word).toHaveCSS("border-top-left-radius", "3px");
   });
 
-  test("an estimated word gets a lighter fill and keeps light text", async ({
+  test("an estimated word gets the same marker as an engine word", async ({
     page,
   }) => {
     await mockEvents(page, {
@@ -175,11 +170,9 @@ test.describe("Overlay highlight style (mocked Tauri backend)", () => {
     });
     await startRead(page, "estimated");
     const word = page.locator(".hl-word");
-    await expect(word).toHaveClass(/hl-word-estimated/);
-    const fill = await css(page, "background-color");
-    expect(fill).not.toBe("rgb(255, 214, 10)");
-    expect(fill).not.toBe("rgba(0, 0, 0, 0)");
-    await expect(word).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(word).toHaveAttribute("data-source", "estimated");
+    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
+    await expect(word).toHaveCSS("color", "rgb(17, 17, 20)");
   });
 
   test("a change in Settings restyles the read in progress", async ({
@@ -188,11 +181,9 @@ test.describe("Overlay highlight style (mocked Tauri backend)", () => {
     await mockEvents(page, {});
     await startRead(page);
     const word = page.locator(".hl-word");
-    await expect(word).toHaveCSS("text-decoration-color", "rgb(64, 156, 255)");
-    await expect(word).toHaveCSS(
-      "background-color",
-      "rgba(255, 255, 255, 0.12)",
-    );
+    // Yellow by default, and no sentence shading under the word.
+    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
+    await expect(word).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     await emit(page, "settings-changed", {
       setting: "word_highlight_color",
@@ -212,13 +203,13 @@ test.describe("Overlay highlight style (mocked Tauri backend)", () => {
       setting: "word_highlight_color",
       value: "#ff00ff",
     });
-    await expect(word).toHaveCSS("background-color", "rgb(90, 169, 255)");
+    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
     // Other settings leave the look alone.
     await emit(page, "settings-changed", {
       setting: "debug_mode",
       value: true,
     });
-    await expect(word).toHaveCSS("background-color", "rgb(90, 169, 255)");
+    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
   });
 
   test("screenshots of each style in several colors", async ({ page }) => {
@@ -250,7 +241,10 @@ test.describe("Overlay highlight style (mocked Tauri backend)", () => {
       value: "green",
     });
     await emit(page, "reading-chunk", { ...chunk("estimated"), revision: 2 });
-    await expect(page.locator(".hl-word")).toHaveClass(/hl-word-estimated/);
+    await expect(page.locator(".hl-word")).toHaveAttribute(
+      "data-source",
+      "estimated",
+    );
     for (const style of ["underline", "marker"]) {
       await emit(page, "settings-changed", {
         setting: "word_highlight_style",

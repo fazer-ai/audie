@@ -46,19 +46,17 @@ describe("highlighted text", () => {
     expect(text).toBe(TEXT);
   });
 
-  test("an estimated word is styled apart from an engine word", () => {
+  test("an estimated word looks the same as an engine word", () => {
     const engine = render("engine");
     const estimated = render("estimated");
-    expect(engine).toContain(
-      'class="hl-text hl-sentence hl-word hl-word-engine"',
-    );
-    expect(estimated).toContain(
-      'class="hl-text hl-sentence hl-word hl-word-estimated"',
-    );
-    expect(engine).not.toContain("hl-word-estimated");
-    expect(estimated).not.toContain("hl-word-engine");
+    // The same classes, the source kept only as data.
+    const word = 'class="hl-text hl-sentence hl-word"';
+    expect(engine).toContain(word);
+    expect(estimated).toContain(word);
+    expect(engine).toContain('data-source="engine"');
+    expect(estimated).toContain('data-source="estimated"');
 
-    // And the two classes do not look the same.
+    // And the CSS has one rule for every word, and no sentence shading.
     const css = readFileSync(
       new URL(
         "../../src/components/reading/HighlightedText.css",
@@ -66,19 +64,11 @@ describe("highlighted text", () => {
       ),
       "utf8",
     );
+    expect(css).not.toMatch(/hl-word-(engine|estimated)/);
+    expect(css).not.toMatch(/\.hl-sentence/);
     const rule = (name: string) =>
       css.match(new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`))?.[1].trim();
-    expect(rule("hl-word-engine")).toBeTruthy();
-    expect(rule("hl-word-estimated")).toBeTruthy();
-    expect(rule("hl-word-engine")).not.toBe(rule("hl-word-estimated"));
-    expect(rule("hl-word-engine")).toContain("var(--hl-underline");
-    expect(rule("hl-word-estimated")).toMatch(
-      /var\(\s*--hl-underline-estimated/,
-    );
-    // The palette writes the estimated underline as rgba(), so no
-    // color-mix() is needed, which the WebKit of macOS 13.0 lacks.
-    expect(css).not.toMatch(/color-mix\(\s*in/);
-    expect(rule("hl-word-estimated")).not.toMatch(/(^|[;\s])color:/);
+    expect(rule("hl-word")).toContain("var(--hl-underline");
   });
 
   test("with word highlighting off, no word is lit", () => {

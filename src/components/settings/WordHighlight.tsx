@@ -8,7 +8,7 @@ interface WordHighlightProps {
   grouped?: boolean;
 }
 
-/** Highlights the word being read, besides the sentence. */
+/** Highlights the word being read. */
 export const WordHighlight: React.FC<WordHighlightProps> = React.memo(
   ({ descriptionMode = "tooltip", grouped = false }) => {
     const { t } = useTranslation();

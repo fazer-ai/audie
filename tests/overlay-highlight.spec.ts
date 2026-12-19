@@ -236,13 +236,17 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     await expect(page.locator(".reading-lines")).toHaveCount(0);
   });
 
-  test("the sentence being read is lit, the text before it dimmed", async ({
+  test("the sentence being read has no shading, the text before it is dimmed", async ({
     page,
   }) => {
     await startRead(page);
     for (const c of chunks("none")) await emit(page, "reading-chunk", c);
     await seek(page, 41);
     await expect(page.locator(".hl-sentence")).toHaveText(S2);
+    await expect(page.locator(".hl-sentence")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
     await expect(page.locator(".hl-before")).toHaveText(`${S1} `);
     await expect(page.locator(".hl-word")).toHaveCount(0);
     // overlay-text no longer drives the text once a segment arrived.
@@ -257,24 +261,23 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     await seek(page, 40 + 1.5);
     const word = page.locator(".hl-word");
     await expect(word).toHaveText("palavra");
-    await expect(word).toHaveClass(/hl-word-engine/);
+    await expect(word).toHaveAttribute("data-source", "engine");
     await expect(word).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(word).toHaveCSS("text-decoration-color", "rgb(64, 156, 255)");
+    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
     await shot(page, "2-palavra-motor");
   });
 
-  test("an estimated word only gets a fainter underline", async ({ page }) => {
+  test("an estimated word looks the same as an engine word", async ({
+    page,
+  }) => {
     await startRead(page);
     for (const c of chunks("estimated")) await emit(page, "reading-chunk", c);
     await seek(page, 40 + 1.5);
     const word = page.locator(".hl-word");
     await expect(word).toHaveText("palavra");
-    await expect(word).toHaveClass(/hl-word-estimated/);
-    await expect(word).toHaveCSS("color", "rgba(255, 255, 255, 0.92)");
-    const underline = await word.evaluate(
-      (el) => getComputedStyle(el).textDecorationColor,
-    );
-    expect(underline).not.toBe("rgb(64, 156, 255)");
+    await expect(word).toHaveAttribute("data-source", "estimated");
+    await expect(word).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
     await shot(page, "3-palavra-estimada");
   });
 
@@ -313,10 +316,16 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     const [first] = chunks("estimated");
     await emit(page, "reading-chunk", first);
     await seek(page, 1.5);
-    await expect(page.locator(".hl-word")).toHaveClass(/hl-word-estimated/);
+    await expect(page.locator(".hl-word")).toHaveAttribute(
+      "data-source",
+      "estimated",
+    );
     const [engine] = chunks("engine");
     await emit(page, "reading-chunk", { ...engine, revision: 2 });
-    await expect(page.locator(".hl-word")).toHaveClass(/hl-word-engine/);
+    await expect(page.locator(".hl-word")).toHaveAttribute(
+      "data-source",
+      "engine",
+    );
   });
 
   test("the window keeps the line being read as the second of three", async ({

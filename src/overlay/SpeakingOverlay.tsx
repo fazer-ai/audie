@@ -72,6 +72,9 @@ const SpeakingOverlay: React.FC = () => {
   const timelineRef = useRef(new ReadingTimeline());
   const clockRef = useRef(new ReadingClock());
   const [reading, setReading] = useState<ReadingView | null>(null);
+  // The read whose highlight is drawn over the source app (macOS): the
+  // overlay then shows only its controls, not the text.
+  const [inPlaceRead, setInPlaceRead] = useState<number | null>(null);
   // Suppresses size transitions when the overlay reappears after being
   // hidden, so it snaps to the correct size instantly instead of animating
   // from the previous state's dimensions.
@@ -169,6 +172,7 @@ const SpeakingOverlay: React.FC = () => {
           setSpeakingPaused(false);
           setIsTogglingPause(false);
           setContinuing(false);
+          setInPlaceRead(null);
         }
 
         setState(payload.state);
@@ -191,7 +195,15 @@ const SpeakingOverlay: React.FC = () => {
         setIsVisible(false);
         setContinuing(false);
         wasVisibleRef.current = false;
+        setInPlaceRead(null);
         resetReading();
+      });
+
+      const unlistenInPlace = await events.inPlaceHighlight.listen((event) => {
+        const { read_id, active } = event.payload;
+        setInPlaceRead((current) =>
+          active ? read_id : current === read_id ? null : current,
+        );
       });
 
       const unlistenSegment = await events.readingSegment.listen((event) => {
@@ -249,6 +261,7 @@ const SpeakingOverlay: React.FC = () => {
       return () => {
         unlistenShow();
         unlistenHide();
+        unlistenInPlace();
         unlistenText();
         unlistenSettings();
         unlistenSegment();
@@ -274,7 +287,13 @@ const SpeakingOverlay: React.FC = () => {
 
   // Follows the clock between ticks, only while the overlay is on screen.
   const isSpeaking = state === "speaking";
-  const following = isVisible && isSpeaking && reading !== null;
+  // Only the controls while the highlight is drawn in place. The text comes
+  // back as soon as the backend falls back to it.
+  const compact =
+    isSpeaking &&
+    inPlaceRead !== null &&
+    (reading === null || reading.segment.read_id === inPlaceRead);
+  const following = isVisible && isSpeaking && reading !== null && !compact;
   useEffect(() => {
     if (!following) return;
     let frame = 0;
@@ -385,7 +404,7 @@ const SpeakingOverlay: React.FC = () => {
     <div
       ref={overlayRef}
       dir={direction}
-      className={`speaking-overlay ${state}-state ${isVisible ? "fade-in" : ""} ${speakingPaused ? "paused" : ""} ${noTransition || !animate ? "no-transition" : ""}`}
+      className={`speaking-overlay ${state}-state ${compact ? "in-place" : ""} ${isVisible ? "fade-in" : ""} ${speakingPaused ? "paused" : ""} ${noTransition || !animate ? "no-transition" : ""}`}
     >
       {showCloseButton && (
         <button
