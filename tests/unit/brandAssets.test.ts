@@ -155,9 +155,11 @@ describe("brand assets", () => {
       .filter((f) => /\.(tsx?|html)$/.test(f) && !f.startsWith("src/i18n/"));
     const literal = sources.filter((f) => /Parrot|PARROT/.test(read(f)));
     expect(literal).toEqual([]);
-    // Both copy paths in actions.rs build the probe with selection_probe.
+    // The Ctrl+C copy path in actions.rs builds the probe with
+    // selection_probe. The Mac path writes no probe, it reads the
+    // pasteboard's change count.
     const actions = read("src-tauri/src/actions.rs");
     expect(actions).not.toContain("PARROT_SELECTION_PROBE");
-    expect(actions.match(/= selection_probe\(/g)?.length).toBe(2);
+    expect(actions.match(/= selection_probe\(/g)?.length).toBe(1);
   });
 });
