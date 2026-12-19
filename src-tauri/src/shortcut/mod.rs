@@ -97,80 +97,144 @@ fn shortcut_in_use(
     })
 }
 
-fn play_pause_disabled(settings: &settings::AppSettings) -> bool {
-    settings
-        .bindings
-        .get("play_pause")
-        .is_none_or(|binding| binding.current_binding.eq_ignore_ascii_case("disabled"))
-}
+/// A key play/pause holds: the shortcut and the implementation it was
+/// registered with.
+type HeldKey = (String, KeyboardImplementation);
 
+/// The key play/pause holds right now, if any. Its lock also serializes
+/// applying [`PLAY_PAUSE_WANTED`], so the latest request wins even when the
+/// background tasks run out of order.
+static PLAY_PAUSE_HELD: Mutex<Option<HeldKey>> = Mutex::new(None);
 /// Whether play/pause should be registered: true while speech plays.
 static PLAY_PAUSE_WANTED: AtomicBool = AtomicBool::new(false);
-/// Serializes applying [`PLAY_PAUSE_WANTED`], so the latest request wins even
-/// when the background tasks run out of order.
-static PLAY_PAUSE_LOCK: Mutex<()> = Mutex::new(());
 
-/// Registers or unregisters play/pause, with the active implementation, to
-/// match the latest request. A read that ends right after it starts spawns
-/// both tasks back to back, and either may run first, so each applies the
-/// latest request instead of its own: play/pause never stays registered
-/// after speech ends, nor missing while it plays. Runs on a background task,
-/// because callers include the main thread, which the global shortcut plugin
-/// needs. Not supported on Linux.
-fn sync_play_pause_shortcut(app: &AppHandle, wanted: bool) {
+/// What play/pause must release and take so it holds exactly the key it
+/// should: its current shortcut with the active implementation while speech
+/// plays, nothing otherwise. The release comes from what it holds, not from
+/// the settings, so turning it off or changing its keys during a read frees
+/// the old key instead of leaving it registered.
+#[derive(Debug, PartialEq)]
+struct PlayPauseSteps {
+    release: Option<HeldKey>,
+    take: Option<HeldKey>,
+}
+
+fn play_pause_steps(
+    held: Option<&HeldKey>,
+    wanted: bool,
+    shortcut: Option<&str>,
+    implementation: KeyboardImplementation,
+) -> PlayPauseSteps {
+    let target = shortcut
+        .filter(|shortcut| wanted && !shortcut.eq_ignore_ascii_case("disabled"))
+        .map(|shortcut| (shortcut.to_string(), implementation));
+    if held == target.as_ref() {
+        return PlayPauseSteps {
+            release: None,
+            take: None,
+        };
+    }
+    PlayPauseSteps {
+        release: held.cloned(),
+        take: target,
+    }
+}
+
+/// Registers or unregisters play/pause to match the latest request and its
+/// current settings. A read that ends right after it starts spawns both
+/// tasks back to back, and either may run first, so each applies the latest
+/// request instead of its own: play/pause never stays registered after
+/// speech ends, nor missing while it plays. `wanted` is None when only the
+/// settings changed. Runs on a background task, because callers include the
+/// main thread, which the global shortcut plugin needs. Not supported on
+/// Linux.
+fn sync_play_pause_shortcut(app: &AppHandle, wanted: Option<bool>) {
     if cfg!(target_os = "linux") {
         return;
     }
-    PLAY_PAUSE_WANTED.store(wanted, Ordering::SeqCst);
+    if let Some(wanted) = wanted {
+        PLAY_PAUSE_WANTED.store(wanted, Ordering::SeqCst);
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _guard = PLAY_PAUSE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut held = PLAY_PAUSE_HELD.lock().unwrap_or_else(|e| e.into_inner());
         let wanted = PLAY_PAUSE_WANTED.load(Ordering::SeqCst);
-        let Some(binding) = get_settings(&app).bindings.get("play_pause").cloned() else {
+        let settings = get_settings(&app);
+        let current = settings.bindings.get("play_pause").cloned();
+        let steps = play_pause_steps(
+            held.as_ref(),
+            wanted,
+            current.as_ref().map(|b| b.current_binding.as_str()),
+            settings.keyboard_implementation,
+        );
+        // The binding only carries the id and names into the calls below.
+        let Some(binding) = current.or_else(|| {
+            settings::get_default_settings()
+                .bindings
+                .get("play_pause")
+                .cloned()
+        }) else {
             return;
         };
-        // Registering a key already registered, or unregistering one that
-        // is not, fails harmlessly.
-        let _ = if wanted {
-            register_shortcut(&app, binding)
-        } else {
-            unregister_shortcut(&app, binding)
-        };
+        if let Some((shortcut, implementation)) = steps.release {
+            let mut old = binding.clone();
+            old.current_binding = shortcut;
+            if let Err(e) = unregister_shortcut_with(&app, old, implementation) {
+                warn!("Failed to release the play/pause shortcut: {}", e);
+            }
+            *held = None;
+        }
+        if let Some((shortcut, implementation)) = steps.take {
+            let mut new = binding;
+            new.current_binding = shortcut.clone();
+            match register_shortcut_with(&app, new, implementation) {
+                Ok(()) => *held = Some((shortcut, implementation)),
+                Err(e) => warn!("Failed to register the play/pause shortcut: {}", e),
+            }
+        }
     });
 }
 
 /// Register the play/pause shortcut (called when speaking starts)
 pub fn register_play_pause_shortcut(app: &AppHandle) {
-    if play_pause_disabled(&get_settings(app)) {
-        return;
-    }
-    sync_play_pause_shortcut(app, true);
+    sync_play_pause_shortcut(app, Some(true));
 }
 
 /// Unregister the play/pause shortcut (called when speaking stops)
 pub fn unregister_play_pause_shortcut(app: &AppHandle) {
-    if play_pause_disabled(&get_settings(app)) {
-        return;
-    }
-    sync_play_pause_shortcut(app, false);
+    sync_play_pause_shortcut(app, Some(false));
 }
 
-/// Register a shortcut using the appropriate implementation
-pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
-    let settings = get_settings(app);
-    match settings.keyboard_implementation {
+fn register_shortcut_with(
+    app: &AppHandle,
+    binding: ShortcutBinding,
+    implementation: KeyboardImplementation,
+) -> Result<(), String> {
+    match implementation {
         KeyboardImplementation::Tauri => tauri_impl::register_shortcut(app, binding),
         KeyboardImplementation::HandyKeys => handy_keys::register_shortcut(app, binding),
     }
 }
 
-/// Unregister a shortcut using the appropriate implementation
-pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
-    let settings = get_settings(app);
-    match settings.keyboard_implementation {
+fn unregister_shortcut_with(
+    app: &AppHandle,
+    binding: ShortcutBinding,
+    implementation: KeyboardImplementation,
+) -> Result<(), String> {
+    match implementation {
         KeyboardImplementation::Tauri => tauri_impl::unregister_shortcut(app, binding),
         KeyboardImplementation::HandyKeys => handy_keys::unregister_shortcut(app, binding),
     }
+}
+
+/// Register a shortcut using the appropriate implementation
+pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    register_shortcut_with(app, binding, get_settings(app).keyboard_implementation)
+}
+
+/// Unregister a shortcut using the appropriate implementation
+pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
+    unregister_shortcut_with(app, binding, get_settings(app).keyboard_implementation)
 }
 
 // ============================================================================
@@ -242,14 +306,16 @@ pub fn change_binding(
         }
     };
 
-    // Dynamically-managed shortcuts: just update settings without re-registering.
-    // They are registered/unregistered based on TTS lifecycle state.
+    // Play/pause holds its key only while speech plays, so its change is
+    // saved and then synced: during a read that releases the old key and
+    // takes the new one, or none when it was turned off.
     if id == "play_pause" {
         if let Some(mut b) = settings.bindings.get(&id).cloned() {
             b.current_binding = binding;
             settings::update_settings(&app, |s| {
                 s.bindings.insert(id.clone(), b.clone());
             });
+            sync_play_pause_shortcut(&app, None);
             return Ok(BindingResponse {
                 success: true,
                 binding: Some(b.clone()),
@@ -391,7 +457,8 @@ pub fn change_keyboard_implementation_setting(
 
     // Initialize new implementation if needed (HandyKeys needs state)
     if new_impl == KeyboardImplementation::HandyKeys && initialize_handy_keys_with_rollback(&app)? {
-        // Shortcuts already registered during init
+        // Shortcuts already registered during init, except play/pause.
+        sync_play_pause_shortcut(&app, None);
         return Ok(ImplementationChangeResult {
             success: true,
             reset_bindings: vec![],
@@ -410,6 +477,9 @@ pub fn change_keyboard_implementation_setting(
             "reset_bindings": reset_bindings
         }),
     );
+
+    // Move play/pause to the new implementation if a read holds its key.
+    sync_play_pause_shortcut(&app, None);
 
     info!("Keyboard implementation switched to {:?}", new_impl);
 
@@ -879,6 +949,107 @@ pub fn change_tts_continue_with_selection_setting(
 ) -> Result<(), String> {
     settings::update_settings(&app, |s| s.tts_continue_with_selection = enabled);
     Ok(())
+}
+
+#[cfg(test)]
+mod play_pause_tests {
+    use super::{play_pause_steps, KeyboardImplementation, PlayPauseSteps};
+
+    const TAURI: KeyboardImplementation = KeyboardImplementation::Tauri;
+    const HANDY: KeyboardImplementation = KeyboardImplementation::HandyKeys;
+
+    fn key(
+        shortcut: &str,
+        implementation: KeyboardImplementation,
+    ) -> (String, KeyboardImplementation) {
+        (shortcut.to_string(), implementation)
+    }
+
+    #[test]
+    fn a_read_takes_the_key_and_its_end_releases_it() {
+        assert_eq!(
+            play_pause_steps(None, true, Some("option+p"), TAURI),
+            PlayPauseSteps {
+                release: None,
+                take: Some(key("option+p", TAURI))
+            }
+        );
+        assert_eq!(
+            play_pause_steps(
+                Some(&key("option+p", TAURI)),
+                false,
+                Some("option+p"),
+                TAURI
+            ),
+            PlayPauseSteps {
+                release: Some(key("option+p", TAURI)),
+                take: None
+            }
+        );
+    }
+
+    #[test]
+    fn turning_it_off_during_a_read_releases_the_held_key() {
+        let held = key("option+p", TAURI);
+        assert_eq!(
+            play_pause_steps(Some(&held), true, Some("disabled"), TAURI),
+            PlayPauseSteps {
+                release: Some(held.clone()),
+                take: None
+            }
+        );
+        // The read then ends with it still off: the key is already free.
+        assert_eq!(
+            play_pause_steps(None, false, Some("disabled"), TAURI),
+            PlayPauseSteps {
+                release: None,
+                take: None
+            }
+        );
+    }
+
+    #[test]
+    fn new_keys_during_a_read_swap_the_held_key() {
+        let held = key("option+p", TAURI);
+        assert_eq!(
+            play_pause_steps(Some(&held), true, Some("option+k"), TAURI),
+            PlayPauseSteps {
+                release: Some(held),
+                take: Some(key("option+k", TAURI))
+            }
+        );
+    }
+
+    #[test]
+    fn the_held_key_is_released_with_the_implementation_that_took_it() {
+        let held = key("option+p", TAURI);
+        assert_eq!(
+            play_pause_steps(Some(&held), true, Some("option+p"), HANDY),
+            PlayPauseSteps {
+                release: Some(held),
+                take: Some(key("option+p", HANDY))
+            }
+        );
+    }
+
+    #[test]
+    fn nothing_changes_when_it_already_holds_the_right_key() {
+        let held = key("option+p", TAURI);
+        assert_eq!(
+            play_pause_steps(Some(&held), true, Some("option+p"), TAURI),
+            PlayPauseSteps {
+                release: None,
+                take: None
+            }
+        );
+        assert_eq!(
+            play_pause_steps(None, true, None, TAURI),
+            PlayPauseSteps {
+                release: None,
+                take: None
+            }
+        );
+    }
 }
 
 #[cfg(test)]
