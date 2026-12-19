@@ -1,7 +1,69 @@
 fn main() {
     generate_tray_translations();
 
-    tauri_build::build()
+    tauri_build::build();
+    copy_resources_to_the_profile_dir();
+}
+
+/// tauri-build copies `bundle.resources` to the third ancestor of OUT_DIR,
+/// which was the profile dir (`target/debug`) under cargo's old build
+/// layout, `target/debug/build/<pkg>-<hash>/out`. Since cargo 1.100 the
+/// layout is `target/debug/build/<pkg>/<hash>/out` for good, so the copy
+/// lands in `target/debug/build/resources`, while a dev or `cargo run`
+/// binary looks for its resources next to itself. The tray icon then fails
+/// to load and the espeak-ng of the resources is not found. This puts the
+/// copy where the binary looks. Under the old layout, or once tauri-build
+/// finds the right folder, the third ancestor is no longer `build` and
+/// nothing is done. A `build.build-dir` set apart from the target dir is
+/// not covered: cargo tells a build script nothing about the target dir.
+fn copy_resources_to_the_profile_dir() {
+    use std::path::{Path, PathBuf};
+
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let Some(guess) = out_dir.ancestors().nth(3) else {
+        return;
+    };
+    if guess.file_name().is_none_or(|name| name != "build") {
+        return;
+    }
+    let Some(profile_dir) = guess.parent() else {
+        return;
+    };
+    let source = Path::new("resources");
+    let target = profile_dir.join("resources");
+    println!("cargo:rerun-if-changed=resources");
+    // A target that is the source itself (a symlink to it, as the manual
+    // workaround made) must not be copied onto: the copy would truncate
+    // the source files.
+    if let (Ok(a), Ok(b)) = (source.canonicalize(), target.canonicalize()) {
+        if a == b {
+            return;
+        }
+    }
+    copy_tree(source, &target)
+        .unwrap_or_else(|e| panic!("copying {} to {}: {e}", source.display(), target.display()));
+}
+
+/// Copies the files of `from` into `to`, keeping the tree. A file whose
+/// size and modification time already match is left alone.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let src = entry.path();
+        let dst = to.join(entry.file_name());
+        let meta = std::fs::metadata(&src)?;
+        if meta.is_dir() {
+            copy_tree(&src, &dst)?;
+            continue;
+        }
+        let fresh = std::fs::metadata(&dst)
+            .is_ok_and(|d| d.len() == meta.len() && d.modified().ok() >= meta.modified().ok());
+        if !fresh {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
 }
 
 /// Generate tray menu translations from frontend locale files.
