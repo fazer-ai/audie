@@ -25,7 +25,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::settings::{
     self, get_settings, KeyboardImplementation, ModelUnloadTimeout, OverlayPosition,
-    ReadingWindowMode, ShortcutBinding, SoundTheme,
+    ReadingWindowMode, ShortcutBinding, SoundTheme, WordHighlightColor, WordHighlightStyle,
 };
 use crate::tray;
 
@@ -987,6 +987,34 @@ pub fn change_word_highlight_setting(app: AppHandle, enabled: bool) -> Result<()
 pub fn change_reading_window_mode_setting(app: AppHandle, mode: String) -> Result<(), String> {
     let mode = ReadingWindowMode::from_setting_value(&mode)?;
     settings::update_settings(&app, |s| s.reading_window_mode = mode);
+    Ok(())
+}
+
+/// Refuses an unknown style. Tells the open views, so the overlay changes
+/// the look of a read in progress.
+#[tauri::command]
+#[specta::specta]
+pub fn change_word_highlight_style_setting(app: AppHandle, style: String) -> Result<(), String> {
+    let parsed = WordHighlightStyle::from_setting_value(&style)?;
+    settings::update_settings(&app, |s| s.word_highlight_style = parsed);
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({ "setting": "word_highlight_style", "value": style }),
+    );
+    Ok(())
+}
+
+/// Refuses a color outside the palette. Tells the open views, like the
+/// style.
+#[tauri::command]
+#[specta::specta]
+pub fn change_word_highlight_color_setting(app: AppHandle, color: String) -> Result<(), String> {
+    let parsed = WordHighlightColor::from_setting_value(&color)?;
+    settings::update_settings(&app, |s| s.word_highlight_color = parsed);
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({ "setting": "word_highlight_color", "value": color }),
+    );
     Ok(())
 }
 

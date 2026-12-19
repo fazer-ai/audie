@@ -162,7 +162,33 @@
           "autoLong": "Open by itself for long texts"
         },
         "autoLongUnavailable": "On Windows, the window opens only when you ask."
-      }
+      },
+      "highlightStyle": {
+        "title": "Highlight style",
+        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "options": {
+          "underline": "Underline",
+          "marker": "Highlighter"
+        }
+      },
+      "highlightColor": {
+        "title": "Highlight color",
+        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "colors": {
+          "blue": "Blue",
+          "yellow": "Yellow",
+          "green": "Green",
+          "pink": "Pink",
+          "orange": "Orange",
+          "purple": "Purple"
+        }
+      },
+      "highlightPreview": {
+        "title": "Preview",
+        "description": "How the word being read looks on the reading overlay.",
+        "sample": "The highlight follows each word while the text is read aloud."
+      },
+      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
     },
     "models": {
       "title": "Transkriptionsmodelle",

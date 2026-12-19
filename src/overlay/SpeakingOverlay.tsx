@@ -10,10 +10,22 @@ import { useTranslation } from "react-i18next";
 import { Pause, Play } from "lucide-react";
 import { SpeakingIcon } from "../components/icons";
 import "./SpeakingOverlay.css";
-import { commands, events, type ReadingSegment } from "@/bindings";
+import {
+  commands,
+  events,
+  type ReadingSegment,
+  type WordHighlightColor,
+  type WordHighlightStyle,
+} from "@/bindings";
 import { HighlightedText } from "@/components/reading/HighlightedText";
 import i18n, { syncLanguageFromSettings } from "@/i18n";
 import { ReadingClock } from "@/lib/reading/clock";
+import {
+  DEFAULT_HIGHLIGHT_COLOR,
+  DEFAULT_HIGHLIGHT_STYLE,
+  highlightColorOf,
+  highlightStyleOf,
+} from "@/lib/reading/highlightStyle";
 import {
   ReadingTimeline,
   sameReading,
@@ -45,6 +57,13 @@ const SpeakingOverlay: React.FC = () => {
   const [speakingPaused, setSpeakingPaused] = useState(false);
   const [isTogglingPause, setIsTogglingPause] = useState(false);
   const [showCloseButton, setShowCloseButton] = useState<boolean>(true);
+  // The look of the lit word, from the settings, changed live.
+  const [highlightStyle, setHighlightStyle] = useState<WordHighlightStyle>(
+    DEFAULT_HIGHLIGHT_STYLE,
+  );
+  const [highlightColor, setHighlightColor] = useState<WordHighlightColor>(
+    DEFAULT_HIGHLIGHT_COLOR,
+  );
   const [spokenText, setSpokenText] = useState<string>("");
   // The read will go on with the text selected meanwhile.
   const [continuing, setContinuing] = useState(false);
@@ -127,6 +146,12 @@ const SpeakingOverlay: React.FC = () => {
         const settings = await commands.getAppSettings();
         if (settings && settings.status === "ok") {
           setShowCloseButton(settings.data.show_close_button ?? true);
+          setHighlightStyle(
+            highlightStyleOf(settings.data.word_highlight_style),
+          );
+          setHighlightColor(
+            highlightColorOf(settings.data.word_highlight_color),
+          );
         }
 
         const payload = event.payload as OverlayPayload;
@@ -190,6 +215,19 @@ const SpeakingOverlay: React.FC = () => {
         timelineRef.current.end(event.payload.read_id);
       });
 
+      // A change in Settings restyles a read in progress.
+      const unlistenSettings = await listen<{
+        setting: string;
+        value: unknown;
+      }>("settings-changed", (event) => {
+        const { setting, value } = event.payload ?? {};
+        if (setting === "word_highlight_style") {
+          setHighlightStyle(highlightStyleOf(value));
+        } else if (setting === "word_highlight_color") {
+          setHighlightColor(highlightColorOf(value));
+        }
+      });
+
       const unlistenText = await listen<string>("overlay-text", (event) => {
         setSpokenText(event.payload);
       });
@@ -212,6 +250,7 @@ const SpeakingOverlay: React.FC = () => {
         unlistenShow();
         unlistenHide();
         unlistenText();
+        unlistenSettings();
         unlistenSegment();
         unlistenChunk();
         unlistenProgress();
@@ -391,6 +430,9 @@ const SpeakingOverlay: React.FC = () => {
                     sentence={reading.active?.sentence ?? null}
                     word={reading.active?.word ?? null}
                     wordHighlight={reading.segment.word_highlight}
+                    highlightStyle={highlightStyle}
+                    highlightColor={highlightColor}
+                    surface="dark"
                   />
                 </div>
               </div>

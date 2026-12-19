@@ -71,15 +71,13 @@ describe("highlighted text", () => {
     expect(rule("hl-word-engine")).toBeTruthy();
     expect(rule("hl-word-estimated")).toBeTruthy();
     expect(rule("hl-word-engine")).not.toBe(rule("hl-word-estimated"));
-    expect(rule("hl-word-engine")).toContain("var(--color-logo-primary)");
-    expect(rule("hl-word-estimated")).toContain(
-      "var(--color-logo-primary-rgb) / 0.5",
+    expect(rule("hl-word-engine")).toContain("var(--hl-underline");
+    expect(rule("hl-word-estimated")).toMatch(
+      /var\(\s*--hl-underline-estimated/,
     );
-    // color-mix() only where it is supported: with var() inside, an older
-    // WebKit would keep it and drop the channel fallback.
-    expect(css).toMatch(
-      /@supports \(color: color-mix\([^)]*\)\) \{\s*\.hl-word-estimated \{[^}]*var\(--color-logo-primary\) 50%/,
-    );
+    // The palette writes the estimated underline as rgba(), so no
+    // color-mix() is needed, which the WebKit of macOS 13.0 lacks.
+    expect(css).not.toMatch(/color-mix\(\s*in/);
     expect(rule("hl-word-estimated")).not.toMatch(/(^|[;\s])color:/);
   });
 

@@ -1,4 +1,12 @@
 import React from "react";
+import type { WordHighlightColor, WordHighlightStyle } from "@/bindings";
+import {
+  DEFAULT_HIGHLIGHT_COLOR,
+  DEFAULT_HIGHLIGHT_STYLE,
+  highlightStyleClass,
+  highlightVariables,
+  type ReadingSurface,
+} from "@/lib/reading/highlightStyle";
 import type { ActiveWord, TextRange } from "@/lib/reading/timeline";
 import "./HighlightedText.css";
 
@@ -69,6 +77,12 @@ export interface HighlightedTextProps {
   sentence: TextRange | null;
   word: ActiveWord | null;
   wordHighlight: boolean;
+  /** Underline (the default) or a marker fill behind the word. */
+  highlightStyle?: WordHighlightStyle;
+  /** Palette color of the word highlight, the brand blue by default. */
+  highlightColor?: WordHighlightColor;
+  /** The surface the text sits on, dark (the overlay) by default. */
+  surface?: ReadingSurface;
   className?: string;
   /** Called with the UTF-16 offset of the clicked character. */
   onOffsetClick?: (offset: number) => void;
@@ -80,16 +94,21 @@ export interface HighlightedTextProps {
  * The display text of a segment with the sentence and word being read lit.
  * Positions are UTF-16 units, which JavaScript slices directly.
  *
- * Colors come from CSS variables so each view fits its surface:
- * `--reading-sentence-bg` (the sentence background), `--reading-word-color`
- * (text of a word timed by the engine) and `--color-logo-primary` (the
- * brand blue under the word).
+ * The sentence and the text around it take their colors from CSS
+ * variables each view sets for its surface: `--reading-sentence-bg` (the
+ * sentence background) and `--reading-word-color` (text of an underlined
+ * word timed by the engine). The word's own colors come from the palette
+ * entry of `highlightColor` on `surface`, which this component sets as
+ * variables on its root (see `highlightVariables`).
  */
 export const HighlightedText: React.FC<HighlightedTextProps> = ({
   text,
   sentence,
   word,
   wordHighlight,
+  highlightStyle = DEFAULT_HIGHLIGHT_STYLE,
+  highlightColor = DEFAULT_HIGHLIGHT_COLOR,
+  surface = "dark",
   className,
   onOffsetClick,
   anchorRef,
@@ -108,7 +127,13 @@ export const HighlightedText: React.FC<HighlightedTextProps> = ({
     : undefined;
 
   return (
-    <span className={className} onClick={handleClick}>
+    <span
+      className={[className, "hl-root", highlightStyleClass(highlightStyle)]
+        .filter(Boolean)
+        .join(" ")}
+      style={highlightVariables(highlightColor, surface) as React.CSSProperties}
+      onClick={handleClick}
+    >
       {pieces.map((piece, index) => (
         <span
           key={piece.start}
