@@ -7,6 +7,9 @@
   --color-background: #fbfbfb;
   --color-background-ui: #0071e3;
   --color-logo-primary: #0071e3;
+  /* Accent text on a translucent accent background (bg-logo-primary/5 to /20):
+     the brand blue is under 4.5:1 there, this shade keeps it above. */
+  --color-accent-on-tint: #005ebc;
   --color-logo-stroke: #00468c;
   --color-text-stroke: #f6f6f6;
   --color-mid-gray: #808080;
@@ -46,6 +49,7 @@
     --color-background: #2c2c2e;
     --color-background-ui: #0071e3;
     --color-logo-primary: #409cff;
+    --color-accent-on-tint: #6cb3ff;
     --color-logo-stroke: #cfe4ff;
   }
 }
