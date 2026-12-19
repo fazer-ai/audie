@@ -1075,7 +1075,13 @@ size_mb: number;
 /**
  * Lowercase hex SHA-256 the downloaded file must have, when known.
  */
-sha256?: string | null }
+sha256?: string | null; 
+/**
+ * Older files this one supersedes. The model stays usable while one of
+ * them is on disk, this file downloads in the background, and they are
+ * deleted once this file has loaded.
+ */
+replaces?: string[] }
 export type ModelInfo = { id: string; name: string; description: string; filename: string; url: string | null; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; is_directory: boolean; engine_type: EngineType; accuracy_score: number; speed_score: number; is_recommended: boolean; supported_languages: string[]; is_custom: boolean; 
 /**
  * For models that consist of multiple individual files rather than a single

@@ -140,6 +140,7 @@ impl HfRepo<'_> {
             filename,
             size_mb: self.size(path).map(size_mb).unwrap_or(0),
             sha256: None,
+            replaces: Vec::new(),
         }
     }
 }

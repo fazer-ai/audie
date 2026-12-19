@@ -79,6 +79,7 @@
     "extractingMultiple": "Извлечение моделей {{count}}...",
     "extractingGeneric": "Извлечение...",
     "downloading": "Загрузка {{percentage}} %",
+    "updating": "Downloading the new version in the background: {{percentage}}%",
     "downloadingMultiple": "Загрузка моделей {{count}}...",
     "modelReady": "Модель готова",
     "loading": "Загрузка {{modelName}}...",

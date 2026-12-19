@@ -107,11 +107,18 @@ export const ModelsSettings: React.FC = () => {
     return LANGUAGES.find((lang) => lang.value === languageFilter)?.label || "";
   }, [languageFilter, t]);
 
+  // A downloaded model that downloads newer files in the background (see
+  // ModelComponent.replaces) keeps working: it keeps its status, and the
+  // card shows the update's progress apart.
+  const isUpdating = (modelId: string): boolean =>
+    modelId in downloadingModels &&
+    filteredEngineModels.some((m) => m.id === modelId && m.is_downloaded);
+
   const getModelStatus = (modelId: string): ModelCardStatus => {
     if (modelId in extractingModels) {
       return "extracting";
     }
-    if (modelId in downloadingModels) {
+    if (modelId in downloadingModels && !isUpdating(modelId)) {
       return "downloading";
     }
     if (switchingModelId === modelId) {
@@ -353,13 +360,15 @@ export const ModelsSettings: React.FC = () => {
               onDelete={
                 model.engine_type === "OpenAiCompatible" ||
                 model.engine_type === "FazerAiHosted" ||
-                model.engine_type === "AppleSystem"
+                model.engine_type === "AppleSystem" ||
+                isUpdating(model.id)
                   ? undefined
                   : handleModelDelete
               }
               onCancel={handleModelCancel}
               downloadProgress={getDownloadProgress(model.id)}
               downloadSpeed={getDownloadSpeed(model.id)}
+              updating={isUpdating(model.id)}
               showRecommended={false}
             />
           ))}

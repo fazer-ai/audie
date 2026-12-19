@@ -198,6 +198,15 @@ fn initialize_core_logic(
     // Add managers to Tauri's managed state
     app_handle.manage(model_manager.clone());
     app_handle.manage(history_manager.clone());
+    // A downloaded model whose newer files are missing (Kokoro on the
+    // model of earlier versions) gets them in the background, and keeps
+    // working on the older files until its next load.
+    {
+        let model_manager = model_manager.clone();
+        tauri::async_runtime::spawn(async move {
+            model_manager.download_replacements().await;
+        });
+    }
     app_handle.manage(speech_manager);
     // Opens the preprocessing cache, which sweeps expired entries in the
     // background.

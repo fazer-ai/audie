@@ -44,6 +44,11 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // A downloaded model fetching newer files in the background still reads:
+  // its progress shows on its card in the settings, not here.
+  const isUpdate = (modelId: string) =>
+    models.some((m) => m.id === modelId && m.is_downloaded);
+
   const displayModelId = pendingModelId || currentModel;
 
   // Events and status answers go through one filter, ordered by
@@ -191,7 +196,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
       }
     }
 
-    const progressValues = Object.values(downloadProgress);
+    const progressValues = Object.values(downloadProgress).filter(
+      (p) => !isUpdate(p.model_id),
+    );
     if (progressValues.length > 0) {
       if (progressValues.length === 1) {
         const progress = progressValues[0];
@@ -244,7 +251,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
   // Derive display status from model status + store state
   const getDisplayStatus = (): ModelStatus => {
     if (Object.keys(extractingModels).length > 0) return "extracting";
-    if (Object.keys(downloadProgress).length > 0) return "downloading";
+    if (Object.keys(downloadProgress).some((id) => !isUpdate(id)))
+      return "downloading";
     return modelStatus;
   };
 

@@ -56,8 +56,19 @@ fn component(url: String, filename: &str, size_mb: u64, sha256: &str) -> ModelCo
         filename: filename.to_string(),
         size_mb,
         sha256: Some(sha256.to_string()),
+        replaces: Vec::new(),
     }
 }
+
+/// The English Kokoro model: Kokoro-82M v1.0 in half precision, from the
+/// kokoro-onnx release model-files-v1.1. It has the `duration` output the
+/// word timings need, and replaces the 8-bit export earlier versions
+/// downloaded. The 8-bit file of the same release
+/// (`kokoro-v1.0.int8.onnx`) fails to load in the ONNX Runtime the app
+/// ships (no CPU kernel for its int8 `ConvInteger`).
+pub(crate) const KOKORO_ONNX: &str = "kokoro-v1.0.fp16.onnx";
+/// The model file of earlier versions, kept until [`KOKORO_ONNX`] loads.
+pub(crate) const KOKORO_LEGACY_ONNX: &str = "kokoro-quant-convinteger.onnx";
 
 /// The models the app offers for download.
 pub(crate) fn builtin_models() -> Vec<ModelInfo> {
@@ -89,16 +100,19 @@ pub(crate) fn builtin_models() -> Vec<ModelInfo> {
             "kokoro",
             "Kokoro-82M",
             "Fast and accurate",
-            115, // 88 MB ONNX + 27 MB voices
+            183, // 156 MB ONNX + 27 MB voices
             true,
             kokoro_languages(),
             vec![
-                component(
-                    "https://github.com/taylorchu/kokoro-onnx/releases/download/v0.2.0/kokoro-quant-convinteger.onnx".to_string(),
-                    "kokoro-quant-convinteger.onnx",
-                    88,
-                    "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb",
-                ),
+                ModelComponent {
+                    replaces: vec![KOKORO_LEGACY_ONNX.to_string()],
+                    ..component(
+                        "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.fp16.onnx".to_string(),
+                        KOKORO_ONNX,
+                        156,
+                        "f3a290d384fbb27966d462905c71a46cef9e5fd00516b40df32a0b4afe77ac96",
+                    )
+                },
                 component(KOKORO_VOICES_URL.to_string(), "voices-v1.0.bin", 27, KOKORO_VOICES_SHA256),
             ],
         ),
@@ -204,6 +218,11 @@ pub struct ModelComponent {
     /// Lowercase hex SHA-256 the downloaded file must have, when known.
     #[serde(default)]
     pub sha256: Option<String>,
+    /// Older files this one supersedes. The model stays usable while one of
+    /// them is on disk, this file downloads in the background, and they are
+    /// deleted once this file has loaded.
+    #[serde(default)]
+    pub replaces: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -435,12 +454,13 @@ impl ModelManager {
                 model.is_downloading = false;
                 model.partial_size = 0;
             } else if !model.components.is_empty() {
-                // Multi-component model (e.g. Kokoro): ready when all component files exist.
+                // Multi-component model (e.g. Kokoro): ready when every
+                // component, or an older file it replaces, is on disk.
                 let model_dir = self.models_dir.join(&model.filename);
                 model.is_downloaded = model
                     .components
                     .iter()
-                    .all(|c| model_dir.join(&c.filename).exists());
+                    .all(|c| component_present(&model_dir, c));
                 model.is_downloading = running;
                 // Report combined partial size for any in-progress component downloads.
                 model.partial_size = model
@@ -594,15 +614,78 @@ impl ModelManager {
         if model_info.is_downloaded {
             return Ok(false);
         }
+        let components = model_info.components.clone();
+        self.run_download(model_id, &model_info, &components, &client, guard)
+            .await
+    }
+
+    /// Downloads, in the background, the newer files of the downloaded
+    /// models that still run on older files those replace (see
+    /// [`ModelComponent::replaces`]). The model keeps working on the older
+    /// files meanwhile, and switches to the newer one on its next load,
+    /// which deletes the older ones. The download resumes a partial file
+    /// and checks the SHA-256, and one that fails is tried again on the
+    /// next start.
+    pub async fn download_replacements(&self) {
+        let pending: Vec<String> = self
+            .get_available_models()
+            .into_iter()
+            .filter(|m| m.is_downloaded && replacement_pending(&self.model_dir(m), &m.components))
+            .map(|m| m.id)
+            .collect();
+        for model_id in pending {
+            info!("Downloading the newer files of {model_id} in the background");
+            if let Err(e) = self.download_replacement(&model_id).await {
+                warn!("The newer files of {model_id} did not download: {e}");
+            }
+        }
+    }
+
+    /// Downloads the missing files of `model_id` while older files stand
+    /// in for them. Returns whether this call downloaded them.
+    async fn download_replacement(&self, model_id: &str) -> Result<bool> {
+        let client = reqwest::Client::builder()
+            .connect_timeout(STALL_TIMEOUT)
+            .build()?;
+        let guard = match self.jobs.claim(model_id, CANCELLED_JOB_WAIT).await? {
+            Claim::Claimed(guard) => guard,
+            Claim::Running => return Ok(false),
+        };
+        let model_info = self.downloadable_info(model_id)?;
+        let dir = self.model_dir(&model_info);
+        if !replacement_pending(&dir, &model_info.components) {
+            return Ok(false);
+        }
+        // Only the missing files: the progress is the update's own.
+        let missing: Vec<ModelComponent> = model_info
+            .components
+            .iter()
+            .filter(|c| !dir.join(&c.filename).exists())
+            .cloned()
+            .collect();
+        self.run_download(model_id, &model_info, &missing, &client, guard)
+            .await
+    }
+
+    /// Runs the download of `model_info`'s files under the claim `guard`,
+    /// with progress and end events, and releases the claim at the end.
+    async fn run_download(
+        &self,
+        model_id: &str,
+        model_info: &ModelInfo,
+        components: &[ModelComponent],
+        client: &reqwest::Client,
+        guard: super::download::JobGuard,
+    ) -> Result<bool> {
         // Nothing fails between here and the end below, which clears it.
         self.set_downloading(model_id, true);
 
         let app_handle = self.app_handle.clone();
         let progress_id = model_id.to_string();
         let outcome = download_components(
-            &client,
+            client,
             &self.models_dir.join(&model_info.filename),
-            &model_info.components,
+            components,
             guard.cancel_flag(),
             STALL_TIMEOUT,
             move |downloaded, total| {
@@ -846,10 +929,70 @@ fn model_files_present(models_dir: &Path, model: &ModelInfo) -> bool {
     if model.components.is_empty() {
         path.exists()
     } else {
-        model
-            .components
+        model.components.iter().all(|c| component_present(&path, c))
+    }
+}
+
+/// True when the component's file, or an older file it replaces, is on disk.
+pub(crate) fn component_present(model_dir: &Path, component: &ModelComponent) -> bool {
+    model_dir.join(&component.filename).exists()
+        || component
+            .replaces
             .iter()
-            .all(|c| path.join(&c.filename).exists())
+            .any(|old| model_dir.join(old).exists())
+}
+
+/// Whether a component of the model is missing while an older file it
+/// replaces is there: the model works, and its newer file is still to
+/// download.
+pub(crate) fn replacement_pending(model_dir: &Path, components: &[ModelComponent]) -> bool {
+    components.iter().any(|c| {
+        !model_dir.join(&c.filename).exists()
+            && c.replaces.iter().any(|old| model_dir.join(old).exists())
+    })
+}
+
+/// Deletes the older files that `loaded`, the file a model just loaded
+/// from, replaces. Nothing goes while the model still runs on an older
+/// file, and a file that cannot be deleted is tried again on the next load.
+pub(crate) fn remove_superseded_files(
+    model_dir: &Path,
+    components: &[ModelComponent],
+    loaded: &str,
+) {
+    let Some(component) = components.iter().find(|c| c.filename == loaded) else {
+        return;
+    };
+    if !model_dir.join(&component.filename).is_file() {
+        return;
+    }
+    for old in &component.replaces {
+        let path = model_dir.join(old);
+        if !path.exists() {
+            continue;
+        }
+        match fs::remove_file(&path) {
+            Ok(()) => info!(
+                "Removed {}, replaced by {}",
+                path.display(),
+                component.filename
+            ),
+            Err(e) => warn!("Couldn't remove {}: {e}", path.display()),
+        }
+    }
+}
+
+/// Called after a Kokoro-family model loaded from `model_dir` using the
+/// file `loaded`: when it is a built-in model's newer file, the older files
+/// it replaces go.
+pub(crate) fn finish_replacement(model_dir: &Path, loaded: &str) {
+    let Some(dir_name) = model_dir.file_name().and_then(|n| n.to_str()) else {
+        return;
+    };
+    for model in builtin_models() {
+        if model.filename == dir_name {
+            remove_superseded_files(model_dir, &model.components, loaded);
+        }
     }
 }
 
@@ -1428,5 +1571,129 @@ mod huggingface_tests {
             "{:?}",
             loaded.iter().map(|m| &m.id).collect::<Vec<_>>()
         );
+    }
+}
+
+#[cfg(test)]
+mod replacement_tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "reader-replaces-{name}-{}-{:?}",
+            std::process::id(),
+            std::time::Instant::now()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn kokoro() -> ModelInfo {
+        builtin_models()
+            .into_iter()
+            .find(|m| m.id == "kokoro")
+            .unwrap()
+    }
+
+    /// A models directory holding `kokoro/` with `files` in it.
+    fn models_with(name: &str, files: &[&str]) -> (PathBuf, PathBuf) {
+        let models = temp_dir(name);
+        let dir = models.join("kokoro");
+        fs::create_dir_all(&dir).unwrap();
+        for file in files {
+            fs::write(dir.join(file), file.as_bytes()).unwrap();
+        }
+        (models, dir)
+    }
+
+    #[test]
+    fn kokoro_downloads_the_model_with_durations_in_place_of_the_old_one() {
+        let model = kokoro();
+        let onnx = &model.components[0];
+        assert_eq!(onnx.filename, KOKORO_ONNX);
+        assert!(onnx
+            .url
+            .ends_with("/model-files-v1.1/kokoro-v1.0.fp16.onnx"));
+        assert_eq!(
+            onnx.sha256.as_deref(),
+            Some("f3a290d384fbb27966d462905c71a46cef9e5fd00516b40df32a0b4afe77ac96")
+        );
+        assert_eq!(onnx.replaces, vec![KOKORO_LEGACY_ONNX.to_string()]);
+        // The engine picks the new file first, the old one while alone.
+        assert_eq!(
+            tts_rs::engines::kokoro::model::PREFERRED_ONNX_FILES[..2],
+            [KOKORO_ONNX, KOKORO_LEGACY_ONNX]
+        );
+    }
+
+    #[test]
+    fn replaces_keeps_the_model_usable_on_the_old_file() {
+        let model = kokoro();
+        let (models, dir) = models_with("usable", &[KOKORO_LEGACY_ONNX, "voices-v1.0.bin"]);
+        assert!(model_files_present(&models, &model));
+        assert!(model.components.iter().all(|c| component_present(&dir, c)));
+        assert!(replacement_pending(&dir, &model.components));
+
+        // Without the old file nor the new one, it is not downloaded.
+        fs::remove_file(dir.join(KOKORO_LEGACY_ONNX)).unwrap();
+        assert!(!model_files_present(&models, &model));
+        assert!(!replacement_pending(&dir, &model.components));
+        let _ = fs::remove_dir_all(&models);
+    }
+
+    #[test]
+    fn nothing_is_pending_once_the_new_file_is_there() {
+        let model = kokoro();
+        let (models, dir) = models_with(
+            "done",
+            &[KOKORO_ONNX, KOKORO_LEGACY_ONNX, "voices-v1.0.bin"],
+        );
+        assert!(!replacement_pending(&dir, &model.components));
+        assert!(model_files_present(&models, &model));
+        let _ = fs::remove_dir_all(&models);
+    }
+
+    #[test]
+    fn the_old_file_goes_only_once_the_new_one_loaded() {
+        let model = kokoro();
+        let (models, dir) = models_with("load", &[KOKORO_LEGACY_ONNX, "voices-v1.0.bin"]);
+        let old = dir.join(KOKORO_LEGACY_ONNX);
+
+        // A load on the old file deletes nothing.
+        finish_replacement(&dir, KOKORO_LEGACY_ONNX);
+        assert!(old.exists());
+
+        // The new file still downloading (a partial) is not a load of it.
+        fs::write(dir.join(format!("{KOKORO_ONNX}.partial")), b"half").unwrap();
+        finish_replacement(&dir, KOKORO_ONNX);
+        assert!(old.exists());
+
+        // Verified and in place, but loaded from the old file: kept.
+        fs::write(dir.join(KOKORO_ONNX), b"new").unwrap();
+        finish_replacement(&dir, KOKORO_LEGACY_ONNX);
+        assert!(old.exists());
+        assert!(model_files_present(&models, &model));
+
+        // Loaded from the new file: the old one goes, the rest stays.
+        finish_replacement(&dir, KOKORO_ONNX);
+        assert!(!old.exists());
+        assert!(dir.join(KOKORO_ONNX).exists());
+        assert!(dir.join("voices-v1.0.bin").exists());
+        assert!(model_files_present(&models, &model));
+        let _ = fs::remove_dir_all(&models);
+    }
+
+    #[test]
+    fn only_a_built_in_model_directory_loses_older_files() {
+        let models = temp_dir("other-dir");
+        let dir = models.join("hf-someone--kokoro");
+        fs::create_dir_all(&dir).unwrap();
+        for file in [KOKORO_ONNX, KOKORO_LEGACY_ONNX] {
+            fs::write(dir.join(file), b"x").unwrap();
+        }
+        finish_replacement(&dir, KOKORO_ONNX);
+        assert!(dir.join(KOKORO_LEGACY_ONNX).exists());
+        let _ = fs::remove_dir_all(&models);
     }
 }

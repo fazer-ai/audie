@@ -2,7 +2,8 @@ use std::path::Path;
 
 use tts_rs::{
     engines::kokoro::{
-        voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams, PhonemeStyle,
+        model::find_onnx_file, voices, KokoroEngine, KokoroInferenceParams, KokoroModelParams,
+        PhonemeStyle,
     },
     SynthesisEngine, SynthesisResult,
 };
@@ -77,20 +78,28 @@ impl ModelFamily for Kokoro {
     }
 
     fn load(&self, ctx: &LoadContext) -> Result<Box<dyn SpeechEngine>, String> {
+        // The file the load will use, read first: one that arrives during
+        // the load is used (and its older files removed) on the next one.
+        let model_file = find_onnx_file(ctx.model_dir).ok();
         let mut engine = KokoroEngine::with_espeak(ctx.espeak_bin.clone(), ctx.espeak_data.clone());
         engine
             .load_model_with_params(
                 ctx.model_dir,
                 KokoroModelParams {
                     num_threads: Some(ctx.num_threads),
-                    optimized_model_cache_path: ctx
-                        .cache_dir
-                        .as_ref()
-                        .map(|dir| dir.join("kokoro-optimized.onnx")),
+                    optimized_model_cache_dir: ctx.cache_dir.clone(),
                     phoneme_style: phoneme_style_for(ctx.model_dir),
                 },
             )
             .map_err(|e| e.to_string())?;
+        // A newer model file loaded: the older files it replaces go.
+        if let Some(name) = model_file
+            .as_deref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+        {
+            crate::managers::model::finish_replacement(ctx.model_dir, name);
+        }
         Ok(Box::new(engine))
     }
 }
