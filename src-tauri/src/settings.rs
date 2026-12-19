@@ -905,7 +905,8 @@ fn add_missing_bindings(settings: &mut AppSettings) -> bool {
 }
 
 /// Merges `settings` into the stored object. Fields and bindings this version
-/// doesn't know are kept, so a newer version's settings survive a downgrade
+/// doesn't know are kept, and so are unknown properties inside a binding and
+/// inside `llm_preprocess`, so a newer version's settings survive a downgrade
 /// and the upgrade back. Bindings that don't parse are dropped, because older
 /// versions reset all settings when one doesn't, and so are the legacy names
 /// a migration already moved.
@@ -926,11 +927,34 @@ fn merge_into_stored(stored: Option<Value>, settings: &AppSettings) -> Value {
     }
     let mut fields = to_object(settings);
     if let Some(Value::Object(current)) = fields.remove("bindings") {
-        bindings.extend(current);
+        for (id, binding) in current {
+            let binding = merge_known_fields(bindings.remove(&id), binding, &[]);
+            bindings.insert(id, binding);
+        }
     }
     fields.insert("bindings".to_string(), Value::Object(bindings));
+    if let Some(preprocess) = fields.remove("llm_preprocess") {
+        // The plaintext key moved to the keychain and must not come back.
+        let preprocess =
+            merge_known_fields(merged.remove("llm_preprocess"), preprocess, &["api_key"]);
+        fields.insert("llm_preprocess".to_string(), preprocess);
+    }
     merged.extend(fields);
     Value::Object(merged)
+}
+
+/// Writes the fields of `current` over the `stored` object, so the
+/// properties this version doesn't know survive, except the names in `drop`.
+/// A `stored` value that is not an object is replaced.
+fn merge_known_fields(stored: Option<Value>, current: Value, drop: &[&str]) -> Value {
+    let (Some(Value::Object(mut stored)), Value::Object(current)) = (stored, &current) else {
+        return current;
+    };
+    for name in drop {
+        stored.remove(*name);
+    }
+    stored.extend(current.clone());
+    Value::Object(stored)
 }
 
 fn to_object(settings: &AppSettings) -> Map<String, Value> {
@@ -956,13 +980,23 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
         return defaults;
     };
 
-    let (mut settings, repaired) = parse_settings(&stored);
+    let (settings, changed) = startup_settings(&stored);
     debug!("Found existing settings: {:?}", settings);
-    let added = add_missing_bindings(&mut settings);
-    if repaired || added {
+    if changed {
         store.set("settings", merge_into_stored(Some(stored), &settings));
     }
     settings
+}
+
+/// The settings the first read at startup returns for the stored object, and
+/// whether it must write them back.
+fn startup_settings(stored: &Value) -> (AppSettings, bool) {
+    let (mut settings, repaired) = parse_settings(stored);
+    // Before the write back, which would store the reset language as `null`
+    // and make the next read run the first-start migration.
+    let recovered = recover_primary_language(stored, &mut settings);
+    let added = add_missing_bindings(&mut settings);
+    (settings, repaired || recovered || added)
 }
 
 /// Applies the in-memory migrations. Returns whether one changed `settings`.
@@ -999,12 +1033,52 @@ fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
         .store(SETTINGS_STORE_PATH)
         .expect("Failed to initialize store");
 
-    let mut settings = match store.get("settings") {
-        Some(stored) => parse_settings(&stored).0,
+    settings_from_stored(store.get("settings").as_ref())
+}
+
+/// The settings a read returns for the stored object (`None`: no file yet),
+/// with the in-memory migrations applied. Returns whether they changed it.
+fn settings_from_stored(stored: Option<&Value>) -> (AppSettings, bool) {
+    let mut settings = match stored {
+        Some(stored) => parse_settings(stored).0,
         None => get_default_settings(),
     };
-    let dirty = migrate_settings(&mut settings);
-    (settings, dirty)
+    let recovered = stored.is_some_and(|stored| recover_primary_language(stored, &mut settings));
+    let migrated = migrate_settings(&mut settings);
+    // After the migrations, so a renamed binding is not taken for a missing one.
+    let added = add_missing_bindings(&mut settings);
+    (settings, recovered || migrated || added)
+}
+
+/// A stored `primary_language` that doesn't parse was reset to `None`, which
+/// is also how a file from before reading by language looks. The first-start
+/// migration would then overwrite the voices and the second language the
+/// user chose, so only the primary language is picked again: the language of
+/// the primary voice, else the one the first start would pick. Returns
+/// whether it was.
+fn recover_primary_language(stored: &Value, settings: &mut AppSettings) -> bool {
+    let was_stored = stored
+        .get("primary_language")
+        .is_some_and(|value| !value.is_null());
+    if !was_stored || settings.primary_language.is_some() {
+        return false;
+    }
+    let primary = settings
+        .primary_voice
+        .as_deref()
+        .and_then(Lang::of_voice)
+        .unwrap_or_else(|| {
+            initial_languages(
+                settings.selected_kokoro_voice.as_deref(),
+                settings.selected_language.as_deref(),
+                tauri_plugin_os::locale().as_deref(),
+            )
+            .languages
+            .primary
+        });
+    warn!("Stored primary language is invalid, using {primary:?}");
+    settings.primary_language = Some(primary);
+    true
 }
 
 pub fn get_settings(app: &AppHandle) -> AppSettings {
@@ -1794,5 +1868,89 @@ mod tests {
         assert!(!migrate_settings(&mut reloaded));
         assert_eq!(reloaded.bindings["speak"].current_binding, "ctrl+r");
         assert!(!reloaded.text_normalizer_enabled);
+    }
+
+    #[test]
+    fn a_read_restores_a_default_binding_that_did_not_parse() {
+        let mut stored = stored_defaults();
+        stored["bindings"]["speak"] = serde_json::json!({ "id": "speak" });
+        let (settings, dirty) = settings_from_stored(Some(&stored));
+        assert_eq!(settings.bindings["speak"].id, "speak");
+        assert!(dirty, "the restored binding must be persisted");
+        let (_, dirty) = settings_from_stored(Some(&stored_defaults()));
+        assert!(!dirty);
+    }
+
+    #[test]
+    fn unknown_properties_inside_a_binding_and_llm_preprocess_survive_a_save() {
+        let mut stored = stored_defaults();
+        stored["bindings"]["speak"]["hold_to_read"] = serde_json::json!(true);
+        stored["llm_preprocess"]["provider"] = serde_json::json!("newer");
+        let (mut settings, _) = parse_settings(&stored);
+        settings.bindings.get_mut("speak").unwrap().current_binding = "ctrl+r".into();
+        settings.llm_preprocess.model = "m2".into();
+        let saved = merge_into_stored(Some(stored), &settings);
+        assert_eq!(saved["bindings"]["speak"]["hold_to_read"], true);
+        assert_eq!(saved["bindings"]["speak"]["current_binding"], "ctrl+r");
+        assert_eq!(saved["llm_preprocess"]["provider"], "newer");
+        assert_eq!(saved["llm_preprocess"]["model"], "m2");
+        assert!(!parse_settings(&saved).1);
+    }
+
+    #[test]
+    fn a_plaintext_key_inside_llm_preprocess_is_never_saved_back() {
+        let mut stored = stored_defaults();
+        stored["llm_preprocess"]["api_key"] = serde_json::json!("sk-old");
+        let (settings, _) = parse_settings(&stored);
+        let saved = merge_into_stored(Some(stored), &settings);
+        assert!(saved["llm_preprocess"].get("api_key").is_none());
+    }
+
+    #[test]
+    fn a_corrupt_primary_language_keeps_the_other_language_preferences() {
+        let mut stored = stored_defaults();
+        stored["primary_language"] = serde_json::json!("xx-YY");
+        stored["primary_voice"] = serde_json::json!("pf_dora");
+        stored["secondary_language"] = serde_json::json!("en-US");
+        stored["secondary_voice"] = serde_json::json!("am_michael");
+        // A legacy voice the first-start migration would read instead.
+        stored["selected_kokoro_voice"] = serde_json::json!("ef_dora");
+        let (settings, dirty) = settings_from_stored(Some(&stored));
+        assert!(dirty, "the recovered language must be persisted");
+        assert_eq!(settings.primary_language, Some(Lang::PtBr));
+        assert_eq!(settings.primary_voice.as_deref(), Some("pf_dora"));
+        assert_eq!(settings.secondary_language, Some(Lang::EnUs));
+        assert_eq!(settings.secondary_voice.as_deref(), Some("am_michael"));
+    }
+
+    #[test]
+    fn a_file_without_a_primary_language_still_runs_the_first_start_migration() {
+        let mut stored = stored_defaults();
+        stored["primary_language"] = Value::Null;
+        stored["selected_kokoro_voice"] = serde_json::json!("pf_dora");
+        let (settings, dirty) = settings_from_stored(Some(&stored));
+        assert!(dirty);
+        assert_eq!(settings.primary_language, Some(Lang::PtBr));
+        assert_eq!(settings.secondary_language, Some(Lang::EnUs));
+        assert_eq!(settings.secondary_voice.as_deref(), Some("af_heart"));
+    }
+
+    #[test]
+    fn the_startup_repair_keeps_the_language_preferences_on_the_next_read() {
+        let mut stored = stored_defaults();
+        stored["primary_language"] = serde_json::json!("xx-YY");
+        stored["primary_voice"] = serde_json::json!("pf_dora");
+        stored["secondary_language"] = serde_json::json!("en-US");
+        stored["secondary_voice"] = serde_json::json!("am_michael");
+        stored["selected_kokoro_voice"] = serde_json::json!("ef_dora");
+        let (settings, changed) = startup_settings(&stored);
+        assert!(changed);
+        let saved = merge_into_stored(Some(stored), &settings);
+        let (settings, dirty) = settings_from_stored(Some(&saved));
+        assert!(!dirty);
+        assert_eq!(settings.primary_language, Some(Lang::PtBr));
+        assert_eq!(settings.primary_voice.as_deref(), Some("pf_dora"));
+        assert_eq!(settings.secondary_language, Some(Lang::EnUs));
+        assert_eq!(settings.secondary_voice.as_deref(), Some("am_michael"));
     }
 }
