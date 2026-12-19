@@ -5,23 +5,11 @@
 //!
 //! Every secret lives under the service [`service`], one account per secret.
 
-use std::sync::OnceLock;
-
-/// The keychain service of a release build, which is its app identifier.
-pub const RELEASE_SERVICE: &str = "ai.fazer.reader";
-
-static SERVICE: OnceLock<String> = OnceLock::new();
-
-/// Sets the keychain service to the app identifier, before anything reads a
-/// secret. A dev run (`tauri.dev.conf.json`) has its own identifier, so it
-/// never reads or deletes the secrets of an installed release.
-pub fn init_service(identifier: &str) {
-    let _ = SERVICE.set(identifier.to_string());
-}
-
-/// The service every secret lives under: the app identifier.
+/// The service every secret lives under: the app identifier. The dev app
+/// (`tauri.dev.conf.json`) has its own, so it never reads or deletes the
+/// secrets of an installed release.
 pub fn service() -> &'static str {
-    SERVICE.get().map(String::as_str).unwrap_or(RELEASE_SERVICE)
+    crate::app_identity::identifier()
 }
 
 /// Storage behind [`get_secret`], [`set_secret`] and [`delete_secret`].
@@ -92,10 +80,8 @@ mod tests {
     /// its identifier, so a release keeps reading the secrets it saved.
     #[test]
     fn the_release_service_is_the_release_identifier() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        assert_eq!(config["identifier"], super::RELEASE_SERVICE);
-        assert_eq!(super::RELEASE_SERVICE, "ai.fazer.reader");
+        // Tests never set the dev identifier, so this is a release's service.
+        assert_eq!(super::service(), "ai.fazer.reader");
     }
 }
 

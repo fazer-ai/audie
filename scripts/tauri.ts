@@ -11,10 +11,20 @@ import { createRequire } from "node:module";
 
 export const DEV_CONFIG = "src-tauri/tauri.dev.conf.json";
 
-/** The arguments for the Tauri CLI, given the ones `bun run tauri` got. */
+/**
+ * The arguments for the Tauri CLI, given the ones `bun run tauri` got. The
+ * CLI takes its global flags (`-v`, `--verbose`) before the subcommand too,
+ * so the subcommand is the first argument that is not a flag.
+ */
 export function tauriArgs(args: string[]): string[] {
-  if (args[0] !== "dev") return args;
-  return ["dev", "--config", DEV_CONFIG, ...args.slice(1)];
+  const at = args.findIndex((arg) => !arg.startsWith("-"));
+  if (at === -1 || args[at] !== "dev") return args;
+  return [
+    ...args.slice(0, at + 1),
+    "--config",
+    DEV_CONFIG,
+    ...args.slice(at + 1),
+  ];
 }
 
 if (import.meta.main) {

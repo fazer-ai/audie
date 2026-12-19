@@ -1,5 +1,6 @@
 mod action_coordinator;
 mod actions;
+mod app_identity;
 mod audio_feedback;
 pub mod audio_toolkit;
 mod cli;
@@ -150,10 +151,10 @@ fn build_console_filter() -> env_filter::Filter {
     builder.build()
 }
 
-/// The app's name in the tray tooltip and the window title. A debug build
-/// says it is the dev app, so it is never mistaken for an installed release.
+/// The app's name in the tray tooltip and the window title. The dev app
+/// says so, so it is never mistaken for an installed release.
 fn app_title() -> &'static str {
-    if cfg!(debug_assertions) {
+    if app_identity::is_dev() {
         "fazer.ai reader (dev)"
     } else {
         "fazer.ai reader"
@@ -489,9 +490,9 @@ pub fn run() {
     export_bindings(&specta_builder, "../src/bindings.ts");
 
     // The identifier comes from the merged config: `tauri.dev.conf.json`
-    // gives a dev run its own, and with it its own keychain service.
+    // gives the dev app its own (see `app_identity`).
     let context = tauri::generate_context!();
-    secrets::init_service(&context.config().identifier);
+    app_identity::init(&context.config().identifier);
 
     let builder = tauri::Builder::default()
         .device_event_filter(tauri::DeviceEventFilter::Always)
@@ -567,7 +568,7 @@ pub fn run() {
             // Store the file log level in the atomic for the filter to use
             FILE_LOG_LEVEL.store(file_log_level.to_level_filter() as u8, Ordering::Relaxed);
             let app_handle = app.handle().clone();
-            if cfg!(debug_assertions) {
+            if app_identity::is_dev() {
                 if let Some(main_window) = app.get_webview_window("main") {
                     let _ = main_window.set_title(app_title());
                 }

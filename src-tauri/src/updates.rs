@@ -26,11 +26,11 @@
 /// Whether in-app updates are available in this build.
 pub const ENABLED: bool = true;
 
-/// Whether this run checks for updates. A debug build (`bun run tauri dev`)
-/// never does: the release feed would offer to replace the dev app with a
-/// release. Keep in sync with `updatesAvailable` in `src/lib/updates.ts`.
+/// Whether this run checks for updates. The dev app (`bun run tauri dev`)
+/// never does: the release feed would offer to replace it with a release.
+/// Keep in sync with `updatesAvailable` in `src/lib/updates.ts`.
 pub fn available() -> bool {
-    ENABLED && !cfg!(debug_assertions)
+    ENABLED && !crate::app_identity::is_dev()
 }
 
 /// How this installation takes an update.

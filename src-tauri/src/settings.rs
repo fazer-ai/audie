@@ -806,7 +806,7 @@ fn release_default_shortcuts() -> (&'static str, &'static str) {
     }
 }
 
-/// The default shortcuts of a debug build (`bun run tauri dev`), none of
+/// The default shortcuts of the dev app (`bun run tauri dev`), none of
 /// them a release default, so a dev app running next to an installed
 /// release never takes its reads. Only defaults: saved bindings stay.
 fn dev_default_shortcuts() -> (&'static str, &'static str) {
@@ -817,8 +817,8 @@ fn dev_default_shortcuts() -> (&'static str, &'static str) {
     }
 }
 
-fn default_shortcuts() -> (&'static str, &'static str) {
-    if cfg!(debug_assertions) {
+fn default_shortcuts(dev: bool) -> (&'static str, &'static str) {
+    if dev {
         dev_default_shortcuts()
     } else {
         release_default_shortcuts()
@@ -826,7 +826,8 @@ fn default_shortcuts() -> (&'static str, &'static str) {
 }
 
 pub fn get_default_settings() -> AppSettings {
-    let (default_shortcut, default_play_pause_binding) = default_shortcuts();
+    let (default_shortcut, default_play_pause_binding) =
+        default_shortcuts(crate::app_identity::is_dev());
 
     let mut bindings = HashMap::new();
     bindings.insert(
@@ -1303,13 +1304,18 @@ mod tests {
     }
 
     #[test]
-    fn a_debug_build_defaults_to_the_dev_shortcuts() {
-        let defaults = super::get_default_settings();
-        let expected = if cfg!(debug_assertions) {
+    fn the_dev_app_defaults_to_the_dev_shortcuts() {
+        assert_eq!(
+            super::default_shortcuts(true),
             super::dev_default_shortcuts()
-        } else {
+        );
+        assert_eq!(
+            super::default_shortcuts(false),
             super::release_default_shortcuts()
-        };
+        );
+        // Outside the dev app (tests never set its identifier): the release ones.
+        let defaults = super::get_default_settings();
+        let expected = super::release_default_shortcuts();
         assert_eq!(defaults.bindings["speak"].default_binding, expected.0);
         assert_eq!(defaults.bindings["speak"].current_binding, expected.0);
         assert_eq!(defaults.bindings["play_pause"].default_binding, expected.1);

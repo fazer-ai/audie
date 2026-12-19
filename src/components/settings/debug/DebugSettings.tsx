@@ -4,7 +4,7 @@ import { LogLevelSelector } from "./LogLevelSelector";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { SoundPicker } from "../SoundPicker";
 import { UpdateChecksToggle } from "../UpdateChecksToggle";
-import { UPDATES_ENABLED } from "../../../lib/updates";
+import { updatesAvailable } from "../../../lib/updates";
 
 export const DebugSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -13,7 +13,7 @@ export const DebugSettings: React.FC = () => {
     <div className="max-w-3xl w-full mx-auto space-y-6">
       <SettingsGroup title={t("settings.debug.title")}>
         <LogLevelSelector grouped={true} />
-        {UPDATES_ENABLED && (
+        {updatesAvailable() && (
           <UpdateChecksToggle descriptionMode="tooltip" grouped={true} />
         )}
         <SoundPicker

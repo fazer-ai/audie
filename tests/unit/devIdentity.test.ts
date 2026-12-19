@@ -43,6 +43,23 @@ describe("dev app identity", () => {
     expect(tauriArgs(build)).toEqual(build);
     expect(tauriArgs(["signer", "sign", "x"])).toEqual(["signer", "sign", "x"]);
     expect(tauriArgs([])).toEqual([]);
+    // Global flags may come before the subcommand.
+    expect(tauriArgs(["-v", "dev"])).toEqual([
+      "-v",
+      "dev",
+      "--config",
+      DEV_CONFIG,
+    ]);
+    expect(tauriArgs(["--verbose", "-vv", "dev", "--release"])).toEqual([
+      "--verbose",
+      "-vv",
+      "dev",
+      "--config",
+      DEV_CONFIG,
+      "--release",
+    ]);
+    expect(tauriArgs(["-v", "build"])).toEqual(["-v", "build"]);
+    expect(tauriArgs(["--version"])).toEqual(["--version"]);
   });
 
   test("the package script runs the wrapper", () => {

@@ -3,7 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 
 import ModelSelector from "../model-selector";
 import UpdateChecker from "../update-checker";
-import { UPDATES_ENABLED } from "../../lib/updates";
+import { updatesAvailable } from "../../lib/updates";
 
 const Footer: React.FC = () => {
   const [version, setVersion] = useState("");
@@ -31,7 +31,7 @@ const Footer: React.FC = () => {
 
         {/* Update Status */}
         <div className="flex items-center gap-1">
-          {UPDATES_ENABLED && (
+          {updatesAvailable() && (
             <>
               <UpdateChecker />
               <span>•</span>
