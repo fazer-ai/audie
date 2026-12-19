@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Error al restaurar el atajo original",
           "set": "Error al configurar el atajo: {{error}}",
-          "reset": "Error al restablecer el atajo al valor original"
+          "reset": "Error al restablecer el atajo al valor original",
+          "inUse": "Este atajo ya lo usa otra acción. Elige otro."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Abrir Carpeta de Audio",
       "loading": "Cargando historial...",
       "empty": "Aún no hay texto hablado. ¡Usa el atajo para comenzar a hablar!",
+      "unavailable": "No se pudo abrir el historial. La lectura en voz alta sigue funcionando y el registro tiene los detalles.",
       "copyToClipboard": "Copiar texto al portapapeles",
       "save": "Guardar entrada",
       "unsave": "Eliminar de guardados",

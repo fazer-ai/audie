@@ -11,6 +11,7 @@ import { useSettings } from "../../hooks/useSettings";
 import { useOsType } from "../../hooks/useOsType";
 import { commands } from "@/bindings";
 import { toast } from "sonner";
+import { shortcutError } from "@/lib/shortcutErrors";
 
 interface GlobalShortcutInputProps {
   descriptionMode?: "inline" | "tooltip";
@@ -134,11 +135,8 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
             await updateBinding(editingShortcutId, newShortcut);
           } catch (error) {
             console.error("Failed to change binding:", error);
-            toast.error(
-              t("settings.general.shortcut.errors.set", {
-                error: String(error),
-              }),
-            );
+            const { key, params } = shortcutError(error);
+            toast.error(t(key, params));
 
             // Reset to original binding on error
             if (originalBinding) {
@@ -292,11 +290,30 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
   const isShortcutDisabled =
     allowDisable && binding.current_binding === "disabled";
 
-  const handleToggleEnable = async () => {
-    if (isShortcutDisabled) {
+  // A refused change (a shortcut another action uses) keeps the current
+  // one and says why.
+  const showRefusal = (error: unknown) => {
+    const { key, params } = shortcutError(error);
+    toast.error(t(key, params));
+  };
+
+  const handleReset = async () => {
+    try {
       await resetBinding(shortcutId);
-    } else {
-      await updateBinding(shortcutId, "disabled");
+    } catch (error) {
+      showRefusal(error);
+    }
+  };
+
+  const handleToggleEnable = async () => {
+    try {
+      if (isShortcutDisabled) {
+        await resetBinding(shortcutId);
+      } else {
+        await updateBinding(shortcutId, "disabled");
+      }
+    } catch (error) {
+      showRefusal(error);
     }
   };
 
@@ -329,7 +346,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
               </div>
             )}
             <ResetButton
-              onClick={() => resetBinding(shortcutId)}
+              onClick={handleReset}
               disabled={isUpdating(`binding_${shortcutId}`)}
             />
           </div>

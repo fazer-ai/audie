@@ -7,7 +7,7 @@ use std::sync::Arc;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIcon;
-use tauri::{AppHandle, Manager, Theme};
+use tauri::{AppHandle, Manager, Runtime, Theme};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -155,8 +155,11 @@ pub fn set_tray_visibility(app: &AppHandle, visible: bool) {
     }
 }
 
-pub fn copy_last_text(app: &AppHandle) {
-    let history_manager = app.state::<Arc<HistoryManager>>();
+pub fn copy_last_text<R: Runtime>(app: &AppHandle<R>) {
+    let Some(history_manager) = app.try_state::<Arc<HistoryManager>>() else {
+        warn!("Speech history is unavailable, so there is no last text to copy.");
+        return;
+    };
     let entry = match history_manager.get_latest_entry() {
         Ok(Some(entry)) => entry,
         Ok(None) => {
@@ -191,6 +194,14 @@ mod tests {
             title: "Recording".to_string(),
             transcription_text: transcription.to_string(),
         }
+    }
+
+    /// Without a history database, copying the last text from the tray does
+    /// nothing instead of panicking.
+    #[test]
+    fn copy_last_text_without_history_does_nothing() {
+        let app = tauri::test::mock_app();
+        super::copy_last_text(app.handle());
     }
 
     #[test]

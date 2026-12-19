@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Nepodařilo se obnovit původní zkratku",
           "set": "Nepodařilo se nastavit zkratku: {{error}}",
-          "reset": "Nepodařilo se vrátit zkratku na původní hodnotu"
+          "reset": "Nepodařilo se vrátit zkratku na původní hodnotu",
+          "inUse": "Tuto zkratku už používá jiná akce. Zvolte jinou."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Otevřít zvukovou složku",
       "loading": "Načítám historii...",
       "empty": "Zatím žádné přepisy. Začněte nahrávat a vytvořte si historii!",
+      "unavailable": "Historii se nepodařilo otevřít. Čtení nahlas dál funguje a podrobnosti najdete v logu.",
       "copyToClipboard": "Kopírovat přepis do schránky",
       "save": "Uložit přepis",
       "unsave": "Odebrat z uložených",

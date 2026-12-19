@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Orijinal kısayol geri yüklenemedi",
           "set": "Kısayol ayarlanamadı: {{error}}",
-          "reset": "Kısayol orijinal değerine sıfırlanamadı"
+          "reset": "Kısayol orijinal değerine sıfırlanamadı",
+          "inUse": "Bu kısayol zaten başka bir işlem tarafından kullanılıyor. Farklı bir kısayol seçin."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Ses Klasörünü Aç",
       "loading": "Geçmiş yükleniyor...",
       "empty": "Henüz transkripsiyon yok. Geçmişinizi oluşturmak için kayda başlayın!",
+      "unavailable": "Geçmiş açılamadı. Sesli okuma çalışmaya devam ediyor, ayrıntılar günlükte.",
       "copyToClipboard": "Transkripsiyonu panoya kopyala",
       "save": "Transkripsiyonu kaydet",
       "unsave": "Kaydedilenlerden kaldır",

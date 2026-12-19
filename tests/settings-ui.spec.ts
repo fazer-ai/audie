@@ -64,4 +64,38 @@ test.describe("Settings UI (mocked Tauri backend)", () => {
       })
       .toEqual(pairs.map(([, snapshot]) => `${snapshot}: after`));
   });
+
+  test("history that could not be opened says so and reading still works", async ({
+    page,
+  }) => {
+    await mockTauri(page, {
+      get_history_entries: { __error: "history-unavailable" },
+    });
+    await page.goto("/");
+    await page.getByText("History", { exact: true }).first().click();
+    await expect(
+      page.getByText("The history couldn't be opened.", { exact: false }),
+    ).toBeVisible();
+    await expect(page.getByText("Open Audio Folder")).toHaveCount(0);
+  });
+
+  test("a shortcut another action uses is refused with its own message", async ({
+    page,
+  }) => {
+    await mockTauri(page, {
+      reset_binding: { __error: "shortcut-in-use" },
+    });
+    await page.goto("/");
+    // Turning play/pause on resets it to its default, which speak uses.
+    await page
+      .getByText("Play/Pause Shortcut", { exact: true })
+      .locator("xpath=ancestor::*[.//input[@type='checkbox']][1]")
+      .locator("label")
+      .click();
+    await expect(
+      page.getByText("This shortcut is already used by another action.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+  });
 });

@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Ursprüngliches Tastenkürzel konnte nicht wiederhergestellt werden",
           "set": "Tastenkürzel konnte nicht gesetzt werden: {{error}}",
-          "reset": "Tastenkürzel konnte nicht auf Originalwert zurückgesetzt werden"
+          "reset": "Tastenkürzel konnte nicht auf Originalwert zurückgesetzt werden",
+          "inUse": "Dieses Tastenkürzel wird bereits von einer anderen Aktion verwendet. Wähle ein anderes."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Audio-Ordner öffnen",
       "loading": "Verlauf wird geladen...",
       "empty": "Noch keine Transkriptionen. Starte eine Aufnahme, um deinen Verlauf aufzubauen!",
+      "unavailable": "Der Verlauf konnte nicht geöffnet werden. Vorlesen funktioniert weiterhin, Details stehen im Log.",
       "copyToClipboard": "Transkription in Zwischenablage kopieren",
       "save": "Transkription speichern",
       "unsave": "Aus Gespeicherten entfernen",

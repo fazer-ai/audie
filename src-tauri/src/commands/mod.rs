@@ -6,7 +6,6 @@ pub mod preprocess;
 pub mod pronunciation;
 pub mod remote_engine;
 
-use crate::managers::history::HistoryManager;
 use crate::managers::model::ModelManager;
 use crate::managers::tts::{TTSManager, MODEL_ID as TTS_MODEL_ID};
 use crate::settings::{get_settings, update_settings, AppSettings, LogLevel};
@@ -76,10 +75,8 @@ pub fn set_log_level(app: AppHandle, level: LogLevel) -> Result<(), String> {
 
 #[specta::specta]
 #[tauri::command]
-pub fn open_history_folder(
-    app: AppHandle,
-    history_manager: State<'_, Arc<HistoryManager>>,
-) -> Result<(), String> {
+pub fn open_history_folder(app: AppHandle) -> Result<(), String> {
+    let history_manager = history::history_manager(&app)?;
     let audio_dir = history_manager.get_audio_dir_path();
     if !audio_dir.exists() {
         fs::create_dir_all(&audio_dir)

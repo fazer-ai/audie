@@ -17,6 +17,9 @@ use crate::language::Lang;
 use log::{error, info, warn};
 use serde::Serialize;
 use specta::Type;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -54,6 +57,46 @@ pub fn init_shortcuts(app: &AppHandle) {
     }
 }
 
+/// Returned by `change_binding` when another action already uses the
+/// shortcut. The settings screen shows its own message for it
+/// (src/lib/shortcutErrors.ts).
+pub const SHORTCUT_IN_USE_ERROR: &str = "shortcut-in-use";
+
+/// Whether `a` and `b` are the same keys for `implementation`, so "alt+p" and
+/// "option+P" match. A string the backend cannot parse only matches itself.
+fn same_shortcut(a: &str, b: &str, implementation: KeyboardImplementation) -> bool {
+    let parsed = match implementation {
+        KeyboardImplementation::Tauri => a
+            .parse::<tauri_plugin_global_shortcut::Shortcut>()
+            .ok()
+            .zip(b.parse::<tauri_plugin_global_shortcut::Shortcut>().ok())
+            .map(|(a, b)| a == b),
+        KeyboardImplementation::HandyKeys => a
+            .parse::<::handy_keys::Hotkey>()
+            .ok()
+            .zip(b.parse::<::handy_keys::Hotkey>().ok())
+            .map(|(a, b)| a == b),
+    };
+    parsed.unwrap_or_else(|| a.trim().eq_ignore_ascii_case(b.trim()))
+}
+
+/// Whether a binding other than `id` already uses `shortcut`. Both would fire
+/// on one key press, and play/pause unregistering its key at the end of a
+/// read would take the other action's key with it. A turned off binding
+/// uses no key.
+fn shortcut_in_use(
+    bindings: &HashMap<String, ShortcutBinding>,
+    id: &str,
+    shortcut: &str,
+    implementation: KeyboardImplementation,
+) -> bool {
+    bindings.iter().any(|(other_id, other)| {
+        other_id != id
+            && !other.current_binding.eq_ignore_ascii_case("disabled")
+            && same_shortcut(&other.current_binding, shortcut, implementation)
+    })
+}
+
 fn play_pause_disabled(settings: &settings::AppSettings) -> bool {
     settings
         .bindings
@@ -61,28 +104,55 @@ fn play_pause_disabled(settings: &settings::AppSettings) -> bool {
         .is_none_or(|binding| binding.current_binding.eq_ignore_ascii_case("disabled"))
 }
 
-/// Register the play/pause shortcut (called when speaking starts)
-pub fn register_play_pause_shortcut(app: &AppHandle) {
-    let settings = get_settings(app);
-    if play_pause_disabled(&settings) {
+/// Whether play/pause should be registered: true while speech plays.
+static PLAY_PAUSE_WANTED: AtomicBool = AtomicBool::new(false);
+/// Serializes applying [`PLAY_PAUSE_WANTED`], so the latest request wins even
+/// when the background tasks run out of order.
+static PLAY_PAUSE_LOCK: Mutex<()> = Mutex::new(());
+
+/// Registers or unregisters play/pause, with the active implementation, to
+/// match the latest request. A read that ends right after it starts spawns
+/// both tasks back to back, and either may run first, so each applies the
+/// latest request instead of its own: play/pause never stays registered
+/// after speech ends, nor missing while it plays. Runs on a background task,
+/// because callers include the main thread, which the global shortcut plugin
+/// needs. Not supported on Linux.
+fn sync_play_pause_shortcut(app: &AppHandle, wanted: bool) {
+    if cfg!(target_os = "linux") {
         return;
     }
-    match settings.keyboard_implementation {
-        KeyboardImplementation::Tauri => tauri_impl::register_play_pause_shortcut(app),
-        KeyboardImplementation::HandyKeys => handy_keys::register_play_pause_shortcut(app),
+    PLAY_PAUSE_WANTED.store(wanted, Ordering::SeqCst);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _guard = PLAY_PAUSE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let wanted = PLAY_PAUSE_WANTED.load(Ordering::SeqCst);
+        let Some(binding) = get_settings(&app).bindings.get("play_pause").cloned() else {
+            return;
+        };
+        // Registering a key already registered, or unregistering one that
+        // is not, fails harmlessly.
+        let _ = if wanted {
+            register_shortcut(&app, binding)
+        } else {
+            unregister_shortcut(&app, binding)
+        };
+    });
+}
+
+/// Register the play/pause shortcut (called when speaking starts)
+pub fn register_play_pause_shortcut(app: &AppHandle) {
+    if play_pause_disabled(&get_settings(app)) {
+        return;
     }
+    sync_play_pause_shortcut(app, true);
 }
 
 /// Unregister the play/pause shortcut (called when speaking stops)
 pub fn unregister_play_pause_shortcut(app: &AppHandle) {
-    let settings = get_settings(app);
-    if play_pause_disabled(&settings) {
+    if play_pause_disabled(&get_settings(app)) {
         return;
     }
-    match settings.keyboard_implementation {
-        KeyboardImplementation::Tauri => tauri_impl::unregister_play_pause_shortcut(app),
-        KeyboardImplementation::HandyKeys => handy_keys::unregister_play_pause_shortcut(app),
-    }
+    sync_play_pause_shortcut(app, false);
 }
 
 /// Register a shortcut using the appropriate implementation
@@ -128,6 +198,23 @@ pub fn change_binding(
 
     let settings = settings::get_settings(&app);
 
+    // Refused before anything is unregistered, so the binding being edited
+    // keeps working.
+    if !binding.eq_ignore_ascii_case("disabled")
+        && shortcut_in_use(
+            &settings.bindings,
+            &id,
+            &binding,
+            settings.keyboard_implementation,
+        )
+    {
+        warn!(
+            "change_binding: '{}' is already used by another shortcut",
+            binding
+        );
+        return Err(SHORTCUT_IN_USE_ERROR.to_string());
+    }
+
     // Get the binding to modify, or create it from defaults if it doesn't exist
     let binding_to_modify = match settings.bindings.get(&id) {
         Some(binding) => binding.clone(),
@@ -171,17 +258,19 @@ pub fn change_binding(
         }
     }
 
-    // Unregister the existing binding
-    if let Err(e) = unregister_shortcut(&app, binding_to_modify.clone()) {
-        let error_msg = format!("Failed to unregister shortcut: {}", e);
-        error!("change_binding error: {}", error_msg);
-    }
-
-    // Validate the new shortcut for the current keyboard implementation
+    // Validate the new shortcut for the current keyboard implementation,
+    // before the existing one is unregistered, so a refused change leaves it
+    // working.
     if let Err(e) = validate_shortcut_for_implementation(&binding, settings.keyboard_implementation)
     {
         warn!("change_binding validation error: {}", e);
         return Err(e);
+    }
+
+    // Unregister the existing binding
+    if let Err(e) = unregister_shortcut(&app, binding_to_modify.clone()) {
+        let error_msg = format!("Failed to unregister shortcut: {}", e);
+        error!("change_binding error: {}", error_msg);
     }
 
     // Create an updated binding
@@ -224,6 +313,10 @@ pub fn reset_binding(app: AppHandle, id: String) -> Result<BindingResponse, Stri
 #[tauri::command]
 #[specta::specta]
 pub fn suspend_binding(app: AppHandle, id: String) -> Result<(), String> {
+    // Play/pause is registered only while speech plays.
+    if id == "play_pause" {
+        return Ok(());
+    }
     if let Some(b) = settings::get_bindings(&app).get(&id).cloned() {
         if let Err(e) = unregister_shortcut(&app, b) {
             error!("suspend_binding error for id '{}': {}", id, e);
@@ -237,6 +330,11 @@ pub fn suspend_binding(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub fn resume_binding(app: AppHandle, id: String) -> Result<(), String> {
+    // Play/pause is registered only while speech plays, so finishing an edit
+    // must not leave it holding its key while nothing is read.
+    if id == "play_pause" {
+        return Ok(());
+    }
     if let Some(b) = settings::get_bindings(&app).get(&id).cloned() {
         if let Err(e) = register_shortcut(&app, b) {
             error!("resume_binding error for id '{}': {}", id, e);
@@ -781,6 +879,94 @@ pub fn change_tts_continue_with_selection_setting(
 ) -> Result<(), String> {
     settings::update_settings(&app, |s| s.tts_continue_with_selection = enabled);
     Ok(())
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::{shortcut_in_use, KeyboardImplementation, ShortcutBinding};
+    use std::collections::HashMap;
+
+    fn bindings(speak: &str, play_pause: &str) -> HashMap<String, ShortcutBinding> {
+        [("speak", speak), ("play_pause", play_pause)]
+            .into_iter()
+            .map(|(id, current)| {
+                (
+                    id.to_string(),
+                    ShortcutBinding {
+                        id: id.to_string(),
+                        name: id.to_string(),
+                        description: String::new(),
+                        default_binding: current.to_string(),
+                        current_binding: current.to_string(),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    const BOTH: [KeyboardImplementation; 2] = [
+        KeyboardImplementation::Tauri,
+        KeyboardImplementation::HandyKeys,
+    ];
+
+    #[test]
+    fn another_action_cannot_take_a_shortcut_in_use() {
+        let bindings = bindings("option+space", "disabled");
+        for implementation in BOTH {
+            assert!(shortcut_in_use(
+                &bindings,
+                "play_pause",
+                "option+space",
+                implementation
+            ));
+            // Spelled differently, still the same keys.
+            assert!(shortcut_in_use(
+                &bindings,
+                "play_pause",
+                "alt+Space",
+                implementation
+            ));
+        }
+    }
+
+    #[test]
+    fn a_binding_keeping_its_own_shortcut_is_no_conflict() {
+        let bindings = bindings("option+space", "option+p");
+        for implementation in BOTH {
+            assert!(!shortcut_in_use(
+                &bindings,
+                "speak",
+                "option+space",
+                implementation
+            ));
+            assert!(!shortcut_in_use(
+                &bindings,
+                "play_pause",
+                "option+p",
+                implementation
+            ));
+        }
+    }
+
+    #[test]
+    fn free_keys_and_turned_off_bindings_never_conflict() {
+        let bindings = bindings("option+space", "disabled");
+        for implementation in BOTH {
+            assert!(!shortcut_in_use(
+                &bindings,
+                "play_pause",
+                "ctrl+shift+k",
+                implementation
+            ));
+            // Turning speak off must not clash with play/pause being off.
+            assert!(!shortcut_in_use(
+                &bindings,
+                "speak",
+                "disabled",
+                implementation
+            ));
+        }
+    }
 }
 
 #[cfg(test)]

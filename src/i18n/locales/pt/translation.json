@@ -129,7 +129,8 @@
         "errors": {
           "restore": "Não foi possível restaurar o atalho original",
           "set": "Não foi possível definir o atalho: {{error}}",
-          "reset": "Não foi possível voltar o atalho ao valor original"
+          "reset": "Não foi possível voltar o atalho ao valor original",
+          "inUse": "Esse atalho já é usado por outra ação. Escolha outro."
         }
       },
       "language": {
@@ -503,6 +504,7 @@
       "openFolder": "Abrir pasta de áudio",
       "loading": "Carregando histórico...",
       "empty": "Nenhum texto lido ainda. Use o atalho para começar!",
+      "unavailable": "Não foi possível abrir o histórico. A leitura em voz alta continua funcionando, e o log tem os detalhes.",
       "copyToClipboard": "Copiar texto para a área de transferência",
       "save": "Salvar registro",
       "unsave": "Remover dos salvos",
