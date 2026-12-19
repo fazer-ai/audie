@@ -121,7 +121,9 @@ function wordRanges(text: string): { start: number; end: number }[] {
 export const WordHighlightLook: React.FC<WordHighlightLookProps> = React.memo(
   ({ grouped = false }) => {
     const { t } = useTranslation();
-    const { getSetting, updateSetting, isUpdating } = useSettings();
+    // The buttons stay enabled while a choice is saved: disabling the one
+    // that just took focus from an arrow key would drop the focus.
+    const { getSetting, updateSetting } = useSettings();
 
     const wordHighlight = getSetting("word_highlight") ?? true;
     const style = highlightStyleOf(getSetting("word_highlight_style"));
@@ -170,7 +172,7 @@ export const WordHighlightLook: React.FC<WordHighlightLookProps> = React.memo(
             selected={style}
             onSelect={(value) => updateSetting("word_highlight_style", value)}
             label={t("settings.reading.highlightStyle.title")}
-            disabled={disabled || isUpdating("word_highlight_style")}
+            disabled={disabled}
             optionLabel={(value) =>
               t(`settings.reading.highlightStyle.options.${value}`)
             }
@@ -193,7 +195,7 @@ export const WordHighlightLook: React.FC<WordHighlightLookProps> = React.memo(
             selected={color}
             onSelect={(value) => updateSetting("word_highlight_color", value)}
             label={t("settings.reading.highlightColor.title")}
-            disabled={disabled || isUpdating("word_highlight_color")}
+            disabled={disabled}
             optionLabel={(value) =>
               t(`settings.reading.highlightColor.colors.${value}`)
             }

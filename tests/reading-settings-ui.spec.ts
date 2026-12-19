@@ -134,6 +134,38 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
     );
   });
 
+  test("the arrow keys keep moving while a choice is still being saved", async ({
+    page,
+  }) => {
+    await mockTauri(page);
+    // Every save takes a second to answer.
+    await page.addInitScript(() => {
+      const internals = (window as any).__TAURI_INTERNALS__;
+      const invoke = internals.invoke;
+      internals.invoke = async (cmd: string, args: unknown) => {
+        if (cmd === "change_word_highlight_color_setting") {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+        return invoke(cmd, args);
+      };
+    });
+    await openGeneral(page);
+
+    const group = page.getByRole("radiogroup", { name: "Highlight color" });
+    await group.getByRole("radio", { name: "Blue" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(group.getByRole("radio", { name: "Pink" })).toBeFocused();
+    await expect(group.getByRole("radio", { name: "Pink" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect
+      .poll(() => commandArgs(page, "change_word_highlight_color_setting"))
+      .toEqual([{ color: "yellow" }, { color: "green" }, { color: "pink" }]);
+  });
+
   test("the preview moves the lit word through the sentence", async ({
     page,
   }) => {

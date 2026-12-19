@@ -195,6 +195,11 @@ describe("highlight style mapping", () => {
     );
     expect(css).not.toMatch(/color-mix\(\s*in/);
     expect(css).toContain(".hl-style-marker .hl-word-engine");
+    // The marker's text and fill change at once, never through a fade
+    // where both have the same brightness.
+    const marker = css.match(/\.hl-style-marker \.hl-text\s*\{([^}]*)\}/);
+    expect(marker?.[1]).toContain("transition: opacity");
+    expect(marker?.[1]).not.toMatch(/color|background/);
     expect(css).toContain(".hl-style-marker .hl-word-estimated");
   });
 });

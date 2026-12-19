@@ -47,6 +47,13 @@
 /* Marker: the word sits on a fill, like a highlighter pen. The padding
    widens the fill past the letters and the negative margin keeps the
    line from moving. */
+/* The marker swaps a light text on the sentence for a dark text on a
+   bright fill. Fading the two colors apart would pass through a moment
+   where both have the same brightness, so they change at once. */
+.hl-style-marker .hl-text {
+  transition: opacity 200ms ease-out;
+}
+
 .hl-style-marker .hl-word {
   text-decoration-line: none;
   border-radius: 3px;
