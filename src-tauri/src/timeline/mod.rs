@@ -7,6 +7,8 @@
 //! converted by [`Utf16Index`].
 
 pub mod align;
+pub mod builder;
+pub mod estimate;
 pub mod offset_map;
 pub mod utf16;
 
