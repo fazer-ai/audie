@@ -46,6 +46,14 @@ pub enum KokoroError {
     Config(String),
     #[error("Failed to parse voice file: {0}")]
     VoiceParse(String),
+    #[error(
+        "Invalid speed {0}: it must be a finite number from {min} to {max}",
+        min = wsola::MIN_TEMPO,
+        max = wsola::MAX_TEMPO
+    )]
+    InvalidSpeed(f32),
+    #[error("Time stretch failed: {0}")]
+    TimeStretch(#[from] wsola::Error),
 }
 
 /// Internal Kokoro ONNX model state.
@@ -130,89 +138,27 @@ impl KokoroModel {
     ) -> Result<Vec<f32>, KokoroError> {
         let lang = lang.unwrap_or_else(|| voice_lang(voice_name));
         let ids = phonemize_with_style(text, lang, &self.vocab, espeak, self.phoneme_style)?;
-
         if ids.is_empty() {
             log::warn!("No phoneme tokens produced for text: {text:?}");
-            return Ok(vec![]);
         }
 
-        let estimated_samples = ids.len() * 300;
-        let chunks = if ids.len() > MAX_PHONEME_LEN {
-            log::debug!(
-                "Kokoro phoneme sequence exceeded limit ({} > {}), chunking",
-                ids.len(),
-                MAX_PHONEME_LEN
-            );
-            split_chunks(&ids)
-        } else {
-            vec![ids]
-        };
-
-        let mut combined = Vec::with_capacity(estimated_samples);
-
-        for chunk_ids in chunks.iter() {
-            let style = self
-                .voice_store
-                .get_style(voice_name, style_row(chunk_ids.len()))?;
-            let audio = self.synthesize_chunk(chunk_ids, &style, speed)?;
-            if audio.is_empty() {
-                continue;
-            }
-
-            if combined.is_empty() {
-                combined.extend_from_slice(&audio);
-            } else {
-                append_with_crossfade(&mut combined, &audio, CHUNK_CROSSFADE_SAMPLES);
-            }
-        }
-
-        Ok(combined)
-    }
-
-    /// Run ONNX inference on a single chunk of phoneme token IDs.
-    fn synthesize_chunk(
-        &mut self,
-        tokens: &[i64],
-        style: &[f32; STYLE_DIM],
-        speed: f32,
-    ) -> Result<Vec<f32>, KokoroError> {
-        let seq_len = tokens.len() + 2; // +2 for padding tokens
-
-        // Build tokens tensor: [[0, t1..tN, 0]]
-        let mut padded = vec![0i64; seq_len];
-        padded[1..seq_len - 1].copy_from_slice(tokens);
-        let tokens_arr = Array2::from_shape_vec((1, seq_len), padded)?;
-
-        // Build style tensor: [[s0..s255]] — use a view to avoid copying the 256-float array
-        let style_view = ndarray::ArrayView2::from_shape((1, STYLE_DIM), style.as_slice())?;
-
-        // Run session
-        let output = if self.speed_is_int32 {
-            let speed_arr = ndarray::arr1(&[speed as i32]);
-            let inputs = inputs![
-                self.tokens_input_name.as_str() => TensorRef::from_array_view(tokens_arr.view())?,
-                "style" => TensorRef::from_array_view(style_view)?,
-                "speed" => TensorRef::from_array_view(speed_arr.view())?,
-            ];
-            self.session.run(inputs)?
-        } else {
-            let speed_arr = ndarray::arr1(&[speed]);
-            let inputs = inputs![
-                self.tokens_input_name.as_str() => TensorRef::from_array_view(tokens_arr.view())?,
-                "style" => TensorRef::from_array_view(style_view)?,
-                "speed" => TensorRef::from_array_view(speed_arr.view())?,
-            ];
-            self.session.run(inputs)?
-        };
-
-        // Extract first output as waveform
-        let first_output = output
-            .iter()
-            .next()
-            .ok_or_else(|| KokoroError::Ort(ort::Error::new("No output from model")))?;
-        let waveform = first_output.1.try_extract_array::<f32>()?;
-
-        Ok(waveform.as_slice().unwrap_or(&[]).to_vec())
+        let Self {
+            session,
+            voice_store,
+            tokens_input_name,
+            speed_is_int32,
+            ..
+        } = self;
+        render_ids(&ids, voice_store, voice_name, |tokens, style| {
+            run_chunk(
+                session,
+                tokens_input_name,
+                *speed_is_int32,
+                tokens,
+                style,
+                speed,
+            )
+        })
     }
 
     /// Whether a style named `voice` is loaded (listed or borrowed).
@@ -341,6 +287,97 @@ fn detect_speed_type(session: &Session) -> bool {
     true
 }
 
+/// Render a phoneme sequence with `voice`: split past `MAX_PHONEME_LEN`,
+/// give each chunk the style row of its own phoneme count, run `infer` on it
+/// and crossfade the chunks together.
+fn render_ids(
+    ids: &[i64],
+    voice_store: &VoiceStore,
+    voice_name: &str,
+    mut infer: impl FnMut(&[i64], &[f32; STYLE_DIM]) -> Result<Vec<f32>, KokoroError>,
+) -> Result<Vec<f32>, KokoroError> {
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let estimated_samples = ids.len() * 300;
+    let chunks = if ids.len() > MAX_PHONEME_LEN {
+        log::debug!(
+            "Kokoro phoneme sequence exceeded limit ({} > {}), chunking",
+            ids.len(),
+            MAX_PHONEME_LEN
+        );
+        split_chunks(ids)
+    } else {
+        vec![ids.to_vec()]
+    };
+
+    let mut combined = Vec::with_capacity(estimated_samples);
+
+    for chunk_ids in chunks.iter() {
+        let style = voice_store.get_style(voice_name, style_row(chunk_ids.len()))?;
+        let audio = infer(chunk_ids, &style)?;
+        if audio.is_empty() {
+            continue;
+        }
+
+        if combined.is_empty() {
+            combined.extend_from_slice(&audio);
+        } else {
+            append_with_crossfade(&mut combined, &audio, CHUNK_CROSSFADE_SAMPLES);
+        }
+    }
+
+    Ok(combined)
+}
+
+/// Run ONNX inference on a single chunk of phoneme token IDs.
+fn run_chunk(
+    session: &mut Session,
+    tokens_input_name: &str,
+    speed_is_int32: bool,
+    tokens: &[i64],
+    style: &[f32; STYLE_DIM],
+    speed: f32,
+) -> Result<Vec<f32>, KokoroError> {
+    let seq_len = tokens.len() + 2; // +2 for padding tokens
+
+    // Build tokens tensor: [[0, t1..tN, 0]]
+    let mut padded = vec![0i64; seq_len];
+    padded[1..seq_len - 1].copy_from_slice(tokens);
+    let tokens_arr = Array2::from_shape_vec((1, seq_len), padded)?;
+
+    // Build style tensor: [[s0..s255]] — use a view to avoid copying the 256-float array
+    let style_view = ndarray::ArrayView2::from_shape((1, STYLE_DIM), style.as_slice())?;
+
+    // Run session
+    let output = if speed_is_int32 {
+        let speed_arr = ndarray::arr1(&[speed as i32]);
+        let inputs = inputs![
+            tokens_input_name => TensorRef::from_array_view(tokens_arr.view())?,
+            "style" => TensorRef::from_array_view(style_view)?,
+            "speed" => TensorRef::from_array_view(speed_arr.view())?,
+        ];
+        session.run(inputs)?
+    } else {
+        let speed_arr = ndarray::arr1(&[speed]);
+        let inputs = inputs![
+            tokens_input_name => TensorRef::from_array_view(tokens_arr.view())?,
+            "style" => TensorRef::from_array_view(style_view)?,
+            "speed" => TensorRef::from_array_view(speed_arr.view())?,
+        ];
+        session.run(inputs)?
+    };
+
+    // Extract first output as waveform
+    let first_output = output
+        .iter()
+        .next()
+        .ok_or_else(|| KokoroError::Ort(ort::Error::new("No output from model")))?;
+    let waveform = first_output.1.try_extract_array::<f32>()?;
+
+    Ok(waveform.as_slice().unwrap_or(&[]).to_vec())
+}
+
 /// The style row a chunk of `phoneme_count` phonemes uses. Voice packs hold
 /// one style vector per phoneme count, so n phonemes use row n - 1, as the
 /// reference KPipeline does (`pack[len(ps)-1]`).
@@ -398,12 +435,16 @@ fn append_with_crossfade(dst: &mut Vec<f32>, src: &[f32], crossfade_samples: usi
 
 #[cfg(test)]
 mod tests {
-    use super::{split_chunks, style_row, MAX_PHONEME_LEN};
+    use super::{render_ids, split_chunks, style_row, KokoroError, MAX_PHONEME_LEN, STYLE_DIM};
+    use crate::engines::kokoro::phonemizer::{phonemize_with_style, EspeakConfig, PhonemeStyle};
+    use crate::engines::kokoro::vocab::hardcoded_vocab;
     use crate::engines::kokoro::voices::VoiceStore;
 
     /// A voice whose row i is filled with i, so a style tells its row.
-    fn numbered_voice_dir(rows: usize) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("tts-rs-style-row-{}", std::process::id()));
+    /// `name` keeps the tests that run in parallel in directories of their own.
+    fn numbered_voice_dir(name: &str, rows: usize) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("tts-rs-style-row-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let data: Vec<u8> = (0..rows)
@@ -416,7 +457,7 @@ mod tests {
 
     #[test]
     fn each_chunk_uses_the_row_of_its_own_phoneme_count() {
-        let dir = numbered_voice_dir(MAX_PHONEME_LEN);
+        let dir = numbered_voice_dir("split", MAX_PHONEME_LEN);
         let store = VoiceStore::load_dir(&dir).unwrap();
         let row_of = |len: usize| store.get_style("pf_test", style_row(len)).unwrap()[0];
 
@@ -433,6 +474,82 @@ mod tests {
             assert_eq!(row_of(chunk.len()), (chunk.len() - 1) as f32);
         }
         assert_ne!(row_of(chunks[chunks.len() - 1].len()), row_of(ids.len()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What `render_ids` handed the model: each chunk's length and the row
+    /// its style came from (row i of a numbered voice is filled with i).
+    fn rendered_rows(store: &VoiceStore, ids: &[i64]) -> (Vec<(usize, usize)>, Vec<f32>) {
+        let mut calls = Vec::new();
+        let audio = render_ids(ids, store, "pf_test", |chunk, style: &[f32; STYLE_DIM]| {
+            assert!(style.iter().all(|v| *v == style[0]));
+            calls.push((chunk.len(), style[0] as usize));
+            Ok::<_, KokoroError>(vec![1.0; 1000])
+        })
+        .unwrap();
+        (calls, audio)
+    }
+
+    /// The path `synthesize_text` runs, with only the ONNX call stubbed: a
+    /// text past `MAX_PHONEME_LEN` phonemes is split, and every sub-chunk is
+    /// rendered with the style row of its own phoneme count.
+    #[test]
+    fn a_long_text_renders_each_chunk_with_its_own_row() {
+        let dir = numbered_voice_dir("render", MAX_PHONEME_LEN);
+        let store = VoiceStore::load_dir(&dir).unwrap();
+
+        // Synthetic ids: no espeak-ng needed, so this part always runs.
+        let ids: Vec<i64> = (0..MAX_PHONEME_LEN * 2 + 37)
+            .map(|i| if i % 97 == 96 { 4 } else { 50 })
+            .collect();
+        let (calls, audio) = rendered_rows(&store, &ids);
+        assert!(calls.len() >= 3, "{calls:?}");
+        assert_eq!(calls.iter().map(|(len, _)| len).sum::<usize>(), ids.len());
+        for (len, row) in &calls {
+            assert!(*len <= MAX_PHONEME_LEN);
+            assert_eq!(*row, len - 1, "{calls:?}");
+        }
+        assert!(!audio.is_empty());
+
+        // A real text through the phonemizer, when espeak-ng is installed.
+        let espeak = match std::env::var("ESPEAK_NG_BIN") {
+            Ok(bin) => Some(EspeakConfig {
+                bin_path: Some(bin.into()),
+                data_path: std::env::var("ESPEAK_NG_DATA").ok().map(Into::into),
+            }),
+            Err(_) => std::process::Command::new("espeak-ng")
+                .arg("--version")
+                .output()
+                .is_ok()
+                .then(EspeakConfig::default),
+        };
+        if let Some(espeak) = espeak {
+            let text = "O pai dele mora em São Paulo e trabalha no centro da cidade. ".repeat(20);
+            let ids = phonemize_with_style(
+                &text,
+                "pt-br",
+                &hardcoded_vocab(),
+                &espeak,
+                PhonemeStyle::Plain,
+            )
+            .unwrap();
+            assert!(ids.len() > MAX_PHONEME_LEN, "{} phonemes", ids.len());
+            let (calls, _) = rendered_rows(&store, &ids);
+            assert!(calls.len() > 1, "{calls:?}");
+            for (len, row) in &calls {
+                assert_eq!(*row, len - 1, "{calls:?}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_ids_render_nothing() {
+        let dir = numbered_voice_dir("empty", 1);
+        let store = VoiceStore::load_dir(&dir).unwrap();
+        let (calls, audio) = rendered_rows(&store, &[]);
+        assert!(calls.is_empty());
+        assert!(audio.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
