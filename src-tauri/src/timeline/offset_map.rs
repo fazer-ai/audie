@@ -197,26 +197,41 @@ impl OffsetMap {
             );
             return OffsetMap::whole(self.src_len, next.dst_len);
         }
-        // Ranges in the middle text touched by either map, in order.
-        let mut touched: Vec<Range<usize>> = self
+        // Ranges of the middle text touched by either map, in order, each
+        // with the edit's own extent on the outer side: an edit empty in the
+        // middle (a deletion by `self`, an insertion by `next`) maps to an
+        // empty range there and only its extent keeps it.
+        let mut touched: Vec<Touched> = self
             .edits
             .iter()
-            .map(|e| e.dst.clone())
-            .chain(next.edits.iter().map(|e| e.src.clone()))
+            .map(|e| Touched {
+                mid: e.dst.clone(),
+                src: Some(e.src.clone()),
+                dst: None,
+            })
+            .chain(next.edits.iter().map(|e| Touched {
+                mid: e.src.clone(),
+                src: None,
+                dst: Some(e.dst.clone()),
+            }))
             .collect();
-        touched.sort_by_key(|r| (r.start, r.end));
-        let mut clusters: Vec<Range<usize>> = Vec::with_capacity(touched.len());
-        for r in touched {
+        touched.sort_by_key(|t| (t.mid.start, t.mid.end));
+        let mut clusters: Vec<Touched> = Vec::with_capacity(touched.len());
+        for t in touched {
             match clusters.last_mut() {
-                Some(last) if overlaps(last, &r) => last.end = last.end.max(r.end),
-                _ => clusters.push(r),
+                Some(last) if overlaps(&last.mid, &t.mid) => {
+                    last.mid.end = last.mid.end.max(t.mid.end);
+                    last.src = hull(last.src.take(), t.src);
+                    last.dst = hull(last.dst.take(), t.dst);
+                }
+                _ => clusters.push(t),
             }
         }
         let edits: Vec<Edit> = clusters
             .into_iter()
-            .map(|mid| Edit {
-                src: self.map_back(mid.clone()),
-                dst: next.map_forward(mid),
+            .map(|c| Edit {
+                src: hull(Some(self.map_back(c.mid.clone())), c.src).unwrap_or_default(),
+                dst: hull(Some(next.map_forward(c.mid)), c.dst).unwrap_or_default(),
             })
             .filter(|e| !(e.src.is_empty() && e.dst.is_empty()))
             .collect();
@@ -247,11 +262,31 @@ impl OffsetMap {
     }
 }
 
+/// A range of the middle text one edit touches, with the extents its
+/// cluster's edits have in src (edits of the first map) and in dst (edits of
+/// the second).
+struct Touched {
+    mid: Range<usize>,
+    src: Option<Range<usize>>,
+    dst: Option<Range<usize>>,
+}
+
+/// The smallest range covering both.
+fn hull(a: Option<Range<usize>>, b: Option<Range<usize>>) -> Option<Range<usize>> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.start.min(b.start)..a.end.max(b.end)),
+        (a, b) => a.or(b),
+    }
+}
+
 /// Whether two ranges of the middle text belong to the same composed edit:
-/// they share bytes, or an empty one sits strictly inside the other.
+/// they share bytes, an empty one sits strictly inside the other, or both
+/// are empty at the same point (a deletion by the first map where the
+/// second inserts).
 fn overlaps(a: &Range<usize>, b: &Range<usize>) -> bool {
     let inside = |p: usize, r: &Range<usize>| r.start < p && p < r.end;
     a.start.max(b.start) < a.end.min(b.end)
+        || (a.is_empty() && b.is_empty() && a.start == b.start)
         || (a.is_empty() && inside(a.start, b))
         || (b.is_empty() && inside(b.start, a))
 }
@@ -477,6 +512,82 @@ mod tests {
         let ab = OffsetMap::from_edits(2, 5, vec![edit(1..1, 1..4)]).unwrap();
         let bc = OffsetMap::from_edits(5, 2, vec![edit(1..4, 1..1)]).unwrap();
         assert!(ab.then(&bc).is_identity());
+    }
+
+    #[test]
+    fn then_keeps_a_deletion_and_an_insertion() {
+        // "a-b" to "ab": a deletion, empty in the middle text.
+        let deletion = OffsetMap::from_edits(3, 2, vec![edit(1..2, 1..1)]).unwrap();
+        assert_eq!(deletion.then(&OffsetMap::identity(2)), deletion);
+        assert_eq!(OffsetMap::identity(3).then(&deletion), deletion);
+        // "ab" to "axyzb": an insertion, empty in the middle text of the
+        // composition with an identity before it.
+        let insertion = OffsetMap::from_edits(2, 5, vec![edit(1..1, 1..4)]).unwrap();
+        assert_eq!(OffsetMap::identity(2).then(&insertion), insertion);
+        assert_eq!(insertion.then(&OffsetMap::identity(5)), insertion);
+        // A deletion then an insertion at the same point become one
+        // replacement: "-" became "xyz".
+        let both = deletion.then(&insertion);
+        assert_eq!(both.edits(), [edit(1..2, 1..4)]);
+        assert!(both.verify("a-b", "axyzb"));
+        assert_eq!(both.map_back(2..3), 1..2);
+        assert_eq!(both.map_back(0..5), 0..3);
+    }
+
+    /// Applies random non-overlapping replacements (insertions, deletions
+    /// and substitutions) to `src`, with the map that records them.
+    fn random_edit(src: &str, seed: &mut u64) -> (String, OffsetMap) {
+        let mut next = |n: usize| {
+            *seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((*seed >> 33) as usize) % n.max(1)
+        };
+        let mut out = String::new();
+        let mut edits = Vec::new();
+        let mut at = 0;
+        while at <= src.len() {
+            let skip = next(4);
+            let end = (at + skip).min(src.len());
+            out.push_str(&src[at..end]);
+            at = end;
+            let removed = next(3).min(src.len() - at);
+            let inserted = ["", "x", "yz", "abc"][next(4)];
+            if removed > 0 || !inserted.is_empty() {
+                let dst_start = out.len();
+                out.push_str(inserted);
+                edits.push(edit(at..at + removed, dst_start..out.len()));
+            }
+            at += removed;
+            if at == src.len() {
+                break;
+            }
+        }
+        let map = OffsetMap::from_edits(src.len(), out.len(), edits).unwrap();
+        assert!(map.verify(src, &out));
+        (out, map)
+    }
+
+    #[test]
+    fn then_of_random_maps_verifies_and_is_associative() {
+        let mut seed = 7;
+        for _ in 0..500 {
+            let a = "the quick brown fox jumps".to_string();
+            let (b, ab) = random_edit(&a, &mut seed);
+            let (c, bc) = random_edit(&b, &mut seed);
+            let (d, cd) = random_edit(&c, &mut seed);
+            let left = ab.then(&bc).then(&cd);
+            let right = ab.then(&bc.then(&cd));
+            assert!(left.verify(&a, &d), "{a:?} {b:?} {c:?} {d:?}");
+            assert!(right.verify(&a, &d), "{a:?} {b:?} {c:?} {d:?}");
+            for start in 0..=d.len() {
+                for end in start..=d.len() {
+                    let (l, r) = (left.map_back(start..end), right.map_back(start..end));
+                    assert!(l.start <= l.end && l.end <= a.len());
+                    assert!(r.start <= r.end && r.end <= a.len());
+                }
+            }
+        }
     }
 
     #[test]
