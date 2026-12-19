@@ -267,12 +267,32 @@ fn clipboard_change_count() -> isize {
     objc2_app_kit::NSPasteboard::generalPasteboard().changeCount()
 }
 
+/// Held for a whole copy fallback, from reading the clipboard before the
+/// copy to putting it back. A shortcut stopped and pressed again starts a
+/// second read while the first may still be polling, and without the lock
+/// the first could take the second's copy, restore its old clipboard, and
+/// hand the second that old text as the selection.
+static COPY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Runs `copy` as the only clipboard copy fallback in flight.
+fn with_copy_lock<T>(copy: impl FnOnce() -> T) -> T {
+    let _guard = COPY_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    copy()
+}
+
 /// Fallback: send Cmd+C and read the clipboard once its change count moves.
 /// Nothing is written before the copy, so a copy that fails leaves the
 /// clipboard as it was. When the copy changed the clipboard, the previous
 /// text is put back, or the clipboard is cleared if it held no text.
 #[cfg(target_os = "macos")]
 fn copy_selection_with_cmd_c(app: &AppHandle) -> Option<String> {
+    with_copy_lock(|| copy_selection_with_cmd_c_locked(app))
+}
+
+#[cfg(target_os = "macos")]
+fn copy_selection_with_cmd_c_locked(app: &AppHandle) -> Option<String> {
     let clipboard = app.clipboard();
     let previous = clipboard.read_text().ok();
     copy_by_change_count(
@@ -536,6 +556,11 @@ impl SelectionSource for PlatformSelection {
 
 #[cfg(not(target_os = "macos"))]
 fn copy_selection_with_ctrl_c(app: &AppHandle) -> Option<String> {
+    with_copy_lock(|| copy_selection_with_ctrl_c_locked(app))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn copy_selection_with_ctrl_c_locked(app: &AppHandle) -> Option<String> {
     let clipboard = app.clipboard();
     let previous_clipboard = clipboard.read_text().ok();
     let restore_clipboard = |value: Option<String>| {
@@ -757,7 +782,7 @@ mod probe_tests {
 
 #[cfg(test)]
 mod copy_fallback_tests {
-    use super::{copy_by_change_count, poll_until};
+    use super::{copy_by_change_count, poll_until, with_copy_lock};
     use std::cell::Cell;
     use std::time::{Duration, Instant};
 
@@ -862,5 +887,34 @@ mod copy_fallback_tests {
         );
         assert_eq!(copied, None);
         assert!(restored.get());
+    }
+
+    /// A second copy waits until the first has restored the clipboard, so
+    /// the two never run at the same time.
+    #[test]
+    fn copy_fallbacks_never_overlap() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let inside = Arc::new(AtomicUsize::new(0));
+        let overlapped = Arc::new(AtomicUsize::new(0));
+        let workers: Vec<_> = (0..4)
+            .map(|_| {
+                let inside = Arc::clone(&inside);
+                let overlapped = Arc::clone(&overlapped);
+                std::thread::spawn(move || {
+                    with_copy_lock(|| {
+                        if inside.fetch_add(1, Ordering::SeqCst) > 0 {
+                            overlapped.fetch_add(1, Ordering::SeqCst);
+                        }
+                        std::thread::sleep(Duration::from_millis(30));
+                        inside.fetch_sub(1, Ordering::SeqCst);
+                    })
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert_eq!(overlapped.load(Ordering::SeqCst), 0);
     }
 }
