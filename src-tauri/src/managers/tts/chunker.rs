@@ -855,14 +855,7 @@ pub(super) fn plan_read(display: &str, opts: ChunkOptions<'_>) -> ReadPlan {
         let (mut start, end) = (sentence.start, sentence.end);
         let first_piece = pieces.len();
         while start < end {
-            let budget = if opts.shorten_first_chunk {
-                queued_chars.clamp(
-                    FIRST_CHUNK_MAX_CHARS,
-                    opts.limits.target.max(FIRST_CHUNK_MAX_CHARS),
-                )
-            } else {
-                opts.limits.target
-            };
+            let budget = chunk_budget(queued_chars, &opts);
             let rest = &w[start..end];
             let cut = piece_end(rest, budget, opts.limits, &protected);
             let piece = trim_range(w, start..start + cut);
@@ -880,7 +873,7 @@ pub(super) fn plan_read(display: &str, opts: ChunkOptions<'_>) -> ReadPlan {
         }
     }
     if opts.join_short_sentences {
-        pieces = join_short(w, pieces);
+        pieces = join_short(w, pieces, &opts);
     }
 
     let chunks = pieces
@@ -905,16 +898,35 @@ struct Piece {
     whole_sentence: bool,
 }
 
+/// The most characters the next chunk may hold, with `queued` characters
+/// already in chunks before it.
+fn chunk_budget(queued: usize, opts: &ChunkOptions<'_>) -> usize {
+    if opts.shorten_first_chunk {
+        queued.clamp(
+            FIRST_CHUNK_MAX_CHARS,
+            opts.limits.target.max(FIRST_CHUNK_MAX_CHARS),
+        )
+    } else {
+        opts.limits.target
+    }
+}
+
 /// Joins each whole sentence shorter than [`SHORT_SENTENCE_CHARS`] to the
-/// whole sentence after it, while the result fits in the streaming target.
-fn join_short(w: &str, pieces: Vec<Piece>) -> Vec<Piece> {
+/// whole sentence after it, while the result fits in the streaming target,
+/// the hard limit and the budget of the chunk.
+fn join_short(w: &str, pieces: Vec<Piece>, opts: &ChunkOptions<'_>) -> Vec<Piece> {
+    let max_bytes = STREAMING_CHUNK_LIMITS.target.min(opts.limits.hard_limit);
     let mut joined: Vec<Piece> = Vec::with_capacity(pieces.len());
+    // Characters in the chunks before the one being joined.
+    let mut queued = 0usize;
     // The length of the last sentence of the chunk being joined.
     let mut last_sentence_chars = usize::MAX;
     for piece in pieces {
         let chars = w[piece.range.clone()].chars().count();
         if let Some(prev) = joined.last_mut() {
-            let fits = piece.range.end - prev.range.start <= STREAMING_CHUNK_LIMITS.target;
+            let candidate = &w[prev.range.start..piece.range.end];
+            let fits = candidate.len() <= max_bytes
+                && candidate.chars().count() <= chunk_budget(queued, opts);
             if prev.whole_sentence
                 && piece.whole_sentence
                 && last_sentence_chars < SHORT_SENTENCE_CHARS
@@ -924,6 +936,7 @@ fn join_short(w: &str, pieces: Vec<Piece>) -> Vec<Piece> {
                 last_sentence_chars = chars;
                 continue;
             }
+            queued += w[prev.range.clone()].chars().count();
         }
         last_sentence_chars = if piece.whole_sentence {
             chars
@@ -968,6 +981,7 @@ fn hard_cut(rest: &str, hard_limit: usize, protected: &Protected<'_>) -> usize {
         rest.is_char_boundary(idx)
             && !protected.cuts(rest, idx)
             && !split_breaks_numeric_connector(rest, idx)
+            && !inside_ascii_token(rest, idx)
     });
     if let Some(idx) = boundary {
         return idx;
@@ -978,6 +992,15 @@ fn hard_cut(rest: &str, hard_limit: usize, protected: &Protected<'_>) -> usize {
     } else {
         past
     }
+}
+
+/// Whether `idx` falls between two ASCII characters that are not
+/// whitespace, as inside a number, a time or a dotted token (`10:30`,
+/// `3.5`, `fazer.ai`). A text without spaces is cut between its own
+/// characters, never inside such a token.
+fn inside_ascii_token(text: &str, idx: usize) -> bool {
+    let token = |c: Option<char>| c.is_some_and(|c| c.is_ascii_graphic());
+    token(text[..idx].chars().next_back()) && token(text[idx..].chars().next())
 }
 
 /// The last character boundary of `text` at or before `at`.
@@ -1503,6 +1526,33 @@ mod plan_tests {
         assert_plan_holds(&p, false);
     }
 
+    /// Without spaces, the hard cut never lands inside a time, a number or
+    /// a dotted token that sits at the limit.
+    #[test]
+    fn the_hard_cut_keeps_ascii_tokens_whole_without_spaces() {
+        for token in ["10:30", "fazer.ai", "3.5", "1,25"] {
+            for shift in 0..token.len() {
+                let text = format!(
+                    "{}{}{token}{}",
+                    "经".repeat(106),
+                    "x".repeat(shift),
+                    "济".repeat(60)
+                );
+                let p = plan(&text, Lang::Zh);
+                assert!(
+                    p.chunks.iter().any(|c| c.text.contains(token)),
+                    "{token:?} cut at shift {shift}: {:?}",
+                    texts(&p)
+                );
+                assert!(p
+                    .chunks
+                    .iter()
+                    .all(|c| c.text.len() <= BUFFERED_CHUNK_LIMITS.hard_limit));
+                assert_plan_holds(&p, false);
+            }
+        }
+    }
+
     /// A clause cut never falls inside a dictionary term, and a sentence
     /// boundary inside one is dropped.
     #[test]
@@ -1616,6 +1666,33 @@ mod plan_tests {
             .iter()
             .all(|c| c.text.len() <= STREAMING_CHUNK_LIMITS.target));
         assert_plan_holds(&joined, true);
+        // Nor past the hard limit of the chosen limits, nor the budget of
+        // the shortened start. Accents take two bytes, so the character
+        // budget alone would pass the byte limit.
+        let many = "Ação é já. ".repeat(200);
+        for (limits, shorten) in [
+            (BUFFERED_CHUNK_LIMITS, false),
+            (BUFFERED_CHUNK_LIMITS, true),
+            (STREAMING_CHUNK_LIMITS, true),
+        ] {
+            let opts = ChunkOptions {
+                join_short_sentences: true,
+                ..ChunkOptions::new(Lang::PtBr, shorten, limits)
+            };
+            let joined = plan_read(&many, opts);
+            let mut queued = 0usize;
+            for chunk in texts(&joined) {
+                assert!(chunk.len() <= limits.hard_limit, "{}", chunk.len());
+                let len = chunk.chars().count();
+                if shorten {
+                    let budget = queued.clamp(FIRST_CHUNK_MAX_CHARS, limits.target);
+                    assert!(len <= budget, "{len} over {budget}");
+                }
+                queued += len;
+            }
+            assert!(joined.chunks[0].text.len() > "Ação é já.".len());
+            assert_plan_holds(&joined, true);
+        }
     }
 
     #[test]
