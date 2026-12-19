@@ -1,14 +1,22 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { AudioPlayer } from "../../ui/AudioPlayer";
+import { AudioPlayer, type AudioPlayerHandle } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
 import { Copy, Star, Check, Trash2, FolderOpen } from "lucide-react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { commands, type HistoryEntry } from "@/bindings";
+import { commands, type HistoryEntry, type HistoryTimeline } from "@/bindings";
 import { formatDateTime } from "@/utils/dateFormat";
 import { useOsType } from "@/hooks/useOsType";
+import { useSettings } from "@/hooks/useSettings";
+import { HighlightedText } from "@/components/reading/HighlightedText";
+import { sameReading, type ActiveReading } from "@/lib/reading/timeline";
+import {
+  historyReadingAt,
+  prepareHistoryTimeline,
+  secondsAtOffset,
+} from "./historyHighlight";
 
 /**
  * What the history commands answer when the history database could not be
@@ -243,6 +251,54 @@ interface HistoryEntryProps {
   deleteAudio: (id: number) => Promise<void>;
 }
 
+/**
+ * Colors of the lit text on the settings surface, light or dark (the
+ * defaults of HighlightedText.css fit the overlay's dark surface). The
+ * sentence background is a neutral gray that reads on both themes, and the
+ * word keeps the theme's text color.
+ *
+ * TODO(highlight style): when the word highlight style and color settings
+ * land (src/lib/reading/highlightStyle.ts), pass `highlightStyle`,
+ * `highlightColor` and `surface` to HighlightedText here, and drop the
+ * word color from this object.
+ */
+const HISTORY_HIGHLIGHT_STYLE = {
+  "--reading-sentence-bg": "rgba(128, 128, 128, 0.2)",
+  "--reading-word-color": "var(--color-text)",
+  "--reading-before-opacity": "0.6",
+} as React.CSSProperties;
+
+/**
+ * The saved timeline of a history entry, or null while it loads and when
+ * the entry has none.
+ */
+function useHistoryTimeline(fileName: string): HistoryTimeline | null {
+  const [timeline, setTimeline] = useState<HistoryTimeline | null>(null);
+  useEffect(() => {
+    let current = true;
+    setTimeline(null);
+    commands
+      .getHistoryTimeline(fileName)
+      .then((loaded) => {
+        if (current)
+          setTimeline(loaded ? prepareHistoryTimeline(loaded) : null);
+      })
+      .catch((error) => {
+        console.error("Failed to load the history timeline:", error);
+      });
+    return () => {
+      current = false;
+    };
+  }, [fileName]);
+  return timeline;
+}
+
+/** Whether the person has text selected, so a click ended a selection. */
+function hasTextSelection(): boolean {
+  const selection = window.getSelection();
+  return !!selection && !selection.isCollapsed;
+}
+
 const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   entry,
   onToggleSaved,
@@ -252,6 +308,51 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const [showCopied, setShowCopied] = useState(false);
+  const { getSetting } = useSettings();
+  const wordHighlight = getSetting("word_highlight") ?? true;
+  const timeline = useHistoryTimeline(entry.file_name);
+  const player = useRef<AudioPlayerHandle>(null);
+  const [reading, setReading] = useState<ActiveReading | null>(null);
+  const seconds = useRef(0);
+
+  // The highlight follows the audio element's currentTime. The state only
+  // changes when what is lit changes, not on every frame.
+  const light = useCallback(
+    (at: number) => {
+      const next = timeline
+        ? historyReadingAt(timeline, at, wordHighlight)
+        : null;
+      setReading((previous) => (sameReading(previous, next) ? previous : next));
+    },
+    [timeline, wordHighlight],
+  );
+
+  const handleTimeChange = useCallback(
+    (at: number) => {
+      seconds.current = at;
+      light(at);
+    },
+    [light],
+  );
+
+  // A timeline that loads, or the word setting that changes, relights the
+  // current position.
+  useEffect(() => {
+    light(seconds.current);
+  }, [light]);
+
+  // Without word timings (the text was rewritten, or could not be mapped)
+  // a click only reaches the start of its sentence, so no word-level hint.
+  const hasWords = timeline?.chunks.some((c) => c.words.length > 0) ?? false;
+
+  const handleWordClick = useCallback(
+    (offset: number) => {
+      if (!timeline || hasTextSelection()) return;
+      const at = secondsAtOffset(timeline, offset);
+      if (at !== null) player.current?.seek(at);
+    },
+    [timeline],
+  );
 
   const handleLoadAudio = useCallback(
     () => getAudioUrl(entry.file_name),
@@ -319,10 +420,38 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           </button>
         </div>
       </div>
-      <p className="italic text-text/90 text-sm pb-2 select-text cursor-text">
-        {entry.transcription_text}
-      </p>
-      <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />
+      {timeline ? (
+        <div className="flex flex-col gap-1 pb-2">
+          <p
+            className="text-text/90 text-sm select-text cursor-pointer whitespace-pre-wrap"
+            style={HISTORY_HIGHLIGHT_STYLE}
+            data-testid="history-highlighted-text"
+          >
+            <HighlightedText
+              text={timeline.display_text}
+              sentence={reading?.sentence ?? null}
+              word={reading?.word ?? null}
+              wordHighlight={wordHighlight}
+              onOffsetClick={handleWordClick}
+            />
+          </p>
+          {hasWords && (
+            <p className="text-xs text-text/50">
+              {t("settings.history.clickToSeek")}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="italic text-text/90 text-sm pb-2 select-text cursor-text">
+          {entry.transcription_text}
+        </p>
+      )}
+      <AudioPlayer
+        ref={player}
+        onLoadRequest={handleLoadAudio}
+        onTimeChange={handleTimeChange}
+        className="w-full"
+      />
     </div>
   );
 };

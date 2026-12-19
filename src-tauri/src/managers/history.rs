@@ -10,6 +10,8 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::timeline::{HistoryTimeline, HISTORY_TIMELINE_VERSION};
+
 /// Name of the WAV file of a new entry: the second it was saved in (kept
 /// for display and sorting) plus the sub-second time and a per-process
 /// counter, so two entries saved in the same second never share a file.
@@ -53,6 +55,181 @@ pub fn remove_orphan_spools(dir: &Path, active: &ActiveSpools) {
     }
 }
 const LEGACY_RECORDINGS_DIR_NAME: &str = "recordings";
+
+/// Suffix of the file next to a history WAV that holds its timeline
+/// (`<name without .wav>.timeline.json`).
+const TIMELINE_SUFFIX: &str = ".timeline.json";
+/// Suffix of a timeline being written, renamed to [`TIMELINE_SUFFIX`] once
+/// complete. One left by a crash is swept with the orphans.
+const TIMELINE_TEMP_SUFFIX: &str = ".timeline.json.tmp";
+
+/// The name of a history WAV's timeline file, or `None` when `file_name`
+/// is not the plain name of a WAV in the audio directory (a path, or
+/// another kind of file), so a name from the webview never reaches
+/// outside that directory.
+fn timeline_file_name(file_name: &str) -> Option<String> {
+    let stem = file_name.strip_suffix(".wav")?;
+    let plain = Path::new(file_name).file_name().and_then(|n| n.to_str()) == Some(file_name);
+    (plain && !stem.is_empty() && !file_name.contains(['/', '\\']))
+        .then(|| format!("{stem}{TIMELINE_SUFFIX}"))
+}
+
+/// Writes the timeline of the WAV `file_name` next to it: to a temporary
+/// file first, renamed when complete, so a reader never sees half a file.
+fn write_timeline(audio_dir: &Path, file_name: &str, timeline: &HistoryTimeline) -> Result<()> {
+    let name = timeline_file_name(file_name)
+        .ok_or_else(|| anyhow::anyhow!("not a history audio file name"))?;
+    let path = audio_dir.join(&name);
+    let temp = audio_dir.join(format!(
+        "{}{TIMELINE_TEMP_SUFFIX}",
+        name.strip_suffix(TIMELINE_SUFFIX).unwrap_or(&name)
+    ));
+    let written = serde_json::to_vec(timeline)
+        .map_err(anyhow::Error::from)
+        .and_then(|json| fs::write(&temp, json).map_err(anyhow::Error::from))
+        .and_then(|()| fs::rename(&temp, &path).map_err(anyhow::Error::from));
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    written
+}
+
+/// The timeline of the WAV `file_name`, or `None` when it has none, it
+/// cannot be read, or it was written by a newer version of the app (no
+/// highlight, no error).
+fn read_timeline(audio_dir: &Path, file_name: &str) -> Option<HistoryTimeline> {
+    #[derive(Deserialize)]
+    struct Version {
+        version: u32,
+    }
+    let path = audio_dir.join(timeline_file_name(file_name)?);
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => {
+            warn!("Could not read a history timeline: {}", e);
+            return None;
+        }
+    };
+    let version = match serde_json::from_slice::<Version>(&bytes) {
+        Ok(v) => v.version,
+        Err(e) => {
+            warn!(
+                "Ignoring a history timeline that could not be parsed: {}",
+                e
+            );
+            return None;
+        }
+    };
+    if !(1..=HISTORY_TIMELINE_VERSION).contains(&version) {
+        debug!("Ignoring a history timeline of version {}", version);
+        return None;
+    }
+    match serde_json::from_slice::<HistoryTimeline>(&bytes) {
+        Ok(timeline) => Some(timeline),
+        Err(e) => {
+            warn!(
+                "Ignoring a history timeline that could not be parsed: {}",
+                e
+            );
+            None
+        }
+    }
+}
+
+/// Deletes an entry's files: the WAV and its timeline. Returns whether the
+/// WAV was there and is gone.
+fn remove_entry_files(audio_dir: &Path, file_name: &str) -> bool {
+    if let Some(name) = timeline_file_name(file_name) {
+        match fs::remove_file(audio_dir.join(name)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => error!("Failed to delete the timeline of {}: {}", file_name, e),
+        }
+    }
+    let file_path = audio_dir.join(file_name);
+    if !file_path.exists() {
+        return false;
+    }
+    match fs::remove_file(&file_path) {
+        Ok(()) => {
+            debug!("Deleted WAV file: {}", file_name);
+            true
+        }
+        Err(e) => {
+            error!("Failed to delete WAV file {}: {}", file_name, e);
+            false
+        }
+    }
+}
+
+/// Deletes the timelines in `audio_dir` whose WAV is gone, and the
+/// timelines left half written by a crash. Run at startup, when no save is
+/// in progress.
+fn remove_orphan_timelines(audio_dir: &Path) {
+    let Ok(entries) = fs::read_dir(audio_dir) else {
+        return;
+    };
+    for entry in entries.filter_map(|e| e.ok()) {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let orphan = if name.ends_with(TIMELINE_TEMP_SUFFIX) {
+            true
+        } else if let Some(stem) = name.strip_suffix(TIMELINE_SUFFIX) {
+            !audio_dir.join(format!("{stem}.wav")).exists()
+        } else {
+            false
+        };
+        if orphan && entry.path().is_file() {
+            match fs::remove_file(entry.path()) {
+                Ok(()) => info!("Removed a history timeline without its audio"),
+                Err(e) => warn!("Could not remove a leftover history timeline: {}", e),
+            }
+        }
+    }
+}
+
+/// Moves a finished spool into `audio_dir` as `file_name` and writes its
+/// timeline next to it. A timeline that cannot be written only costs the
+/// entry its highlight.
+fn store_spooled(
+    audio_dir: &Path,
+    file_name: &str,
+    spool: HistorySpool,
+    timeline: Option<&HistoryTimeline>,
+) -> Result<()> {
+    let (partial, active) = spool.finish()?;
+    if !audio_dir.exists() {
+        if let Err(e) = fs::create_dir_all(audio_dir) {
+            let _ = fs::remove_file(&partial);
+            untrack_spool(&active, &partial);
+            return Err(e.into());
+        }
+    }
+    let file_path = audio_dir.join(file_name);
+    let moved = fs::rename(&partial, &file_path);
+    if moved.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    untrack_spool(&active, &partial);
+    moved?;
+    if let Some(timeline) = timeline {
+        if let Err(e) = write_timeline(audio_dir, file_name, timeline) {
+            warn!("Could not save the timeline of a history entry: {}", e);
+        }
+    }
+    Ok(())
+}
+
+fn untrack_spool(active: &Option<ActiveSpools>, path: &Path) {
+    if let Some(active) = active {
+        active
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(path);
+    }
+}
 
 /// Database migrations for transcription history.
 /// Each migration is applied in order. The library tracks which migrations
@@ -226,6 +403,7 @@ impl HistoryManager {
         };
         // Single instance: no read is in progress yet.
         remove_orphan_spools(&manager.partial_dir, &manager.active_spools);
+        remove_orphan_timelines(&manager.audio_dir);
 
         // Initialize database and run migrations synchronously
         manager.init_database()?;
@@ -357,37 +535,38 @@ impl HistoryManager {
     }
 
     /// Completes a spooled read and adds it to the history: the WAV moves
-    /// to the audio directory and gets its database row.
-    pub fn save_spooled(&self, spool: HistorySpool, transcription_text: String) -> Result<()> {
-        let (partial, active) = spool.finish()?;
-        let untrack = |path: &Path| {
-            if let Some(active) = &active {
-                active
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .remove(path);
-            }
-        };
+    /// to the audio directory, its timeline (when the read built one) is
+    /// written next to it, and it gets its database row.
+    pub fn save_spooled(
+        &self,
+        spool: HistorySpool,
+        transcription_text: String,
+        timeline: Option<HistoryTimeline>,
+    ) -> Result<()> {
         let now = Utc::now();
         let timestamp = now.timestamp();
         let file_name = history_file_name(now);
         let title = self.format_timestamp_title(timestamp);
-        if !self.audio_dir.exists() {
-            fs::create_dir_all(&self.audio_dir)?;
+        store_spooled(&self.audio_dir, &file_name, spool, timeline.as_ref())?;
+        if let Err(e) =
+            self.save_to_database(file_name.clone(), timestamp, title, transcription_text)
+        {
+            // Without a row, nothing would ever delete these files: not the
+            // retention cleanup, and not the orphan sweep (the WAV is there).
+            remove_entry_files(&self.audio_dir, &file_name);
+            return Err(e);
         }
-        let file_path = self.audio_dir.join(&file_name);
-        let moved = fs::rename(&partial, &file_path);
-        if moved.is_err() {
-            let _ = fs::remove_file(&partial);
-        }
-        untrack(&partial);
-        moved?;
-        self.save_to_database(file_name, timestamp, title, transcription_text)?;
         self.cleanup_old_entries()?;
         if let Err(e) = self.app_handle.emit("history-updated", ()) {
             error!("Failed to emit history-updated event: {}", e);
         }
         Ok(())
+    }
+
+    /// The timeline saved with the entry of `file_name`, if it has one this
+    /// version can read.
+    pub fn get_timeline(&self, file_name: &str) -> Option<HistoryTimeline> {
+        read_timeline(&self.audio_dir, file_name)
     }
 
     fn save_to_database(
@@ -442,15 +621,9 @@ impl HistoryManager {
                 params![id],
             )?;
 
-            // Delete WAV file
-            let file_path = self.get_audio_file_path(file_name);
-            if file_path.exists() {
-                if let Err(e) = fs::remove_file(&file_path) {
-                    error!("Failed to delete WAV file {}: {}", file_name, e);
-                } else {
-                    debug!("Deleted old WAV file: {}", file_name);
-                    deleted_count += 1;
-                }
+            // Delete the WAV file and its timeline
+            if remove_entry_files(&self.audio_dir, file_name) {
+                deleted_count += 1;
             }
         }
 
@@ -644,14 +817,9 @@ impl HistoryManager {
 
         // Get the entry to find the file name
         if let Some(entry) = self.get_entry_by_id(id).await? {
-            // Delete the audio file first
-            let file_path = self.get_audio_file_path(&entry.file_name);
-            if file_path.exists() {
-                if let Err(e) = fs::remove_file(&file_path) {
-                    error!("Failed to delete audio file {}: {}", entry.file_name, e);
-                    // Continue with database deletion even if file deletion fails
-                }
-            }
+            // Delete the audio file and its timeline first. The database
+            // row goes even if a file could not be deleted.
+            remove_entry_files(&self.audio_dir, &entry.file_name);
         }
 
         // Delete from database
@@ -785,6 +953,197 @@ mod tests {
         assert!(spool.path.exists(), "read in progress kept");
         drop(spool);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn sample_timeline() -> HistoryTimeline {
+        use crate::timeline::{ChunkTimeline, Granularity, TimedSpan, TimingSource};
+        let span = |text_start, text_end, start, end, granularity| TimedSpan {
+            text_start,
+            text_end,
+            start,
+            end: Some(end),
+            source: TimingSource::Engine,
+            granularity,
+        };
+        HistoryTimeline {
+            version: HISTORY_TIMELINE_VERSION,
+            display_text: "Olá, mundo.".into(),
+            sample_rate: 24_000,
+            chunks: vec![ChunkTimeline {
+                read_id: 1,
+                document_id: 1,
+                segment: 0,
+                chunk: 0,
+                revision: 2,
+                sample_rate: 24_000,
+                start: 0,
+                end: Some(12_000),
+                text_start: 0,
+                text_end: 11,
+                sentences: vec![span(0, 11, 0, 12_000, Granularity::Sentence)],
+                words: vec![
+                    span(0, 3, 0, 4_800, Granularity::Word),
+                    span(5, 10, 4_800, 12_000, Granularity::Word),
+                ],
+                fallback: None,
+            }],
+        }
+    }
+
+    /// A finished spool with a few samples, as a read leaves it.
+    fn finished_spool(dir: &Path, active: &ActiveSpools) -> HistorySpool {
+        let mut spool = HistorySpool::create(dir, 24_000, Some(active.clone())).unwrap();
+        spool.write(&[0.1; 100]).unwrap();
+        spool
+    }
+
+    #[test]
+    fn the_timeline_is_saved_next_to_the_wav_and_read_back() {
+        let root = spool_dir("timeline-save");
+        let (partial, audio) = (root.join("partial"), root.join("audio"));
+        let active = ActiveSpools::default();
+        let timeline = sample_timeline();
+
+        store_spooled(
+            &audio,
+            "entry-1.wav",
+            finished_spool(&partial, &active),
+            Some(&timeline),
+        )
+        .unwrap();
+
+        assert!(audio.join("entry-1.wav").is_file());
+        assert!(audio.join("entry-1.timeline.json").is_file());
+        assert!(!audio.join("entry-1.timeline.json.tmp").exists());
+        assert!(active.lock().unwrap().is_empty());
+        assert_eq!(read_timeline(&audio, "entry-1.wav"), Some(timeline));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_entry_without_a_timeline_has_no_file_and_reads_none() {
+        let root = spool_dir("timeline-none");
+        let (partial, audio) = (root.join("partial"), root.join("audio"));
+        let active = ActiveSpools::default();
+
+        store_spooled(
+            &audio,
+            "entry-2.wav",
+            finished_spool(&partial, &active),
+            None,
+        )
+        .unwrap();
+
+        assert!(audio.join("entry-2.wav").is_file());
+        assert!(!audio.join("entry-2.timeline.json").exists());
+        assert_eq!(read_timeline(&audio, "entry-2.wav"), None);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn deleting_an_entry_deletes_its_timeline_with_the_wav() {
+        let root = spool_dir("timeline-delete");
+        let (partial, audio) = (root.join("partial"), root.join("audio"));
+        let active = ActiveSpools::default();
+        let timeline = sample_timeline();
+        for name in ["kept.wav", "gone.wav"] {
+            store_spooled(
+                &audio,
+                name,
+                finished_spool(&partial, &active),
+                Some(&timeline),
+            )
+            .unwrap();
+        }
+
+        assert!(remove_entry_files(&audio, "gone.wav"));
+
+        assert!(!audio.join("gone.wav").exists());
+        assert!(!audio.join("gone.timeline.json").exists());
+        assert!(audio.join("kept.wav").is_file());
+        assert!(audio.join("kept.timeline.json").is_file());
+        // A timeline whose WAV is already gone still goes.
+        fs::remove_file(audio.join("kept.wav")).unwrap();
+        assert!(!remove_entry_files(&audio, "kept.wav"));
+        assert!(!audio.join("kept.timeline.json").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn orphan_timelines_are_removed_and_the_others_kept() {
+        let audio = spool_dir("timeline-orphans");
+        fs::create_dir_all(&audio).unwrap();
+        let timeline = serde_json::to_vec(&sample_timeline()).unwrap();
+        fs::write(audio.join("with-audio.wav"), b"RIFF").unwrap();
+        fs::write(audio.join("with-audio.timeline.json"), &timeline).unwrap();
+        fs::write(audio.join("orphan.timeline.json"), &timeline).unwrap();
+        // Left half written by a crash, even next to its WAV.
+        fs::write(audio.join("with-audio.timeline.json.tmp"), b"{").unwrap();
+        fs::write(audio.join("no-timeline.wav"), b"RIFF").unwrap();
+
+        remove_orphan_timelines(&audio);
+
+        assert!(audio.join("with-audio.timeline.json").is_file());
+        assert!(!audio.join("orphan.timeline.json").exists());
+        assert!(!audio.join("with-audio.timeline.json.tmp").exists());
+        assert!(audio.join("with-audio.wav").is_file());
+        assert!(audio.join("no-timeline.wav").is_file());
+        let _ = fs::remove_dir_all(&audio);
+    }
+
+    #[test]
+    fn a_timeline_of_an_unknown_version_is_ignored() {
+        let audio = spool_dir("timeline-version");
+        fs::create_dir_all(&audio).unwrap();
+        let write = |version: u32, extra: serde_json::Value| {
+            let mut json = serde_json::to_value(sample_timeline()).unwrap();
+            json["version"] = version.into();
+            json.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            fs::write(
+                audio.join("entry.timeline.json"),
+                serde_json::to_vec(&json).unwrap(),
+            )
+            .unwrap();
+        };
+
+        write(HISTORY_TIMELINE_VERSION, serde_json::json!({}));
+        assert_eq!(read_timeline(&audio, "entry.wav"), Some(sample_timeline()));
+
+        // A newer app wrote it, maybe in another shape: no highlight, no error.
+        write(HISTORY_TIMELINE_VERSION + 1, serde_json::json!({}));
+        assert_eq!(read_timeline(&audio, "entry.wav"), None);
+        write(
+            HISTORY_TIMELINE_VERSION + 1,
+            serde_json::json!({"chunks": "another shape"}),
+        );
+        assert_eq!(read_timeline(&audio, "entry.wav"), None);
+        write(0, serde_json::json!({}));
+        assert_eq!(read_timeline(&audio, "entry.wav"), None);
+
+        fs::write(audio.join("entry.timeline.json"), b"not json").unwrap();
+        assert_eq!(read_timeline(&audio, "entry.wav"), None);
+        let _ = fs::remove_dir_all(&audio);
+    }
+
+    #[test]
+    fn only_plain_wav_names_have_a_timeline() {
+        assert_eq!(
+            timeline_file_name("fazer-ai-reader-1-2-3.wav").as_deref(),
+            Some("fazer-ai-reader-1-2-3.timeline.json")
+        );
+        for name in [
+            "../outside.wav",
+            "sub/entry.wav",
+            "sub\\entry.wav",
+            "/abs/entry.wav",
+            "entry.mp3",
+            ".wav",
+            "",
+        ] {
+            assert_eq!(timeline_file_name(name), None, "{name}");
+        }
     }
 
     #[test]

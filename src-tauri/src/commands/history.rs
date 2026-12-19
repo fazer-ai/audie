@@ -57,6 +57,23 @@ pub async fn get_audio_file_path(app: AppHandle, file_name: String) -> Result<St
         .map(|s| s.to_string())
 }
 
+/// The timeline saved with the history entry of `file_name`, for the
+/// highlight in its player. `None` when the entry has none (saved before
+/// the highlight, or by a voice that built no timeline), when its file was
+/// written by a newer version, or when the history is unavailable.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_history_timeline(
+    app: AppHandle,
+    file_name: String,
+) -> Option<crate::timeline::HistoryTimeline> {
+    let history_manager = history_manager(&app).ok()?;
+    tauri::async_runtime::spawn_blocking(move || history_manager.get_timeline(&file_name))
+        .await
+        .ok()
+        .flatten()
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_history_entry(app: AppHandle, id: i64) -> Result<(), String> {

@@ -570,15 +570,13 @@ impl HistoryStore for HistoryManager {
         self.begin_spool(sample_rate)
     }
 
-    /// The history keeps no timeline yet: the file next to the WAV comes
-    /// with the history highlight.
     fn save(
         &self,
         spool: HistorySpool,
         text: String,
-        _timeline: Option<HistoryTimeline>,
+        timeline: Option<HistoryTimeline>,
     ) -> anyhow::Result<()> {
-        self.save_spooled(spool, text)
+        self.save_spooled(spool, text, timeline)
     }
 }
 
