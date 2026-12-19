@@ -48,6 +48,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
   // its progress shows on its card in the settings, not here.
   const isUpdate = (modelId: string) =>
     models.some((m) => m.id === modelId && m.is_downloaded);
+  const shownProgress = Object.fromEntries(
+    Object.entries(downloadProgress).filter(([id]) => !isUpdate(id)),
+  );
 
   const displayModelId = pendingModelId || currentModel;
 
@@ -196,9 +199,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
       }
     }
 
-    const progressValues = Object.values(downloadProgress).filter(
-      (p) => !isUpdate(p.model_id),
-    );
+    const progressValues = Object.values(shownProgress);
     if (progressValues.length > 0) {
       if (progressValues.length === 1) {
         const progress = progressValues[0];
@@ -251,8 +252,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
   // Derive display status from model status + store state
   const getDisplayStatus = (): ModelStatus => {
     if (Object.keys(extractingModels).length > 0) return "extracting";
-    if (Object.keys(downloadProgress).some((id) => !isUpdate(id)))
-      return "downloading";
+    if (Object.keys(shownProgress).length > 0) return "downloading";
     return modelStatus;
   };
 
@@ -279,7 +279,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ onError }) => {
 
       {/* Download Progress Bar for Models */}
       <DownloadProgressDisplay
-        downloadProgress={downloadProgress}
+        downloadProgress={shownProgress}
         downloadStats={downloadStats}
       />
     </>

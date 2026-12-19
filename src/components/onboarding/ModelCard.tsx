@@ -118,6 +118,9 @@ const ModelCard: React.FC<ModelCardProps> = ({
     <div
       onClick={handleClick}
       onKeyDown={(e) => {
+        // Enter on a button inside the card (the update's Cancel) is that
+        // button's, not a selection of the model.
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" && isClickable) handleClick();
       }}
       role={isClickable ? "button" : undefined}

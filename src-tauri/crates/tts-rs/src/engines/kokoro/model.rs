@@ -289,34 +289,18 @@ fn source_stamp(path: &Path) -> std::io::Result<String> {
     Ok(format!("{} {}", meta.len(), modified))
 }
 
-/// Finds the cached graph of `onnx_path` in `cache_dir` and clears what
-/// cannot be used: a cache without a stamp or with the stamp of another
-/// source, the graph of any other model in the directory (a model it
-/// replaced), and the `kokoro-optimized.onnx` of older versions, which
-/// carried no link to its source.
+/// Finds the cached graph of `onnx_path` in `cache_dir`, and deletes it
+/// when it cannot be used: a cache without a stamp, or with the stamp of
+/// another source. The graphs of other models stay until this one has
+/// loaded (see [`remove_other_graph_caches`]).
 pub(crate) fn prepare_graph_cache(
     onnx_path: &Path,
     cache_dir: &Path,
 ) -> std::io::Result<GraphCache> {
-    let stem = onnx_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("model");
+    let stem = graph_stem(onnx_path);
     let graph = cache_dir.join(format!("{stem}{GRAPH_CACHE_SUFFIX}"));
     let stamp = cache_dir.join(format!("{stem}{GRAPH_STAMP_SUFFIX}"));
     let source = source_stamp(onnx_path)?;
-
-    if let Ok(entries) = std::fs::read_dir(cache_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            let is_cache = name.ends_with(GRAPH_CACHE_SUFFIX) || name.ends_with(GRAPH_STAMP_SUFFIX);
-            if is_cache && path != graph && path != stamp {
-                remove_cache_file(&path);
-            }
-        }
-    }
-
     let valid =
         graph.is_file() && std::fs::read_to_string(&stamp).is_ok_and(|s| s.trim() == source);
     if !valid {
@@ -331,12 +315,65 @@ pub(crate) fn prepare_graph_cache(
     })
 }
 
+fn graph_stem(onnx_path: &Path) -> &str {
+    onnx_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("model")
+}
+
+/// Deletes, once `loaded` has loaded, the cached graphs in `cache_dir` of
+/// any other model (one it replaced, or a file that failed to load), and
+/// the `kokoro-optimized.onnx` of older versions, which carried no link to
+/// its source.
+pub(crate) fn remove_other_graph_caches(loaded: &Path, cache_dir: &Path) {
+    let stem = graph_stem(loaded);
+    let keep = [
+        format!("{stem}{GRAPH_CACHE_SUFFIX}"),
+        format!("{stem}{GRAPH_STAMP_SUFFIX}"),
+    ];
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let is_cache = name.ends_with(GRAPH_CACHE_SUFFIX) || name.ends_with(GRAPH_STAMP_SUFFIX);
+        if is_cache && !keep.iter().any(|k| k == name) {
+            remove_cache_file(&path);
+        }
+    }
+}
+
 fn remove_cache_file(path: &Path) {
     match std::fs::remove_file(path) {
         Ok(()) => log::info!("Removed stale graph cache {}", path.display()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => log::warn!("Could not remove {}: {e}", path.display()),
     }
+}
+
+/// Builds a session from `path` at `level`, serialising the optimized
+/// graph to `save_to` when given.
+fn build_session(
+    path: &Path,
+    level: GraphOptimizationLevel,
+    save_to: Option<&Path>,
+    num_threads: Option<usize>,
+) -> Result<Session, KokoroError> {
+    let mut builder = Session::builder()?
+        .with_optimization_level(level)?
+        .with_execution_providers(vec![CPUExecutionProvider::default().build()])?
+        .with_parallel_execution(true)?;
+    if let Some(graph) = save_to {
+        builder = builder.with_optimized_model_path(graph)?;
+    }
+    if let Some(threads) = num_threads {
+        builder = builder
+            .with_intra_threads(threads)?
+            .with_inter_threads(threads)?;
+    }
+    Ok(builder.commit_from_file(path)?)
 }
 
 /// Initialize an ONNX session with optional on-disk graph caching.
@@ -348,6 +385,11 @@ fn remove_cache_file(path: &Path) {
 /// at `Disable` optimization level, in under a second. A model that changed
 /// (another file, or the same name with other bytes) is optimized again.
 ///
+/// The cache never makes a load fail: a cached graph that does not load is
+/// deleted and the model built from its source, and a graph that cannot be
+/// written (a full disk) leaves the model optimized in memory only. Once
+/// the model loaded, the graphs of other models in the directory go.
+///
 /// With `optimized_cache_dir` `None` the graph is always optimized in memory,
 /// which is useful for unit-testing or read-only deployments.
 pub(crate) fn init_session(
@@ -355,74 +397,81 @@ pub(crate) fn init_session(
     num_threads: Option<usize>,
     optimized_cache_dir: Option<&Path>,
 ) -> Result<Session, KokoroError> {
-    let providers = vec![CPUExecutionProvider::default().build()];
+    let Some(dir) = optimized_cache_dir else {
+        return build_session(onnx_path, GraphOptimizationLevel::Level3, None, num_threads);
+    };
+    let cache = match prepare_graph_cache(onnx_path, dir) {
+        Ok(cache) => cache,
+        Err(e) => {
+            log::warn!("Graph cache unavailable in {}: {e}", dir.display());
+            return build_session(onnx_path, GraphOptimizationLevel::Level3, None, num_threads);
+        }
+    };
 
-    let cache = match optimized_cache_dir {
-        Some(dir) => match prepare_graph_cache(onnx_path, dir) {
-            Ok(cache) => Some(cache),
+    if cache.valid {
+        log::info!(
+            "Loading pre-optimized Kokoro graph ({:.1} MB) from {:?}, skipping Level3",
+            cache
+                .graph
+                .metadata()
+                .map(|m| m.len() as f64 / 1_048_576.0)
+                .unwrap_or(0.0),
+            cache.graph
+        );
+        match build_session(
+            &cache.graph,
+            GraphOptimizationLevel::Disable,
+            None,
+            num_threads,
+        ) {
+            Ok(session) => {
+                remove_other_graph_caches(onnx_path, dir);
+                return Ok(session);
+            }
             Err(e) => {
-                log::warn!("Graph cache unavailable in {}: {e}", dir.display());
-                None
-            }
-        },
-        None => None,
-    };
-
-    // Choose load path and optimization level depending on cache state.
-    let (load_path, opt_level, write_cache) = match &cache {
-        Some(cache) if cache.valid => {
-            log::info!(
-                "Loading pre-optimized Kokoro graph ({:.1} MB) from {:?}, skipping Level3",
-                cache
-                    .graph
-                    .metadata()
-                    .map(|m| m.len() as f64 / 1_048_576.0)
-                    .unwrap_or(0.0),
-                cache.graph
-            );
-            (
-                cache.graph.as_path(),
-                GraphOptimizationLevel::Disable,
-                false,
-            )
-        }
-        Some(cache) => {
-            log::info!(
-                "First load of {:?}: running Level3 optimization; saving graph to {:?}",
-                onnx_path,
-                cache.graph
-            );
-            (onnx_path, GraphOptimizationLevel::Level3, true)
-        }
-        None => (onnx_path, GraphOptimizationLevel::Level3, false),
-    };
-
-    let mut builder = Session::builder()?
-        .with_optimization_level(opt_level)?
-        .with_execution_providers(providers)?
-        .with_parallel_execution(true)?;
-
-    if let (true, Some(cache)) = (write_cache, &cache) {
-        // Serialise the optimized graph so the next launch can skip optimization.
-        builder = builder.with_optimized_model_path(&cache.graph)?;
-    }
-
-    if let Some(threads) = num_threads {
-        builder = builder
-            .with_intra_threads(threads)?
-            .with_inter_threads(threads)?;
-    }
-
-    let session = builder.commit_from_file(load_path)?;
-    // The stamp goes last: a graph whose load failed or was cut short has
-    // none, and is rebuilt next time.
-    if let (true, Some(cache)) = (write_cache, &cache) {
-        if cache.graph.is_file() {
-            if let Err(e) = std::fs::write(&cache.stamp, &cache.source) {
-                log::warn!("Could not stamp {}: {e}", cache.graph.display());
+                log::warn!(
+                    "Cached graph {:?} did not load, rebuilding: {e}",
+                    cache.graph
+                );
+                remove_cache_file(&cache.graph);
+                remove_cache_file(&cache.stamp);
             }
         }
     }
+
+    log::info!(
+        "First load of {:?}: running Level3 optimization; saving graph to {:?}",
+        onnx_path,
+        cache.graph
+    );
+    let session = match build_session(
+        onnx_path,
+        GraphOptimizationLevel::Level3,
+        Some(&cache.graph),
+        num_threads,
+    ) {
+        Ok(session) => {
+            // The stamp goes last: a graph whose load failed or was cut
+            // short has none, and is rebuilt next time.
+            if cache.graph.is_file() {
+                if let Err(e) = std::fs::write(&cache.stamp, &cache.source) {
+                    log::warn!("Could not stamp {}: {e}", cache.graph.display());
+                    remove_cache_file(&cache.graph);
+                }
+            }
+            session
+        }
+        Err(e) => {
+            // Saving the graph may be what failed (a full disk): the model
+            // is built again, in memory only. A model that cannot be
+            // built fails here with its own error.
+            log::warn!("Could not build {:?} with its graph cache: {e}", onnx_path);
+            remove_cache_file(&cache.graph);
+            remove_cache_file(&cache.stamp);
+            build_session(onnx_path, GraphOptimizationLevel::Level3, None, num_threads)?
+        }
+    };
+    remove_other_graph_caches(onnx_path, dir);
     Ok(session)
 }
 
@@ -833,7 +882,13 @@ mod model_file_tests {
         let replaced = touch(&dir, "kokoro-quant-convinteger-optimized.onnx", b"old");
         let replaced_stamp = touch(&dir, "kokoro-quant-convinteger-optimized.stamp", b"1 2");
         let voices = touch(&dir, "voices-v1.0.bin", b"voices");
-        prepare_graph_cache(&model, &dir).unwrap();
+        let cache = prepare_graph_cache(&model, &dir).unwrap();
+        // Kept until the model loaded: it may still be the one that loads.
+        assert!(legacy.exists() && replaced.exists() && replaced_stamp.exists());
+        fs::write(&cache.graph, b"optimized").unwrap();
+        fs::write(&cache.stamp, &cache.source).unwrap();
+        remove_other_graph_caches(&model, &dir);
+        assert!(cache.graph.exists() && cache.stamp.exists());
         assert!(!legacy.exists());
         assert!(!replaced.exists());
         assert!(!replaced_stamp.exists());
@@ -905,6 +960,39 @@ mod model_file_tests {
         assert!(dir
             .join("kokoro-quant-convinteger-optimized.stamp")
             .exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// With a real model: a cache that cannot be written (a read-only or
+    /// full cache directory) and a cached graph that does not load both
+    /// leave the model loading from its source. Run with
+    /// `KOKORO_LEGACY_DIR` as above.
+    #[test]
+    #[ignore]
+    fn a_broken_graph_cache_never_fails_the_load() {
+        let source = PathBuf::from(std::env::var("KOKORO_LEGACY_DIR").unwrap());
+        let dir = temp_dir("real-cache");
+        let model = dir.join("kokoro-quant-convinteger.onnx");
+        fs::copy(source.join("kokoro-quant-convinteger.onnx"), &model).unwrap();
+
+        // A stamped graph that is not a model: deleted, rebuilt, stamped.
+        let cache = prepare_graph_cache(&model, &dir).unwrap();
+        fs::write(&cache.graph, b"not a graph").unwrap();
+        fs::write(&cache.stamp, &cache.source).unwrap();
+        init_session(&model, Some(2), Some(&dir)).unwrap();
+        assert!(fs::metadata(&cache.graph).unwrap().len() > 1_000_000);
+        assert!(prepare_graph_cache(&model, &dir).unwrap().valid);
+
+        // A cache directory that refuses writes.
+        let readonly = temp_dir("real-cache-ro");
+        let mut perms = fs::metadata(&readonly).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&readonly, perms.clone()).unwrap();
+        let loaded = init_session(&model, Some(2), Some(&readonly));
+        perms.set_readonly(false);
+        fs::set_permissions(&readonly, perms).unwrap();
+        loaded.unwrap();
+        let _ = fs::remove_dir_all(&readonly);
         let _ = fs::remove_dir_all(&dir);
     }
 }

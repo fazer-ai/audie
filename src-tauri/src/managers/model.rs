@@ -966,8 +966,13 @@ pub(crate) fn remove_superseded_files(
     if !model_dir.join(&component.filename).is_file() {
         return;
     }
-    for old in &component.replaces {
-        let path = model_dir.join(old);
+    // The older file, and a partial download of it an earlier version left.
+    let superseded = component
+        .replaces
+        .iter()
+        .flat_map(|old| [old.clone(), format!("{old}.partial")]);
+    for old in superseded {
+        let path = model_dir.join(&old);
         if !path.exists() {
             continue;
         }
@@ -1675,8 +1680,12 @@ mod replacement_tests {
         assert!(old.exists());
         assert!(model_files_present(&models, &model));
 
-        // Loaded from the new file: the old one goes, the rest stays.
+        // Loaded from the new file: the old one goes, with a partial
+        // download of it, and the rest stays.
+        let old_partial = dir.join(format!("{KOKORO_LEGACY_ONNX}.partial"));
+        fs::write(&old_partial, b"abandoned").unwrap();
         finish_replacement(&dir, KOKORO_ONNX);
+        assert!(!old_partial.exists());
         assert!(!old.exists());
         assert!(dir.join(KOKORO_ONNX).exists());
         assert!(dir.join("voices-v1.0.bin").exists());
