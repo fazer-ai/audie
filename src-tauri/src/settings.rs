@@ -3,7 +3,9 @@ use crate::pronunciation::PronunciationRule;
 use log::{debug, info, warn};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
 use specta::Type;
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -823,73 +825,148 @@ pub fn get_default_settings() -> AppSettings {
     }
 }
 
+/// Binding ids that earlier versions used and a migration renames. The
+/// saved file drops them, or the migration would run again on every read
+/// and overwrite the binding under its new id.
+const LEGACY_BINDING_IDS: [&str; 1] = ["transcribe"];
+
+/// Field names that earlier versions used and are read through a serde
+/// alias. The saved file drops them, because the old and the new name
+/// together are a duplicate field.
+const LEGACY_FIELD_NAMES: [&str; 2] = ["pt_br_normalizer_enabled", "recording_retention_period"];
+
+/// Parses stored settings. If the whole object doesn't parse, keeps every
+/// field that does and uses the default for each field that doesn't.
+/// Returns the settings and whether any field was reset.
+fn parse_settings(stored: &Value) -> (AppSettings, bool) {
+    if let Ok(settings) = AppSettings::deserialize(stored) {
+        return (settings, false);
+    }
+    let Some(stored) = stored.as_object() else {
+        warn!("Stored settings are not a JSON object, using defaults");
+        return (get_default_settings(), true);
+    };
+
+    // Only the fields without a serde default start from the defaults, so a
+    // field stored under an alias never meets its canonical name here.
+    let defaults = to_object(&get_default_settings());
+    let mut merged: Map<String, Value> = ["bindings", "audio_feedback"]
+        .into_iter()
+        .map(|key| (key.to_string(), defaults[key].clone()))
+        .collect();
+    let mut settings = get_default_settings();
+    for (key, value) in stored {
+        let value = if key == "bindings" {
+            Value::Object(valid_bindings(value))
+        } else {
+            value.clone()
+        };
+        let mut candidate = merged.clone();
+        candidate.insert(key.clone(), value);
+        match AppSettings::deserialize(&Value::Object(candidate.clone())) {
+            Ok(parsed) => {
+                settings = parsed;
+                merged = candidate;
+            }
+            Err(e) => warn!("Resetting setting `{key}` to its default: {e}"),
+        }
+    }
+    (settings, true)
+}
+
+/// Returns the bindings that parse, so one bad entry doesn't reset the rest.
+fn valid_bindings(value: &Value) -> Map<String, Value> {
+    let Some(bindings) = value.as_object() else {
+        return Map::new();
+    };
+    let mut valid = Map::new();
+    for (id, binding) in bindings {
+        if ShortcutBinding::deserialize(binding).is_ok() {
+            valid.insert(id.clone(), binding.clone());
+        } else {
+            warn!("Ignoring invalid binding `{id}`");
+        }
+    }
+    valid
+}
+
+/// Adds default bindings that are missing from `settings`. Returns whether
+/// any were added.
+fn add_missing_bindings(settings: &mut AppSettings) -> bool {
+    let mut added = false;
+    for (id, binding) in get_default_settings().bindings {
+        if let Entry::Vacant(entry) = settings.bindings.entry(id) {
+            debug!("Adding missing binding: {}", entry.key());
+            entry.insert(binding);
+            added = true;
+        }
+    }
+    added
+}
+
+/// Merges `settings` into the stored object. Fields and bindings this version
+/// doesn't know are kept, so a newer version's settings survive a downgrade
+/// and the upgrade back. Bindings that don't parse are dropped, because older
+/// versions reset all settings when one doesn't, and so are the legacy names
+/// a migration already moved.
+fn merge_into_stored(stored: Option<Value>, settings: &AppSettings) -> Value {
+    let mut merged = match stored {
+        Some(Value::Object(map)) => map,
+        _ => Map::new(),
+    };
+    for legacy in LEGACY_FIELD_NAMES {
+        merged.remove(legacy);
+    }
+    let mut bindings = merged
+        .remove("bindings")
+        .map(|value| valid_bindings(&value))
+        .unwrap_or_default();
+    for legacy in LEGACY_BINDING_IDS {
+        bindings.remove(legacy);
+    }
+    let mut fields = to_object(settings);
+    if let Some(Value::Object(current)) = fields.remove("bindings") {
+        bindings.extend(current);
+    }
+    fields.insert("bindings".to_string(), Value::Object(bindings));
+    merged.extend(fields);
+    Value::Object(merged)
+}
+
+fn to_object(settings: &AppSettings) -> Map<String, Value> {
+    match serde_json::to_value(settings).expect("settings serialize to JSON") {
+        Value::Object(map) => map,
+        _ => unreachable!("AppSettings serializes to a JSON object"),
+    }
+}
+
 pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     let _guard = SETTINGS_WRITE_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    // Initialize store
     let store = app
         .store(SETTINGS_STORE_PATH)
         .expect("Failed to initialize store");
 
     // The plaintext-key migration already ran in `migrate_settings_file`,
     // before any typed write.
-    let settings = if let Some(settings_value) = store.get("settings") {
-        // Parse the entire settings object
-        match serde_json::from_value::<AppSettings>(settings_value) {
-            Ok(mut settings) => {
-                debug!("Found existing settings: {:?}", settings);
-                let default_settings = get_default_settings();
-                let mut updated = false;
-
-                // Merge default bindings into existing settings
-                for (key, value) in default_settings.bindings {
-                    if let std::collections::hash_map::Entry::Vacant(e) =
-                        settings.bindings.entry(key)
-                    {
-                        debug!("Adding missing binding: {}", e.key());
-                        e.insert(value);
-                        updated = true;
-                    }
-                }
-
-                if updated {
-                    debug!("Settings updated with new bindings");
-                    store.set("settings", serde_json::to_value(&settings).unwrap());
-                }
-
-                settings
-            }
-            Err(e) => {
-                warn!("Failed to parse settings: {}", e);
-                // Fall back to default settings if parsing fails
-                let default_settings = get_default_settings();
-                store.set("settings", serde_json::to_value(&default_settings).unwrap());
-                default_settings
-            }
-        }
-    } else {
-        let default_settings = get_default_settings();
-        store.set("settings", serde_json::to_value(&default_settings).unwrap());
-        default_settings
+    let Some(stored) = store.get("settings") else {
+        let defaults = get_default_settings();
+        store.set("settings", merge_into_stored(None, &defaults));
+        return defaults;
     };
 
+    let (mut settings, repaired) = parse_settings(&stored);
+    debug!("Found existing settings: {:?}", settings);
+    let added = add_missing_bindings(&mut settings);
+    if repaired || added {
+        store.set("settings", merge_into_stored(Some(stored), &settings));
+    }
     settings
 }
 
-/// Reads settings and applies in-memory migrations. Returns whether a
-/// migration changed them (the caller persists that under the write lock).
-fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
-
-    let mut settings = match store.get("settings") {
-        Some(settings_value) => serde_json::from_value::<AppSettings>(settings_value)
-            .unwrap_or_else(|_| get_default_settings()),
-        None => get_default_settings(),
-    };
-
+/// Applies the in-memory migrations. Returns whether one changed `settings`.
+fn migrate_settings(settings: &mut AppSettings) -> bool {
     let mut dirty = false;
 
     // Migrate old "transcribe" binding ID to "speak"
@@ -912,6 +989,21 @@ fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
         dirty = true;
     }
 
+    dirty
+}
+
+/// Reads settings and applies in-memory migrations. Returns whether a
+/// migration changed them (the caller persists that under the write lock).
+fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
+    let store = app
+        .store(SETTINGS_STORE_PATH)
+        .expect("Failed to initialize store");
+
+    let mut settings = match store.get("settings") {
+        Some(stored) => parse_settings(&stored).0,
+        None => get_default_settings(),
+    };
+    let dirty = migrate_settings(&mut settings);
     (settings, dirty)
 }
 
@@ -932,7 +1024,8 @@ fn save_settings(app: &AppHandle, settings: &AppSettings) {
         .store(SETTINGS_STORE_PATH)
         .expect("Failed to initialize store");
 
-    store.set("settings", serde_json::to_value(settings).unwrap());
+    let merged = merge_into_stored(store.get("settings"), settings);
+    store.set("settings", merged);
 }
 
 /// Bumped, under the settings lock, by every write that changes
@@ -1542,5 +1635,164 @@ mod tests {
             ModelUnloadTimeout::Min5
         );
         assert!(ModelUnloadTimeout::from_setting_value("min3").is_err());
+    }
+
+    fn stored_defaults() -> Value {
+        let mut settings = get_default_settings();
+        settings.primary_language = Some(Lang::PtBr);
+        serde_json::to_value(settings).unwrap()
+    }
+
+    #[test]
+    fn one_corrupt_field_keeps_the_others() {
+        let mut stored = stored_defaults();
+        stored["tts_speed"] = serde_json::json!(1.5);
+        stored["primary_voice"] = serde_json::json!("pf_dora");
+        stored["llm_preprocess"]["enabled"] = serde_json::json!(true);
+        stored["overlay_position"] = serde_json::json!("sideways");
+        stored["history_limit"] = serde_json::json!("many");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert_eq!(settings.tts_speed, 1.5);
+        assert_eq!(settings.primary_language, Some(Lang::PtBr));
+        assert_eq!(settings.primary_voice.as_deref(), Some("pf_dora"));
+        assert!(settings.llm_preprocess.enabled);
+        assert_eq!(settings.overlay_position, default_overlay_position());
+        assert_eq!(settings.history_limit, default_history_limit());
+    }
+
+    #[test]
+    fn missing_or_corrupt_required_fields_keep_the_others() {
+        let mut stored = stored_defaults();
+        stored.as_object_mut().unwrap().remove("bindings");
+        stored["audio_feedback"] = serde_json::json!("loud");
+        stored["tts_speed"] = serde_json::json!(1.5);
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert_eq!(settings.tts_speed, 1.5);
+        assert!(!settings.audio_feedback);
+        let (settings, repaired) = parse_settings(&serde_json::json!("garbage"));
+        assert!(repaired);
+        assert!(settings.bindings.contains_key("speak"));
+    }
+
+    #[test]
+    fn a_corrupt_field_keeps_a_value_stored_under_its_old_name() {
+        let stored = serde_json::json!({
+            "bindings": {},
+            "audio_feedback": true,
+            "pt_br_normalizer_enabled": false,
+            "tts_speed": "fast",
+        });
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert!(settings.audio_feedback);
+        assert!(!settings.text_normalizer_enabled);
+        assert_eq!(settings.tts_speed, default_tts_speed());
+    }
+
+    #[test]
+    fn unknown_fields_and_bindings_survive_load_and_save() {
+        let mut stored = stored_defaults();
+        stored["setting_from_a_newer_version"] = serde_json::json!({"a": [1, 2]});
+        stored["bindings"]["action_from_a_newer_version"] = serde_json::json!({
+            "id": "action_from_a_newer_version",
+            "name": "Newer",
+            "description": "",
+            "default_binding": "alt+r",
+            "current_binding": "alt+r"
+        });
+        let (mut settings, repaired) = parse_settings(&stored);
+        assert!(!repaired);
+        settings.tts_speed = 1.5;
+        let saved = merge_into_stored(Some(stored), &settings);
+        assert_eq!(
+            saved["setting_from_a_newer_version"],
+            serde_json::json!({"a": [1, 2]})
+        );
+        assert_eq!(
+            saved["bindings"]["action_from_a_newer_version"]["id"],
+            "action_from_a_newer_version"
+        );
+        assert_eq!(saved["tts_speed"], 1.5);
+        assert!(saved["bindings"].get("speak").is_some());
+        // And again on the next load and save.
+        let (settings, _) = parse_settings(&saved);
+        let saved = merge_into_stored(Some(saved), &settings);
+        assert!(saved.get("setting_from_a_newer_version").is_some());
+        assert!(saved["bindings"]
+            .get("action_from_a_newer_version")
+            .is_some());
+    }
+
+    #[test]
+    fn an_invalid_binding_is_dropped_and_the_valid_ones_stay() {
+        let mut stored = stored_defaults();
+        stored["tts_speed"] = serde_json::json!(1.5);
+        stored["bindings"]["speak"]["current_binding"] = serde_json::json!("ctrl+shift+s");
+        stored["bindings"]["broken"] = serde_json::json!({ "id": "broken" });
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert_eq!(settings.tts_speed, 1.5);
+        assert_eq!(settings.bindings["speak"].current_binding, "ctrl+shift+s");
+        assert!(settings.bindings.contains_key("play_pause"));
+        assert!(!settings.bindings.contains_key("broken"));
+        let saved = merge_into_stored(Some(stored), &settings);
+        assert!(saved["bindings"].get("broken").is_none());
+        assert!(!parse_settings(&saved).1);
+    }
+
+    #[test]
+    fn valid_file_is_not_repaired_and_missing_default_binding_is_added() {
+        let (mut settings, repaired) = parse_settings(&stored_defaults());
+        assert!(!repaired);
+        assert!(!add_missing_bindings(&mut settings));
+        settings.bindings.remove("play_pause");
+        assert!(add_missing_bindings(&mut settings));
+        assert!(settings.bindings.contains_key("play_pause"));
+    }
+
+    #[test]
+    fn migrations_still_run_and_their_legacy_names_are_not_saved_back() {
+        let mut stored = stored_defaults();
+        let mut old = stored["bindings"]["speak"].clone();
+        old["id"] = serde_json::json!("transcribe");
+        old["current_binding"] = serde_json::json!("ctrl+t");
+        let bindings = stored["bindings"].as_object_mut().unwrap();
+        bindings.remove("speak");
+        bindings.insert("transcribe".into(), old);
+        let fields = stored.as_object_mut().unwrap();
+        fields.remove("primary_language");
+        fields.remove("text_normalizer_enabled");
+        fields.remove("history_retention_period");
+        fields.insert("pt_br_normalizer_enabled".into(), serde_json::json!(false));
+        fields.insert(
+            "recording_retention_period".into(),
+            serde_json::json!("never"),
+        );
+        fields.insert("selected_kokoro_voice".into(), serde_json::json!("pf_dora"));
+
+        let (mut settings, _) = parse_settings(&stored);
+        assert!(migrate_settings(&mut settings));
+        assert_eq!(settings.bindings["speak"].id, "speak");
+        assert_eq!(settings.bindings["speak"].current_binding, "ctrl+t");
+        assert_eq!(settings.primary_language, Some(Lang::PtBr));
+        assert!(!settings.text_normalizer_enabled);
+        assert_eq!(
+            settings.history_retention_period,
+            HistoryRetentionPeriod::Never
+        );
+
+        // The user changes the shortcut: the old id must not come back.
+        settings.bindings.get_mut("speak").unwrap().current_binding = "ctrl+r".into();
+        let saved = merge_into_stored(Some(stored), &settings);
+        assert!(saved["bindings"].get("transcribe").is_none());
+        assert!(saved.get("pt_br_normalizer_enabled").is_none());
+        assert!(saved.get("recording_retention_period").is_none());
+        let (mut reloaded, repaired) = parse_settings(&saved);
+        assert!(!repaired);
+        assert!(!migrate_settings(&mut reloaded));
+        assert_eq!(reloaded.bindings["speak"].current_binding, "ctrl+r");
+        assert!(!reloaded.text_normalizer_enabled);
     }
 }
