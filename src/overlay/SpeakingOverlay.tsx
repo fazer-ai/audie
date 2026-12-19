@@ -248,12 +248,17 @@ const SpeakingOverlay: React.FC = () => {
   }, [following, refreshReading]);
 
   // Keeps the line being read as the second of the three visible lines.
-  // The anchor is the word being read. Between two words of the same
-  // sentence it stays on the last one, so a long sentence does not scroll
-  // back to its start at every pause. With no word, it is the sentence.
+  // The anchor is the timed word, lit or not (word highlighting off still
+  // follows it). Between two words of the same sentence it stays on the
+  // last one, so a long sentence does not scroll back to its start at every
+  // pause. With no timed word, it is the sentence.
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollLines, setScrollLines] = useState(0);
-  const lastWordRef = useRef<{ sentence: number; word: number } | null>(null);
+  const lastWordRef = useRef<{
+    segment: string;
+    sentence: number;
+    word: number;
+  } | null>(null);
   const anchorRef = useRef<number | null>(null);
   const segmentKey = reading
     ? `${reading.segment.read_id}:${reading.segment.segment}`
@@ -275,25 +280,29 @@ const SpeakingOverlay: React.FC = () => {
   useLayoutEffect(() => {
     const active = reading?.active ?? null;
     const sentence = active?.sentence ?? null;
+    const follow = active?.follow ?? null;
+    const last = lastWordRef.current;
     let anchor: number | null = sentence?.start ?? null;
-    if (active?.word && sentence) {
-      lastWordRef.current = {
-        sentence: sentence.start,
-        word: active.word.start,
-      };
-      anchor = active.word.start;
-    } else if (active?.word) {
-      anchor = active.word.start;
-    } else if (sentence && lastWordRef.current?.sentence === sentence.start) {
-      anchor = lastWordRef.current.word;
+    if (follow !== null) {
+      anchor = follow;
+      if (sentence && segmentKey) {
+        lastWordRef.current = {
+          segment: segmentKey,
+          sentence: sentence.start,
+          word: follow,
+        };
+      }
+    } else if (
+      sentence &&
+      last &&
+      last.segment === segmentKey &&
+      last.sentence === sentence.start
+    ) {
+      anchor = last.word;
     }
     anchorRef.current = anchor;
     measureScroll();
-  }, [reading, measureScroll]);
-
-  useEffect(() => {
-    lastWordRef.current = null;
-  }, [segmentKey]);
+  }, [reading, segmentKey, measureScroll]);
 
   // The text reflows while the overlay widens from the processing state, or
   // when the window changes size: measure again then.

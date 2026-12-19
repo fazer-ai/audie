@@ -22,7 +22,13 @@ export interface ActiveReading {
   /** Index of the chunk in the read (`ChunkTimeline.chunk`). */
   chunk: number;
   sentence: TextRange | null;
+  /** The word to light, null with word highlighting off. */
   word: ActiveWord | null;
+  /**
+   * Where the reading is in the text, for views that follow it: the start
+   * of the timed word, even with word highlighting off, or null.
+   */
+  follow: number | null;
 }
 
 /**
@@ -50,14 +56,16 @@ export function lastAtOrBefore<T>(
 }
 
 /**
- * The chunk playing at `position`: the last one whose start is at or before
- * it. `chunks` is sorted by start.
+ * The chunk playing at `position`: the last one whose start is before it.
+ * `position` counts samples already played, so at a chunk's start none of
+ * it has played yet, and a pause right at a seam keeps the previous chunk
+ * (as `playing_entry` does for `overlay-text`). `chunks` is sorted by start.
  */
 export function activeChunk(
   chunks: readonly ChunkTimeline[],
   position: number,
 ): ChunkTimeline | null {
-  const index = lastAtOrBefore(chunks, position, (c) => c.start);
+  const index = lastAtOrBefore(chunks, position - 1, (c) => c.start);
   return index < 0 ? null : chunks[index];
 }
 
@@ -195,8 +203,8 @@ export class ReadingTimeline {
     if (!chunk) return null;
     const sentence = activeSentence(chunk, position);
     const segment = this.segments.get(chunk.segment);
-    const word =
-      segment && segment.word_highlight ? activeWord(chunk, position) : null;
+    const timed = activeWord(chunk, position);
+    const word = segment && segment.word_highlight ? timed : null;
     return {
       segment: chunk.segment,
       chunk: chunk.chunk,
@@ -206,6 +214,7 @@ export class ReadingTimeline {
       word: word
         ? { start: word.text_start, end: word.text_end, source: word.source }
         : null,
+      follow: timed ? timed.text_start : null,
     };
   }
 }
@@ -222,7 +231,8 @@ export function sameReading(
     a.chunk === b.chunk &&
     sameRange(a.sentence, b.sentence) &&
     sameRange(a.word, b.word) &&
-    a.word?.source === b.word?.source
+    a.word?.source === b.word?.source &&
+    a.follow === b.follow
   );
 }
 

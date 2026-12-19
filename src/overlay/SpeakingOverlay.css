@@ -1,7 +1,10 @@
 .speaking-overlay {
   /* The brand token of App.css, which the overlay does not load. The
-     surface here is always dark, so it takes the dark theme's value. */
+     surface here is always dark, so it takes the dark theme's value. The
+     channels give its translucent shades without color-mix(), which the
+     WebKit of macOS 13.0 lacks. */
   --color-logo-primary: #409cff;
+  --color-logo-primary-rgb: 64 156 255;
   height: 36px;
   width: 172px;
   margin: 0 auto;
@@ -21,8 +24,7 @@
     background 300ms ease-out,
     border-color 300ms ease-out;
   box-sizing: border-box;
-  border: 1px solid
-    color-mix(in srgb, var(--color-logo-primary) 30%, transparent);
+  border: 1px solid rgb(var(--color-logo-primary-rgb) / 0.3);
   /* Never selectable: on Linux a selection becomes PRIMARY, which the
      continuation would then read back. */
   user-select: none;
@@ -156,7 +158,7 @@
 
 /* Shown once the read will go on with the text selected meanwhile. */
 .continuing-label {
-  color: color-mix(in srgb, var(--color-logo-primary) 85%, transparent);
+  color: rgb(var(--color-logo-primary-rgb) / 0.85);
   font-size: 11px;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -264,9 +266,8 @@
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  border: 1px solid
-    color-mix(in srgb, var(--color-logo-primary) 40%, transparent);
-  background: color-mix(in srgb, var(--color-logo-primary) 12%, transparent);
+  border: 1px solid rgb(var(--color-logo-primary-rgb) / 0.4);
+  background: rgb(var(--color-logo-primary-rgb) / 0.12);
   color: var(--color-logo-primary);
   display: flex;
   align-items: center;
@@ -280,8 +281,8 @@
 }
 
 .speaking-toggle-button:hover {
-  background: color-mix(in srgb, var(--color-logo-primary) 22%, transparent);
-  border-color: color-mix(in srgb, var(--color-logo-primary) 60%, transparent);
+  background: rgb(var(--color-logo-primary-rgb) / 0.22);
+  border-color: rgb(var(--color-logo-primary-rgb) / 0.6);
   transform: scale(1.06);
 }
 
@@ -291,8 +292,7 @@
 
 .speaking-toggle-button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px
-    color-mix(in srgb, var(--color-logo-primary) 40%, transparent);
+  box-shadow: 0 0 0 2px rgb(var(--color-logo-primary-rgb) / 0.4);
 }
 
 .speaking-toggle-button:disabled {

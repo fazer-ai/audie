@@ -120,12 +120,14 @@ describe("active sentence and word", () => {
       chunk: 0,
       sentence: { start: 0, end: 10 },
       word: { start: 0, end: 3, source: "engine" },
+      follow: 0,
     });
     expect(timeline.activeAt(25000 + 12000)).toEqual({
       segment: 0,
       chunk: 1,
       sentence: { start: 11, end: 23 },
       word: { start: 17, end: 23, source: "engine" },
+      follow: 17,
     });
   });
 
@@ -136,6 +138,19 @@ describe("active sentence and word", () => {
     const active = timeline.activeAt(1000 + 3000);
     expect(active?.sentence).toEqual({ start: 0, end: 10 });
     expect(active?.word).toBeNull();
+    // The views still follow the timed word.
+    expect(active?.follow).toBe(0);
+  });
+
+  test("a pause right at a seam keeps the chunk that played", () => {
+    const timeline = new ReadingTimeline();
+    timeline.addSegment(segment());
+    timeline.addChunk(chunk());
+    timeline.addChunk(secondChunk());
+    // `played` counts samples already played: at 25000, none of the second
+    // chunk has played yet.
+    expect(timeline.activeAt(25000)?.chunk).toBe(0);
+    expect(timeline.activeAt(25001)?.chunk).toBe(1);
   });
 
   test("a chunk without words lights only its sentence", () => {

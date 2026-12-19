@@ -311,15 +311,45 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     await seek(page, 40 + 16.5);
     await expect(page.locator(".hl-word")).toHaveText("mais");
     await expect.poll(() => wordLine(page)).toBe(1);
-    // The pause after it: no word is lit, the window stays on its line.
+    const transform = () =>
+      page.evaluate(
+        () =>
+          document.querySelector<HTMLElement>(".reading-scroll")!.style
+            .transform,
+      );
+    const scrolled = await transform();
+    expect(scrolled).not.toContain("(0 *");
+    // The pause after it: no word is lit, the window stays where it was.
     await seek(page, 40 + 16.9);
     await expect(page.locator(".hl-word")).toHaveCount(0);
     await page.waitForTimeout(400);
-    const lines = await page.evaluate(
-      () =>
-        document.querySelector<HTMLElement>(".reading-scroll")!.style.transform,
-    );
-    expect(lines).toContain("-1 *");
+    expect(await transform()).toBe(scrolled);
+  });
+
+  test("with word highlighting off, the window still follows the reading", async ({
+    page,
+  }) => {
+    await startRead(page, { wordHighlight: false });
+    for (const c of chunks("engine")) await emit(page, "reading-chunk", c);
+    await seek(page, 40 + 16.5);
+    await expect(page.locator(".hl-word")).toHaveCount(0);
+    // The sentence starts on an earlier line, yet the window shows the
+    // line of the word being read as the second one.
+    const line = await page.evaluate(() => {
+      const box = document
+        .querySelector(".reading-lines")!
+        .getBoundingClientRect();
+      const run = [
+        ...document.querySelectorAll<HTMLElement>(".hl-sentence"),
+      ].find((el) => el.textContent!.includes("mais apagado"))!;
+      const text = run.firstChild!;
+      const at = text.textContent!.indexOf("mais apagado");
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + 1);
+      return Math.round((range.getClientRects()[0].top - box.top) / 19);
+    });
+    expect(line).toBe(1);
   });
 
   test("the window is measured again once the overlay widens", async ({
@@ -345,5 +375,54 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     await emit(page, "show-overlay", { state: "speaking", animate: true });
     await expect(page.locator(".speaking-overlay")).toHaveCSS("width", "540px");
     await expect.poll(() => wordLine(page)).toBe(1);
+  });
+
+  test("a continuation opens at its own start", async ({ page }) => {
+    // The first segment is one long sentence, read up to a late word.
+    const long = `${S2} ${S3}`;
+    await startRead(page);
+    await emit(page, "reading-segment", {
+      read_id: READ,
+      document_id: READ,
+      segment: 0,
+      display_text: long,
+      spoken_from: 0,
+      word_highlight: true,
+    });
+    await emit(page, "reading-chunk", {
+      ...chunks("engine")[0],
+      text_start: 0,
+      text_end: long.length,
+      sentences: [span(0, long.length, 0, null, "sentence")],
+      words: words(long, 0, "engine"),
+    });
+    await emit(page, "reading-segment", {
+      read_id: READ,
+      document_id: READ,
+      segment: 1,
+      display_text: TEXT,
+      spoken_from: 0,
+      word_highlight: true,
+    });
+    await seek(page, 38.5);
+    await expect(page.locator(".hl-word")).toHaveText("como");
+    const transform = () =>
+      page.evaluate(
+        () =>
+          document.querySelector<HTMLElement>(".reading-scroll")!.style
+            .transform,
+      );
+    await expect.poll(transform).not.toContain("(0 *");
+    // The continuation's first sentence, without word timings.
+    await emit(page, "reading-chunk", {
+      ...chunks("none")[1],
+      segment: 1,
+      text_start: 0,
+      text_end: S1.length,
+      sentences: [span(0, S1.length, 0, null, "sentence")],
+    });
+    await seek(page, 41);
+    await expect(page.locator(".hl-sentence")).toHaveText(S1);
+    await expect.poll(transform).toContain("(0 *");
   });
 });
