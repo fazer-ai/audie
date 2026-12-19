@@ -148,7 +148,7 @@ pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
         &settings_i,
     ]);
     // Off when a build ships without in-app updates (see `updates`).
-    if crate::updates::ENABLED {
+    if crate::updates::available() {
         items.push(&check_updates_i);
     }
     items.push(&separator_3);

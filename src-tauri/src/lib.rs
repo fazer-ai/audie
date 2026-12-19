@@ -150,6 +150,16 @@ fn build_console_filter() -> env_filter::Filter {
     builder.build()
 }
 
+/// The app's name in the tray tooltip and the window title. A debug build
+/// says it is the dev app, so it is never mistaken for an installed release.
+fn app_title() -> &'static str {
+    if cfg!(debug_assertions) {
+        "fazer.ai reader (dev)"
+    } else {
+        "fazer.ai reader"
+    }
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(main_window) = app.get_webview_window("main") {
         // First, ensure the window is visible
@@ -257,7 +267,7 @@ fn initialize_core_logic(
             )
             .unwrap(),
         )
-        .tooltip("fazer.ai reader")
+        .tooltip(app_title())
         .show_menu_on_left_click(true)
         .icon_as_template(true)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -266,7 +276,7 @@ fn initialize_core_logic(
             }
             "check_updates" => {
                 let settings = settings::get_settings(app);
-                if updates::ENABLED && settings.update_checks_enabled {
+                if updates::available() && settings.update_checks_enabled {
                     show_main_window(app);
                     let _ = app.emit("check-for-updates", ());
                 }
@@ -329,7 +339,7 @@ fn initialize_core_logic(
 #[specta::specta]
 fn trigger_update_check(app: AppHandle) -> Result<(), String> {
     let settings = settings::get_settings(&app);
-    if !updates::ENABLED || !settings.update_checks_enabled {
+    if !updates::available() || !settings.update_checks_enabled {
         return Ok(());
     }
     app.emit("check-for-updates", ())
@@ -478,6 +488,11 @@ pub fn run() {
     #[cfg(debug_assertions)] // <- Only export on non-release builds
     export_bindings(&specta_builder, "../src/bindings.ts");
 
+    // The identifier comes from the merged config: `tauri.dev.conf.json`
+    // gives a dev run its own, and with it its own keychain service.
+    let context = tauri::generate_context!();
+    secrets::init_service(&context.config().identifier);
+
     let builder = tauri::Builder::default()
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_dialog::init())
@@ -552,6 +567,11 @@ pub fn run() {
             // Store the file log level in the atomic for the filter to use
             FILE_LOG_LEVEL.store(file_log_level.to_level_filter() as u8, Ordering::Relaxed);
             let app_handle = app.handle().clone();
+            if cfg!(debug_assertions) {
+                if let Some(main_window) = app.get_webview_window("main") {
+                    let _ = main_window.set_title(app_title());
+                }
+            }
             app.manage(ActionCoordinator::new(app_handle.clone()));
 
             let espeak_paths = resolve_bundled_espeak_ng(&app_handle);
@@ -599,7 +619,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 

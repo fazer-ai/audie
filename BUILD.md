@@ -62,6 +62,10 @@ bun run tauri build
 
 `tauri build` also runs `bun run notices`, which writes `src-tauri/resources/THIRD-PARTY-NOTICES.txt` with the licenses of the Rust crates, the ONNX Runtime build and the npm packages that ship for the target, so a local installer carries them too. A local build bundles only the eSpeak NG data (tracked in the repository, provenance in `licenses/espeak-ng-data/`). The `espeak-ng` program, its license texts and its source provenance are added by the CI bundle steps.
 
+### The dev app runs apart from an installed release
+
+`bun run tauri dev` goes through `scripts/tauri.ts`, which adds `--config src-tauri/tauri.dev.conf.json` to `tauri dev` and to nothing else. That overlay gives the dev app the identifier `ai.fazer.reader.dev` and the product name `fazer.ai reader dev`, so it has its own app data and logs (`~/Library/Application Support/ai.fazer.reader.dev` and `~/Library/Logs/ai.fazer.reader.dev` on macOS), its own keychain service, its own single-instance socket and its own login item. It never reads, migrates or deletes the models, settings, history or secrets of an installed release on the same machine. A debug build also defaults to other shortcuts (Ctrl+Option+Space to read and Ctrl+Option+P for play/pause on macOS, Ctrl+Alt+Space and Ctrl+Alt+P elsewhere), never checks for updates, and says "(dev)" in the window title and the tray tooltip. Saved bindings are kept as they are. `tauri build` keeps `ai.fazer.reader` and the release shortcuts, which `tests/unit/devIdentity.test.ts` checks.
+
 No model download is required for development. On first launch, fazer.ai reader prompts the user to download the TTS model (~115 MB) automatically.
 
 ## Linting and Formatting
