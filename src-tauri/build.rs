@@ -47,7 +47,11 @@ fn copy_resources_to_the_profile_dir() {
 /// Makes `to` a copy of the tree `from`: files whose bytes differ are
 /// copied, and entries `from` no longer has are removed, so a resource
 /// taken out of `resources/` (a staged espeak-ng, say) does not linger.
+/// A symlink in `to` (the manual workaround pointed one at a checkout's
+/// `resources/`) is replaced, never followed, so a shared target dir can
+/// not write into another checkout.
 fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    unlink_if_symlink(to)?;
     std::fs::create_dir_all(to)?;
     let mut kept = std::collections::HashSet::new();
     for entry in std::fs::read_dir(from)? {
@@ -62,6 +66,7 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()
             copy_tree(&src, &dst)?;
             continue;
         }
+        unlink_if_symlink(&dst)?;
         if std::fs::symlink_metadata(&dst).is_ok_and(|m| m.is_dir()) {
             std::fs::remove_dir_all(&dst)?;
         }
@@ -81,6 +86,15 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()
         } else {
             std::fs::remove_file(entry.path())?;
         }
+    }
+    Ok(())
+}
+
+/// Removes `path` when it is a symlink (the link, not what it points to).
+fn unlink_if_symlink(path: &std::path::Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        // A directory symlink on Windows goes with remove_dir.
+        std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path))?;
     }
     Ok(())
 }
