@@ -294,26 +294,48 @@ fn with_copy_lock<T>(copy: impl FnOnce() -> T) -> T {
 /// - the target is still in front: otherwise the copy would read another
 ///   app's selection, which the user never asked to read.
 ///
-/// `copy` gets the check "the target is in front" for its own wait (see
-/// `copy_by_change_count`). With no app in front there is nothing to copy
-/// from, so nothing is sent.
+/// These two checks only skip the work early. Reading the clipboard and
+/// waiting on the input lock still come between them and the keystroke, so
+/// `copy` also gets `may_send` (both checks again), which the keystroke runs
+/// at the last moment, after it holds the input (see `press_when_ready`).
+/// `copy` gets the check "the target is in front" for its own wait as
+/// well (see `copy_by_change_count`). With no app in front there is nothing
+/// to copy from, so nothing is sent.
 #[cfg(any(target_os = "macos", test))]
 fn copy_in_target<A: PartialEq>(
     frontmost: impl Fn() -> Option<A>,
-    still_wanted: impl FnOnce() -> bool,
-    copy: impl FnOnce(&dyn Fn() -> bool) -> Option<String>,
+    still_wanted: impl Fn() -> bool,
+    copy: impl FnOnce(&dyn Fn() -> bool, &dyn Fn() -> bool) -> Option<String>,
 ) -> Option<String> {
     let target = frontmost()?;
     with_copy_lock(|| {
-        if !still_wanted() {
-            return None;
-        }
         let in_target = || frontmost().as_ref() == Some(&target);
-        if !in_target() {
+        let may_send = || still_wanted() && in_target();
+        if !may_send() {
             return None;
         }
-        copy(&in_target)
+        copy(&in_target, &may_send)
     })
+}
+
+/// Sends the copy keystroke only if `may_send` still holds once the input
+/// is held. The check runs after `take_input` because taking the input can
+/// wait (another keystroke in flight), and the user can switch apps or stop
+/// the read meanwhile. A keystroke sent to another app would copy its
+/// selection over the user's clipboard, and the fallback could not restore
+/// it, since a change in another app is never taken as the copy. What is
+/// left is the time between this check and the key press, which is no
+/// longer than one function call.
+#[cfg(any(target_os = "macos", test))]
+fn press_when_ready<I>(
+    take_input: impl FnOnce() -> Option<I>,
+    may_send: &dyn Fn() -> bool,
+    press: impl FnOnce(I) -> bool,
+) -> bool {
+    let Some(input) = take_input() else {
+        return false;
+    };
+    may_send() && press(input)
 }
 
 /// Fallback: send Cmd+C and read the clipboard once its change count moves.
@@ -322,8 +344,8 @@ fn copy_in_target<A: PartialEq>(
 /// text is put back, or the clipboard is cleared if it held no text.
 #[cfg(target_os = "macos")]
 fn copy_selection_with_cmd_c(app: &AppHandle, still_wanted: &dyn Fn() -> bool) -> Option<String> {
-    copy_in_target(frontmost_pid, still_wanted, |in_target| {
-        copy_selection_with_cmd_c_locked(app, in_target)
+    copy_in_target(frontmost_pid, still_wanted, |in_target, may_send| {
+        copy_selection_with_cmd_c_locked(app, in_target, may_send)
     })
 }
 
@@ -341,6 +363,7 @@ fn frontmost_pid() -> Option<i32> {
 fn copy_selection_with_cmd_c_locked(
     app: &AppHandle,
     in_target: &dyn Fn() -> bool,
+    may_send: &dyn Fn() -> bool,
 ) -> Option<String> {
     let clipboard = app.clipboard();
     let previous = clipboard.read_text().ok();
@@ -350,13 +373,11 @@ fn copy_selection_with_cmd_c_locked(
         in_target,
         || {
             use crate::input::{send_copy_ctrl_c, EnigoState};
-            let Some(enigo_state) = app.try_state::<EnigoState>() else {
-                return false;
-            };
-            let Ok(mut enigo) = enigo_state.0.lock() else {
-                return false;
-            };
-            send_copy_ctrl_c(&mut enigo).is_ok()
+            press_when_ready(
+                || app.try_state::<EnigoState>()?.inner().0.lock().ok(),
+                may_send,
+                |mut enigo| send_copy_ctrl_c(&mut enigo).is_ok(),
+            )
         },
         || clipboard.read_text().ok(),
         || {
@@ -907,7 +928,9 @@ mod probe_tests {
 
 #[cfg(test)]
 mod copy_fallback_tests {
-    use super::{copy_by_change_count, copy_in_target, poll_until, with_copy_lock};
+    use super::{
+        copy_by_change_count, copy_in_target, poll_until, press_when_ready, with_copy_lock,
+    };
     use std::cell::Cell;
     use std::time::{Duration, Instant};
 
@@ -1243,14 +1266,10 @@ mod copy_fallback_tests {
         assert!(!restored.get());
     }
 
-    /// Race 3 of #69: the target is the app in front when the read asked,
-    /// not when the lock came free. If the user switched apps during the
-    /// wait, no copy is sent.
-    #[test]
-    fn a_target_that_lost_focus_during_the_lock_wait_gets_no_copy() {
-        use std::sync::atomic::{AtomicI32, Ordering};
-        use std::sync::{mpsc, Arc};
-        let front = Arc::new(AtomicI32::new(1));
+    /// Holds `COPY_LOCK` on another thread until the returned sender is
+    /// used, as another fallback still polling would.
+    fn hold_copy_lock() -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        use std::sync::mpsc;
         let (held_tx, held_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel::<()>();
         let holder = std::thread::spawn(move || {
@@ -1260,19 +1279,40 @@ mod copy_fallback_tests {
             })
         });
         held_rx.recv().unwrap();
+        (release_tx, holder)
+    }
+
+    /// Race 3 of #69: the target is the app in front when the read asked,
+    /// not when the lock came free. If the user switched apps during the
+    /// wait, no copy is sent.
+    #[test]
+    fn a_target_that_lost_focus_during_the_lock_wait_gets_no_copy() {
+        use std::sync::atomic::{AtomicI32, Ordering};
+        use std::sync::{mpsc, Arc};
+        let front = Arc::new(AtomicI32::new(1));
+        let (release, holder) = hold_copy_lock();
+        let (captured_tx, captured_rx) = mpsc::channel::<()>();
         let switcher = {
             let front = Arc::clone(&front);
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(30));
-                // The user switches apps, then the other fallback ends.
+                // Once the target is taken, the user switches apps, then the
+                // other fallback ends. The timeout keeps a target taken under
+                // the lock (the bug) from waiting here forever: it then fails.
+                let _ = captured_rx.recv_timeout(Duration::from_secs(2));
                 front.store(2, Ordering::SeqCst);
-                release_tx.send(()).unwrap();
+                release.send(()).unwrap();
             })
         };
         let copied = copy_in_target(
-            || Some(front.load(Ordering::SeqCst)),
+            || {
+                // Read first, then signal: the switch must come after the
+                // target was taken.
+                let front = front.load(Ordering::SeqCst);
+                let _ = captured_tx.send(());
+                Some(front)
+            },
             || true,
-            |_| panic!("no copy is sent to an app the read did not ask from"),
+            |_, _| panic!("no copy is sent to an app the read did not ask from"),
         );
         assert_eq!(copied, None);
         switcher.join().unwrap();
@@ -1286,45 +1326,46 @@ mod copy_fallback_tests {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{mpsc, Arc};
         let active = Arc::new(AtomicBool::new(true));
-        let (held_tx, held_rx) = mpsc::channel();
-        let (release_tx, release_rx) = mpsc::channel::<()>();
-        let holder = std::thread::spawn(move || {
-            with_copy_lock(|| {
-                held_tx.send(()).unwrap();
-                release_rx.recv().unwrap();
-            })
-        });
-        held_rx.recv().unwrap();
+        let (release, holder) = hold_copy_lock();
+        let (captured_tx, captured_rx) = mpsc::channel::<()>();
         let stopper = {
             let active = Arc::clone(&active);
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(30));
+                let _ = captured_rx.recv_timeout(Duration::from_secs(2));
                 active.store(false, Ordering::SeqCst);
-                release_tx.send(()).unwrap();
+                release.send(()).unwrap();
             })
         };
         let copied = copy_in_target(
-            || Some(1),
+            || {
+                let _ = captured_tx.send(());
+                Some(1)
+            },
             || active.load(Ordering::SeqCst),
-            |_| panic!("a stopped read sends no copy"),
+            |_, _| panic!("a stopped read sends no copy"),
         );
         assert_eq!(copied, None);
         stopper.join().unwrap();
         holder.join().unwrap();
     }
 
-    /// The check handed to the copy follows the target: true while it is
-    /// in front, false once another app is.
+    /// The checks handed to the copy follow the target and the request:
+    /// true while the target is in front and the read is active, false
+    /// once either changes after the lock was taken.
     #[test]
-    fn the_copy_sees_whether_its_target_is_in_front() {
+    fn the_copy_sees_whether_it_may_still_send() {
         let front = Cell::new(1);
+        let active = Cell::new(true);
         let copied = copy_in_target(
             || Some(front.get()),
-            || true,
-            |in_target| {
-                assert!(in_target());
+            || active.get(),
+            |in_target, may_send| {
+                assert!(in_target() && may_send());
+                active.set(false);
+                assert!(in_target() && !may_send());
+                active.set(true);
                 front.set(2);
-                assert!(!in_target());
+                assert!(!in_target() && !may_send());
                 Some("text".into())
             },
         );
@@ -1337,8 +1378,39 @@ mod copy_fallback_tests {
         let copied = copy_in_target(
             || None::<i32>,
             || true,
-            |_| panic!("no copy without an app in front"),
+            |_, _| panic!("no copy without an app in front"),
         );
         assert_eq!(copied, None);
+    }
+
+    /// Round 1 of #72: the user switched apps (or stopped the read) while
+    /// the keystroke waited for the input. The check runs once the input is
+    /// held, so no key is pressed.
+    #[test]
+    fn a_change_while_waiting_for_the_input_sends_no_key() {
+        let ready = Cell::new(true);
+        let sent = press_when_ready(
+            || {
+                ready.set(false);
+                Some(())
+            },
+            &|| ready.get(),
+            |_| panic!("no key once the target or the request changed"),
+        );
+        assert!(!sent);
+    }
+
+    #[test]
+    fn the_key_is_pressed_when_still_ready() {
+        let pressed = Cell::new(false);
+        let sent = press_when_ready(
+            || Some(()),
+            &|| true,
+            |_| {
+                pressed.set(true);
+                true
+            },
+        );
+        assert!(sent && pressed.get());
     }
 }
