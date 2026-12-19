@@ -3,6 +3,7 @@
 //! the history.
 
 use super::*;
+use crate::timeline::HistoryTimeline;
 
 /// Why pushing audio stopped.
 #[derive(Debug, PartialEq, Eq)]
@@ -36,6 +37,9 @@ pub(super) struct AudioPrep {
     /// Samples held here (crossfade tail, resampler history, at the read's
     /// rate), published after each block so the queue limit counts them.
     held: Arc<AtomicU64>,
+    /// The current chunk's own audio at the read's rate, before any
+    /// crossfade: what its timeline is estimated over.
+    chunk_audio: Vec<f32>,
 }
 
 impl AudioPrep {
@@ -49,6 +53,7 @@ impl AudioPrep {
             received_secs: 0.0,
             budget_secs,
             held: Arc::new(AtomicU64::new(0)),
+            chunk_audio: Vec::new(),
         }
     }
 
@@ -74,8 +79,33 @@ impl AudioPrep {
 
     pub(super) fn begin_chunk(&mut self) {
         self.resampler = None;
+        self.chunk_audio.clear();
         self.joiner.begin_chunk();
         self.history.begin_chunk();
+    }
+
+    /// The current chunk's audio so far, at the read's rate.
+    pub(super) fn chunk_audio(&self) -> &[f32] {
+        &self.chunk_audio
+    }
+
+    /// Takes frames of the current chunk at the read's rate: joined for the
+    /// player and for the history. Returns what is ready to play.
+    fn take_frames(&mut self, frames: &[f32]) -> Vec<f32> {
+        self.chunk_audio.extend_from_slice(frames);
+        self.history_ready.extend(self.history.push(frames));
+        self.joiner.push(frames)
+    }
+
+    /// Ends the resampling of the current rate, if any: what the resampler
+    /// still holds belongs before whatever comes next at another rate.
+    fn drain_resampler(&mut self) -> Vec<f32> {
+        let Some((_, mut resampler)) = self.resampler.take() else {
+            return Vec::new();
+        };
+        let mut frames = Vec::new();
+        resampler.finish(&mut |frame| frames.extend_from_slice(frame));
+        self.take_frames(&frames)
     }
 
     /// The history's audio joined so far.
@@ -120,31 +150,33 @@ impl AudioPrep {
                 return Err(PushStop::Cancelled);
             }
             self.received_secs += piece_secs;
+            // A change of rate inside a chunk: the audio at the previous
+            // rate ends first, in order.
+            let mut ready = if self
+                .resampler
+                .as_ref()
+                .is_some_and(|(from, _)| *from != rate)
+            {
+                self.drain_resampler()
+            } else {
+                Vec::new()
+            };
             if rate == read_rate {
-                let ready = self.joiner.push(piece);
-                self.history_ready.extend(self.history.push(piece));
+                ready.extend(self.take_frames(piece));
                 self.publish_held();
                 if !emit(ready) {
                     return Err(PushStop::Cancelled);
                 }
                 continue;
             }
-            if self
-                .resampler
-                .as_ref()
-                .is_none_or(|(from, _)| *from != rate)
-            {
+            if self.resampler.is_none() {
                 self.resampler = Some((rate, SincResampler::new(rate, read_rate)));
             }
-            let (_, resampler) = self.resampler.as_mut().expect("set above");
-            let joiner = &mut self.joiner;
-            let history = &mut self.history;
-            let history_ready = &mut self.history_ready;
-            let mut ready = Vec::new();
-            resampler.push(piece, &mut |frame| {
-                ready.extend(joiner.push(frame));
-                history_ready.extend(history.push(frame));
-            });
+            let (_, mut resampler) = self.resampler.take().expect("set above");
+            let mut frames = Vec::new();
+            resampler.push(piece, &mut |frame| frames.extend_from_slice(frame));
+            self.resampler = Some((rate, resampler));
+            ready.extend(self.take_frames(&frames));
             self.publish_held();
             if !emit(ready) {
                 return Err(PushStop::Cancelled);
@@ -156,15 +188,8 @@ impl AudioPrep {
     /// The current chunk ended: drains the resampler and blends a start
     /// shorter than the crossfade.
     pub(super) fn finish_chunk(&mut self, emit: &mut dyn FnMut(Vec<f32>) -> bool) {
-        if let Some((_, mut resampler)) = self.resampler.take() {
-            let joiner = &mut self.joiner;
-            let history = &mut self.history;
-            let history_ready = &mut self.history_ready;
-            let mut ready = Vec::new();
-            resampler.finish(&mut |frame| {
-                ready.extend(joiner.push(frame));
-                history_ready.extend(history.push(frame));
-            });
+        if self.resampler.is_some() {
+            let ready = self.drain_resampler();
             self.publish_held();
             if !emit(ready) {
                 return;
@@ -420,6 +445,21 @@ impl ReadOutput {
         self.prep.joiner.chunk_start()
     }
 
+    /// [`Self::chunk_start`] in the history file of the current text.
+    pub(super) fn history_chunk_start(&self) -> Option<u64> {
+        self.prep.history.chunk_start()
+    }
+
+    /// The read's sample rate, once its first audio arrived.
+    pub(super) fn rate(&self) -> Option<u32> {
+        self.prep.rate()
+    }
+
+    /// The current chunk's own audio so far, at the read's rate.
+    pub(super) fn chunk_audio(&self) -> &[f32] {
+        self.prep.chunk_audio()
+    }
+
     pub(super) fn push(
         &mut self,
         samples: &[f32],
@@ -463,14 +503,15 @@ impl ReadOutput {
     }
 
     /// The text read so far is over: its audio becomes a history entry
-    /// with `text`, saved by the history worker.
-    pub(super) fn save_history(&mut self, text: String) {
+    /// with `text` and its `timeline` (chunks placed in the entry's audio),
+    /// saved by the history worker.
+    pub(super) fn save_history(&mut self, text: String, timeline: Option<HistoryTimeline>) {
         let own_tail = self.prep.end_text();
         if let (Some(rate), None) = (self.prep.rate(), self.sender.refused.as_ref()) {
             self.sender.record(&own_tail, rate);
         }
         if let Some(history) = self.sender.history.as_mut() {
-            history.save(text);
+            history.save(text, timeline);
         }
     }
 }
@@ -514,8 +555,14 @@ impl AudioSender {
 pub(super) trait HistoryStore: Send + Sync {
     /// A new file for a text's audio.
     fn begin(&self, sample_rate: u32) -> anyhow::Result<HistorySpool>;
-    /// Adds the finished file to the history with its text.
-    fn save(&self, spool: HistorySpool, text: String) -> anyhow::Result<()>;
+    /// Adds the finished file to the history with its text and, when the
+    /// read built one, the timeline of its chunks in the file's samples.
+    fn save(
+        &self,
+        spool: HistorySpool,
+        text: String,
+        timeline: Option<HistoryTimeline>,
+    ) -> anyhow::Result<()>;
 }
 
 impl HistoryStore for HistoryManager {
@@ -523,7 +570,14 @@ impl HistoryStore for HistoryManager {
         self.begin_spool(sample_rate)
     }
 
-    fn save(&self, spool: HistorySpool, text: String) -> anyhow::Result<()> {
+    /// The history keeps no timeline yet: the file next to the WAV comes
+    /// with the history highlight.
+    fn save(
+        &self,
+        spool: HistorySpool,
+        text: String,
+        _timeline: Option<HistoryTimeline>,
+    ) -> anyhow::Result<()> {
         self.save_spooled(spool, text)
     }
 }
@@ -534,8 +588,9 @@ pub(super) const HISTORY_QUEUE_JOBS: usize = 64;
 
 pub(super) enum HistoryJob {
     Audio(Vec<f32>, u32),
-    /// The text so far is over: save its audio under this text.
-    Save(String),
+    /// The text so far is over: save its audio under this text, with its
+    /// timeline.
+    Save(String, Option<HistoryTimeline>),
 }
 
 /// A read's history, written by a worker of its own through a bounded
@@ -565,8 +620,8 @@ impl HistoryWriter {
         self.send(HistoryJob::Audio(samples.to_vec(), rate));
     }
 
-    pub(super) fn save(&mut self, text: String) {
-        self.send(HistoryJob::Save(text));
+    pub(super) fn save(&mut self, text: String, timeline: Option<HistoryTimeline>) {
+        self.send(HistoryJob::Save(text, timeline));
     }
 
     /// Never waits: a full queue gives the read's history up.
@@ -626,9 +681,9 @@ pub(super) fn history_worker(
                     }
                 }
             }
-            HistoryJob::Save(text) => {
+            HistoryJob::Save(text, timeline) => {
                 if let Some(file) = spool.take().filter(|f| f.samples() > 0) {
-                    if let Err(e) = store.save(file, text) {
+                    if let Err(e) = store.save(file, text, timeline) {
                         error!("Failed to save TTS history entry: {}", e);
                     }
                 }

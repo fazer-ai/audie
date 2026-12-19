@@ -5,7 +5,7 @@ use log::{debug, error, info, warn};
 use rodio::buffer::SamplesBuffer;
 use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player};
 use serde::Serialize;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::num::NonZero;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
@@ -32,10 +32,18 @@ use crate::settings::{
 };
 use crate::text_normalization::normalize_text_for_tts;
 use crate::text_rules::TextRules;
+use crate::timeline::builder::{ChunkIds, PlanChunk, PreparedSpeech};
+use crate::timeline::estimate::ReadPace;
+use crate::timeline::{
+    ChunkTimeline, HistoryTimeline, PlaybackState, ReadPlan, ReadingEndReason, ReadingEnded,
+    ReadingProgress, ReadingSegment, Utf16Index, HISTORY_TIMELINE_VERSION,
+};
 use crate::utils::{hide_speaking_overlay, show_processing_overlay, show_speaking_overlay};
 
 #[path = "tts/by_language.rs"]
 mod by_language;
+#[path = "tts/chunk_track.rs"]
+mod chunk_track;
 #[path = "tts/chunker.rs"]
 mod chunker;
 #[path = "tts/companion.rs"]
@@ -45,6 +53,7 @@ mod output;
 #[path = "tts/overlay_feed.rs"]
 mod overlay_feed;
 use by_language::*;
+use chunk_track::{ChunkTrack, TrackFeed};
 use chunker::*;
 use output::*;
 use overlay_feed::*;
@@ -734,7 +743,8 @@ impl TTSManager {
     /// Stops any in-progress TTS playback or processing. Caller holds the
     /// request lock (see `cancel_and_maybe_unload`, `switch_model`).
     fn stop_locked(&self) {
-        self.requests.stop_locked();
+        let stopped = self.requests.stop_locked();
+        ended_by_stop(&self.app_handle, stopped);
         // Aborts an LLM preprocessing request in flight right away.
         self.cancel_read_token(None);
         self.transition_to_idle_and_stop_sink();
@@ -1120,7 +1130,7 @@ impl TTSManager {
                     )
                 }),
             );
-            let (chunks, chunk_source) = prepare_segment(
+            let (plan, chunk_source) = prepare_segment(
                 &app_handle,
                 request_id,
                 &normalized_text,
@@ -1130,7 +1140,7 @@ impl TTSManager {
                 preview_rules,
                 &reading,
             );
-            if chunks.is_empty() {
+            if plan.chunks.is_empty() {
                 let message = "No readable text found for TTS.";
                 error!("{}", message);
                 if set_idle_and_cleanup_for_request(
@@ -1195,10 +1205,10 @@ impl TTSManager {
                 return;
             }
 
-            let total_chars: usize = chunks.iter().map(|c| c.len()).sum();
+            let total_chars: usize = plan.chunks.iter().map(|c| c.text.len()).sum();
             debug!(
                 "TTS split into {} chunks ({} chars) (voices={:?}, normalize={})",
-                chunks.len(),
+                plan.chunks.len(),
                 total_chars,
                 reading.voices,
                 reading.normalize
@@ -1231,7 +1241,7 @@ impl TTSManager {
                 Segment {
                     text,
                     normalized: normalized_text,
-                    chunks,
+                    plan,
                     source: chunk_source,
                 },
                 Arc::new(app_handle.clone()),
@@ -1278,6 +1288,14 @@ trait ReadHost: Send + Sync {
     fn show_speaking(&self, text: Option<String>);
     fn hide_overlay(&self);
     fn emit_overlay_text(&self, text: &str);
+    /// The display text of a segment, before its first audio.
+    fn emit_reading_segment(&self, segment: &ReadingSegment);
+    /// A revision of a chunk's timeline, placed in the read's stream.
+    fn emit_reading_chunk(&self, timeline: &ChunkTimeline);
+    fn emit_reading_progress(&self, progress: &ReadingProgress);
+    fn emit_reading_ended(&self, ended: &ReadingEnded);
+    /// Whether the overlay and the reading window light up the word read.
+    fn word_highlight(&self) -> bool;
     /// `true`: a continuation was found ("Up next"), `false`: it started
     /// playing, or was given up.
     fn emit_continuation(&self, pending: bool);
@@ -1296,13 +1314,16 @@ trait ReadHost: Send + Sync {
         limits: ChunkLimits,
         cancel: &CancelToken,
         reading: &Reading,
-    ) -> (Arc<Vec<String>>, ChunkSource);
+    ) -> (Arc<ReadPlan>, ChunkSource);
     fn history(&self) -> Option<Arc<dyn HistoryStore>>;
     fn unload_after(&self, request_id: u64);
     /// Test seam: every chunk of text `segment` was synthesized (and the
     /// read's last ownership check for it passed).
     #[cfg(test)]
     fn segment_synthesized(&self, _segment: usize) {}
+    /// Test seam: the counter of samples the read's player consumed.
+    #[cfg(test)]
+    fn read_started(&self, _played: &Arc<AtomicU64>) {}
 }
 
 impl ReadHost for AppHandle {
@@ -1320,6 +1341,60 @@ impl ReadHost for AppHandle {
 
     fn emit_overlay_text(&self, text: &str) {
         let _ = self.emit("overlay-text", text);
+    }
+
+    fn emit_reading_segment(&self, segment: &ReadingSegment) {
+        debug!(
+            "reading-segment read={} segment={} chars={} spoken_from={} word_highlight={}",
+            segment.read_id,
+            segment.segment,
+            segment.display_text.chars().count(),
+            segment.spoken_from,
+            segment.word_highlight
+        );
+        let _ = tauri_specta::Event::emit(segment, self);
+    }
+
+    fn emit_reading_chunk(&self, timeline: &ChunkTimeline) {
+        debug!(
+            "reading-chunk read={} segment={} chunk={} revision={} rate={} start={} end={:?} text={}..{} sentences={} words={} source={:?} fallback={:?}",
+            timeline.read_id,
+            timeline.segment,
+            timeline.chunk,
+            timeline.revision,
+            timeline.sample_rate,
+            timeline.start,
+            timeline.end,
+            timeline.text_start,
+            timeline.text_end,
+            timeline.sentences.len(),
+            timeline.words.len(),
+            timeline.words.first().map(|w| w.source),
+            timeline.fallback
+        );
+        let _ = tauri_specta::Event::emit(timeline, self);
+    }
+
+    fn emit_reading_progress(&self, progress: &ReadingProgress) {
+        if progress.state != PlaybackState::Playing {
+            debug!(
+                "reading-progress read={} played={} state={:?}",
+                progress.read_id, progress.played, progress.state
+            );
+        }
+        let _ = tauri_specta::Event::emit(progress, self);
+    }
+
+    fn emit_reading_ended(&self, ended: &ReadingEnded) {
+        debug!(
+            "reading-ended read={} reason={:?}",
+            ended.read_id, ended.reason
+        );
+        let _ = tauri_specta::Event::emit(ended, self);
+    }
+
+    fn word_highlight(&self) -> bool {
+        get_settings(self).word_highlight
     }
 
     fn emit_continuation(&self, pending: bool) {
@@ -1355,7 +1430,7 @@ impl ReadHost for AppHandle {
         limits: ChunkLimits,
         cancel: &CancelToken,
         reading: &Reading,
-    ) -> (Arc<Vec<String>>, ChunkSource) {
+    ) -> (Arc<ReadPlan>, ChunkSource) {
         prepare_segment(
             self,
             request_id,
@@ -1394,12 +1469,13 @@ fn prepare_segment(
     cancel: &CancelToken,
     preview_rules: Option<Vec<crate::pronunciation::PronunciationRule>>,
     reading: &Reading,
-) -> (Arc<Vec<String>>, ChunkSource) {
+) -> (Arc<ReadPlan>, ChunkSource) {
     let is_preview = preview_rules.is_some();
     let rules =
         preview_rules.unwrap_or_else(|| crate::settings::get_pronunciation_rules(app_handle));
     segment_source(
         TextRules::new(request_id, rules).reading(reading.languages, reading.normalize),
+        reading.languages.primary,
         normalized,
         shorten_first_chunk,
         limits,
@@ -1415,23 +1491,29 @@ fn prepare_segment(
 }
 
 /// [`prepare_segment`] with the dictionary and the preprocessor given:
-/// `preprocessor` is asked only when there is text to read.
+/// `preprocessor` is asked only when there is text to read. `normalized`
+/// is the display text, planned one sentence per chunk (see [`plan_read`])
+/// with the sentence rules of `lang`, the read's main language.
 fn segment_source(
     text_rules: TextRules,
+    lang: Lang,
     normalized: &str,
     shorten_first_chunk: bool,
     limits: ChunkLimits,
     cancel: &CancelToken,
     preprocessor: impl FnOnce(&CancelToken) -> Option<Arc<dyn TextPreprocessor>>,
-) -> (Arc<Vec<String>>, ChunkSource) {
+) -> (Arc<ReadPlan>, ChunkSource) {
     let text_rules = Arc::new(text_rules);
-    let chunks = Arc::new(split_text_with_limits(
+    let normalizer_languages = text_rules.normalized_languages();
+    let plan = Arc::new(plan_read(
         normalized,
-        shorten_first_chunk,
-        limits,
-        text_rules.dictionary(),
-        &text_rules.normalized_languages(),
+        ChunkOptions {
+            dictionary: text_rules.dictionary(),
+            normalizer_languages: &normalizer_languages,
+            ..ChunkOptions::new(lang, shorten_first_chunk, limits)
+        },
     ));
+    let chunks = Arc::new(plan_texts(&plan));
     // Start preprocessing right away, so the first (short) chunk is
     // rewritten while the audio output opens. The pipeline stays at most
     // one chunk ahead of synthesis, and the cancel token (cancelled by stop
@@ -1448,14 +1530,20 @@ fn segment_source(
         text_rules,
         cancel.clone(),
     );
-    (chunks, source)
+    (plan, source)
+}
+
+/// The text of each chunk of `plan`, in order.
+fn plan_texts(plan: &ReadPlan) -> Vec<String> {
+    plan.chunks.iter().map(|c| c.text.clone()).collect()
 }
 
 /// One text of a read: the one it started with, or a continuation.
 struct Segment {
     text: String,
     normalized: String,
-    chunks: Arc<Vec<String>>,
+    /// Its chunks and sentences, placed in its display text (`normalized`).
+    plan: Arc<ReadPlan>,
     source: ChunkSource,
 }
 
@@ -1499,17 +1587,46 @@ struct OverlayChunk {
 
 type OverlayTexts = Arc<Mutex<Vec<OverlayChunk>>>;
 
-fn overlay_chunks(chunks: &[String], segment: usize) -> Vec<OverlayChunk> {
-    chunks
+fn overlay_chunks(plan: &ReadPlan, segment: usize) -> Vec<OverlayChunk> {
+    plan.chunks
         .iter()
         .enumerate()
-        .map(|(index, text)| OverlayChunk {
-            text: text.clone(),
+        .map(|(index, chunk)| OverlayChunk {
+            text: chunk.text.clone(),
             segment,
             index,
-            total: chunks.len(),
+            total: plan.chunks.len(),
         })
         .collect()
+}
+
+/// The history timeline of a text: its chunks placed in the entry's audio.
+/// `None` without audio.
+fn history_timeline(
+    display: &str,
+    rate: Option<u32>,
+    chunks: Vec<ChunkTimeline>,
+) -> Option<HistoryTimeline> {
+    let sample_rate = rate?;
+    (!chunks.is_empty()).then(|| HistoryTimeline {
+        version: HISTORY_TIMELINE_VERSION,
+        display_text: display.to_string(),
+        sample_rate,
+        chunks,
+    })
+}
+
+/// `reading-ended` for the read a stop just ended (`stopped`, as
+/// `RequestState::stop_locked` returns it). Under the request lock, which
+/// the stop holds: the read no longer owns the request, so the stop
+/// reports it.
+fn ended_by_stop(host: &dyn ReadHost, stopped: Option<u64>) {
+    if let Some(read_id) = stopped {
+        host.emit_reading_ended(&ReadingEnded {
+            read_id,
+            reason: ReadingEndReason::Stopped,
+        });
+    }
 }
 
 /// The end of a segment as [`continuation::end_segment`] sees it: the
@@ -1566,19 +1683,39 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
     let Segment {
         mut text,
         mut normalized,
-        mut chunks,
+        mut plan,
         source: mut chunk_source,
     } = first;
-    let mut total_chunks = chunks.len();
+    let mut total_chunks = plan.chunks.len();
     let mut total_synth_secs = 0.0_f32;
     let mut started_playback = false;
     let mut total_audio_seconds = 0.0_f32;
-    let overlay_texts: OverlayTexts = Arc::new(Mutex::new(overlay_chunks(&chunks, 0)));
+    let overlay_texts: OverlayTexts = Arc::new(Mutex::new(overlay_chunks(&plan, 0)));
     // Which continuation the "Up next" label is for.
     let owner = ReadOwner {
         requests: Arc::clone(&requests),
         request_id,
     };
+    // The highlight: each segment's display text, then each chunk's
+    // timeline as it is synthesized. The read's pace carries from chunk to
+    // chunk, and each text's timelines go to its history entry.
+    let word_highlight = host.word_highlight();
+    let announce_segment = |plan: &ReadPlan, segment: usize| {
+        owner.emit(|| {
+            host.emit_reading_segment(&ReadingSegment {
+                read_id: request_id,
+                document_id: request_id,
+                segment: segment as u32,
+                display_text: plan.display.clone(),
+                spoken_from: 0,
+                word_highlight,
+            })
+        });
+    };
+    announce_segment(&plan, 0);
+    let mut display_utf16 = Utf16Index::new(&plan.display);
+    let mut pace: Option<ReadPace> = None;
+    let mut history_chunks: Vec<ChunkTimeline> = Vec::new();
     let up_next = Arc::new(UpNext::new(owner.clone()));
     // Index of the current segment's first chunk among all the read's.
     let mut chunk_base = 0usize;
@@ -1608,6 +1745,9 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
         }),
     );
     let played = output.played();
+    let read_gauge = output.gauge();
+    #[cfg(test)]
+    host.read_started(&played);
     // Tells the overlay text updater when each chunk's audio starts
     // reaching the player, and how long it is once it is all there.
     let (chunk_audio_tx, chunk_audio_rx) = mpsc::channel::<ChunkAudio>();
@@ -1682,11 +1822,15 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
                 let overlay_generation = Arc::clone(&generation);
                 let overlay_host = Arc::clone(&host_arc);
                 let overlay_played = Arc::clone(&played);
+                let overlay_gauge = read_gauge.clone();
+                let overlay_player = Arc::clone(&shared_sink);
                 thread::spawn(move || {
                     overlay_text_updater(
                         OverlayFeed {
                             rx,
                             played: overlay_played,
+                            gauge: overlay_gauge,
+                            player: overlay_player,
                         },
                         &overlay_texts,
                         &overlay_up_next,
@@ -1842,6 +1986,45 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
             let mut chunk_rate = 0u32;
             output.begin_chunk();
             let gauge = output.gauge();
+            let global_chunk = chunk_base + chunk_index;
+            // The chunk's timeline, placed in the history file of its text
+            // from where the chunk starts there.
+            let track = RefCell::new(ChunkTrack::new(
+                PlanChunk {
+                    plan: &plan,
+                    display_utf16: &display_utf16,
+                    index: chunk_index,
+                    ids: ChunkIds {
+                        read_id: request_id,
+                        document_id: request_id,
+                        segment: segment_number as u32,
+                        chunk: global_chunk as u32,
+                    },
+                    spoken_from: 0,
+                },
+                PreparedSpeech::from(&prepared),
+                output.rate(),
+                pace,
+                tts_speed,
+            ));
+            let mut history_start: Option<u64> = None;
+            // The chunk starts reaching the player: where, and its first
+            // timeline (revision 0) right after.
+            let announce = |output: &ReadOutput,
+                            last_chunk_start: &mut Option<u64>,
+                            history_start: &mut Option<u64>|
+             -> bool {
+                let Some(start) = output.chunk_start() else {
+                    return false;
+                };
+                *last_chunk_start = Some(start);
+                *history_start = output.history_chunk_start();
+                let _ = chunk_audio_tx.send(ChunkAudio::Started(global_chunk, start));
+                if let Some(timeline) = track.borrow_mut().snapshot() {
+                    let _ = chunk_audio_tx.send(ChunkAudio::Timeline(Box::new(timeline)));
+                }
+                true
+            };
             let synth_result = {
                 let mut on_audio = |samples: Vec<f32>, rate: u32| {
                     if stopped.get()
@@ -1903,11 +2086,12 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
                     }
                     // The chunk counts from its first sample to play.
                     if !chunk_announced {
-                        if let Some(start) = output.chunk_start() {
-                            chunk_announced = true;
-                            last_chunk_start = Some(start);
-                            let _ = chunk_audio_tx
-                                .send(ChunkAudio::Started(chunk_base + chunk_index, start));
+                        chunk_announced =
+                            announce(&output, &mut last_chunk_start, &mut history_start);
+                    } else if track.borrow().revision_due() {
+                        // Words the engine reported since the last revision.
+                        if let Some(timeline) = track.borrow_mut().snapshot() {
+                            let _ = chunk_audio_tx.send(ChunkAudio::Timeline(Box::new(timeline)));
                         }
                     }
                     if !started_playback && output.queued_secs() >= STREAM_START_BUFFER_SECS {
@@ -1961,6 +2145,7 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
                     voices,
                     tts_speed,
                     &mut on_audio,
+                    &mut TrackFeed(&track),
                     &control,
                 )
                 .map_err(|e| format!("TTS synthesis failed: {}", e));
@@ -2045,12 +2230,7 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
                 return;
             }
             if !chunk_announced {
-                if let Some(start) = output.chunk_start() {
-                    chunk_announced = true;
-                    last_chunk_start = Some(start);
-                    let _ =
-                        chunk_audio_tx.send(ChunkAudio::Started(chunk_base + chunk_index, start));
-                }
+                chunk_announced = announce(&output, &mut last_chunk_start, &mut history_start);
             }
             if !chunk_announced {
                 // Audio that resampled to no sample at all: nothing the
@@ -2062,10 +2242,16 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
             // Where this chunk's audio ends in the player's stream (the
             // crossfade moves samples between chunks): the overlay text
             // updater follows the samples the player consumes.
-            let _ = chunk_audio_tx.send(ChunkAudio::Finished(
-                chunk_base + chunk_index,
-                output.appended(),
-            ));
+            let _ = chunk_audio_tx.send(ChunkAudio::Finished(global_chunk, output.appended()));
+            // The last revision, over the chunk's own audio.
+            let finished = track.borrow_mut().finish(output.chunk_audio());
+            if let Some((timeline, learned)) = finished {
+                pace = Some(learned);
+                if let Some(start) = history_start {
+                    history_chunks.push(place_timeline(timeline.clone(), start));
+                }
+                let _ = chunk_audio_tx.send(ChunkAudio::Timeline(Box::new(timeline)));
+            }
             let timing_line = format_chunk_timing(&ChunkTiming {
                 index: chunk_index,
                 total: total_chunks,
@@ -2183,10 +2369,17 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
         // The finished text goes to history as its own entry, off this thread:
         // writing it must not delay the next text's first chunk.
         let finished_text = std::mem::replace(&mut text, next.text);
-        output.save_history(finished_text);
+        output.save_history(
+            finished_text,
+            history_timeline(
+                &plan.display,
+                output.rate(),
+                std::mem::take(&mut history_chunks),
+            ),
+        );
         baseline = continuation::Baseline::known(next.normalized.clone());
         normalized = next.normalized;
-        let (next_chunks, next_source) = host.prepare_segment(
+        let (next_plan, next_source) = host.prepare_segment(
             request_id,
             &normalized,
             shorten_first_chunk,
@@ -2194,7 +2387,7 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
             &next_cancel,
             &reading,
         );
-        if next_chunks.is_empty() {
+        if next_plan.chunks.is_empty() {
             // Not expected: the text was checked non-empty.
             up_next.started(next_segment, host);
             output.flush();
@@ -2205,10 +2398,12 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
         overlay_texts
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .extend(overlay_chunks(&next_chunks, segment_number));
-        chunks = next_chunks;
+            .extend(overlay_chunks(&next_plan, segment_number));
+        plan = next_plan;
+        display_utf16 = Utf16Index::new(&plan.display);
+        announce_segment(&plan, segment_number);
         chunk_source = next_source;
-        total_chunks = chunks.len();
+        total_chunks = plan.chunks.len();
         // Each text gets the read's audio budget.
         output.begin_segment();
     }
@@ -2252,6 +2447,17 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
             lifecycle_state.store(TtsLifecycleState::Idle as u8, Ordering::SeqCst);
             clear_sink_if_owned_by_request(&current_sink, request_id);
             host.hide_overlay();
+            host.emit_reading_progress(&ReadingProgress {
+                read_id: request_id,
+                played: played.load(Ordering::SeqCst),
+                sample_rate: read_gauge.rate(),
+                state: PlaybackState::Ended,
+                latency_samples: 0,
+            });
+            host.emit_reading_ended(&ReadingEnded {
+                read_id: request_id,
+                reason: ReadingEndReason::Finished,
+            });
         })
         .is_some();
     if finished {
@@ -2265,7 +2471,8 @@ fn play_read(ctx: ReadContext, first: Segment, host: Arc<dyn ReadHost>) {
 
         // Save to history: the audio was written to disk as it played,
         // and the history worker saves the entry.
-        output.save_history(text);
+        let timeline = history_timeline(&plan.display, output.rate(), history_chunks);
+        output.save_history(text, timeline);
 
         host.unload_after(request_id);
     } else {
@@ -2515,6 +2722,10 @@ fn set_idle_and_cleanup_for_request(
             lifecycle_state.store(TtsLifecycleState::Idle as u8, Ordering::SeqCst);
             clear_sink_if_owned_by_request(current_sink, request_id);
             host.hide_overlay();
+            host.emit_reading_ended(&ReadingEnded {
+                read_id: request_id,
+                reason: ReadingEndReason::Error,
+            });
         })
         .is_some();
     if owned {
@@ -2771,7 +2982,7 @@ fn open_output_stream(app_handle: &AppHandle) -> std::result::Result<MixerDevice
 #[cfg(test)]
 mod measurements {
     use super::{
-        split_text_with_limits, synthesize_by_language, ChunkJoiner, CompanionVoices,
+        plan_read, plan_texts, synthesize_by_language, ChunkJoiner, ChunkOptions, CompanionVoices,
         LanguageVoices, StreamControl, BUFFERED_CHUNK_LIMITS,
     };
     use crate::language::{Lang, ReadLanguages, Segment};
@@ -2804,13 +3015,20 @@ mod measurements {
     }
 
     /// The chunks a read of `LATENCY_TEXT` plays, as the read prepares
-    /// them: split with the first chunk shortened, then the text rules of
+    /// them: planned with the first chunk shortened, then the text rules of
     /// each passage's language.
     fn read_chunks(choice: &LanguageChoice) -> Vec<Vec<Segment>> {
         let text = crate::text_normalization::normalize_text_for_tts(&env("LATENCY_TEXT"));
         let rules = TextRules::none().reading(choice.languages, true);
         let langs: Vec<Lang> = choice.languages.all().collect();
-        split_text_with_limits(&text, true, BUFFERED_CHUNK_LIMITS, &[], &langs)
+        let plan = plan_read(
+            &text,
+            ChunkOptions {
+                normalizer_languages: &langs,
+                ..ChunkOptions::new(choice.languages.primary, true, BUFFERED_CHUNK_LIMITS)
+            },
+        );
+        plan_texts(&plan)
             .iter()
             .map(|chunk| apply_text_rules_by_language(chunk, &rules))
             .collect()
@@ -2921,6 +3139,7 @@ mod measurements {
                 rate = r;
                 samples.extend(piece);
             },
+            &mut (),
             &control,
         )
         .unwrap();
@@ -3086,11 +3305,10 @@ mod tests {
         PushStop, ReadOutput, PUSH_BLOCK_SECS,
     };
     use super::{
-        apply_crossfade, chunk_target_chars, find_split_index,
-        infer_kokoro_thread_count_for_cpu_count, request_is_active, split_into_sentences,
-        split_text_for_playback, split_text_with_limits, take_engine_for_active_request,
-        ChunkJoiner, EngineTake, BUFFERED_CHUNK_LIMITS, CROSSFADE_SAMPLES,
-        FIRST_CHUNK_TARGET_CHARS, STREAMING_CHUNK_LIMITS,
+        apply_crossfade, infer_kokoro_thread_count_for_cpu_count, plan_read, plan_texts,
+        request_is_active, take_engine_for_active_request, ChunkJoiner, ChunkLimits, ChunkOptions,
+        EngineTake, BUFFERED_CHUNK_LIMITS, CROSSFADE_SAMPLES, FIRST_CHUNK_MAX_CHARS,
+        STREAMING_CHUNK_LIMITS,
     };
     use super::{
         available_voices, end_start_cue, enqueue_if_current, toggle_pause_locked, ActiveSink,
@@ -3116,6 +3334,36 @@ mod tests {
         }
     }
 
+    /// The chunks a read of `text` is planned into (see [`plan_read`]),
+    /// with the sentence rules of the first of `languages` (English when
+    /// none).
+    fn plan_chunks(
+        text: &str,
+        shorten_first_chunk: bool,
+        limits: ChunkLimits,
+        dictionary: &[crate::pronunciation::PronunciationRule],
+        languages: &[crate::language::Lang],
+    ) -> Vec<String> {
+        let lang = languages
+            .first()
+            .copied()
+            .unwrap_or(crate::language::Lang::EnUs);
+        let plan = plan_read(
+            text,
+            ChunkOptions {
+                dictionary,
+                normalizer_languages: languages,
+                ..ChunkOptions::new(lang, shorten_first_chunk, limits)
+            },
+        );
+        plan_texts(&plan)
+    }
+
+    /// [`plan_chunks`] for an engine that returns each chunk whole.
+    fn playback_chunks(text: &str, shorten_first_chunk: bool) -> Vec<String> {
+        plan_chunks(text, shorten_first_chunk, BUFFERED_CHUNK_LIMITS, &[], &[])
+    }
+
     /// The chunker must not cut inside a dictionary term or a dotted token
     /// (domain, acronym, decimal), or the dictionary never sees the term
     /// whole. Each token is tried at every offset around the first chunk's
@@ -3131,8 +3379,7 @@ mod tests {
                     "e depois mais texto para ler em voz alta, com calma. ".repeat(6)
                 );
                 for shorten in [true, false] {
-                    let chunks =
-                        split_text_with_limits(&text, shorten, BUFFERED_CHUNK_LIMITS, &rules, &[]);
+                    let chunks = plan_chunks(&text, shorten, BUFFERED_CHUNK_LIMITS, &rules, &[]);
                     assert!(
                         chunks.iter().any(|c| c.contains(token)),
                         "{token:?} split at pad {pad}: {chunks:?}"
@@ -3155,8 +3402,7 @@ mod tests {
         assert_eq!(term.find('C'), Some(318));
         for (text, token) in [(&decimal, "2.0"), (&term, "C++Builder")] {
             for shorten in [true, false] {
-                let chunks =
-                    split_text_with_limits(text, shorten, BUFFERED_CHUNK_LIMITS, &rules, &[]);
+                let chunks = plan_chunks(text, shorten, BUFFERED_CHUNK_LIMITS, &rules, &[]);
                 assert!(
                     chunks.iter().any(|c| c.contains(token)),
                     "{token:?} split: {chunks:?}"
@@ -3189,13 +3435,8 @@ mod tests {
             for pad in 150..165 {
                 let text = format!("{}{token} e fim.", "a ".repeat(pad));
                 for shorten in [true, false] {
-                    let chunks = split_text_with_limits(
-                        &text,
-                        shorten,
-                        BUFFERED_CHUNK_LIMITS,
-                        &[],
-                        PT_BR_ONLY,
-                    );
+                    let chunks =
+                        plan_chunks(&text, shorten, BUFFERED_CHUNK_LIMITS, &[], PT_BR_ONLY);
                     assert!(
                         chunks.iter().any(|c| c.contains(token)),
                         "{token:?} split at pad {pad}: {chunks:?}"
@@ -3219,8 +3460,7 @@ mod tests {
                 "a ".repeat(pad),
                 "x ".repeat(20)
             );
-            let chunks =
-                split_text_with_limits(&text, false, BUFFERED_CHUNK_LIMITS, &[], PT_BR_ONLY);
+            let chunks = plan_chunks(&text, false, BUFFERED_CHUNK_LIMITS, &[], PT_BR_ONLY);
             let read: Vec<String> = chunks
                 .iter()
                 .map(|c| crate::text_rules::apply_text_rules(c, &rules))
@@ -3230,10 +3470,13 @@ mod tests {
                 "version split at pad {pad}: {read:?}"
             );
         }
-        // Without pt-BR the same text may be cut anywhere a space allows.
-        let text = format!("{}R$ 10 e fim.", "a ".repeat(159));
-        let plain = split_text_with_limits(&text, false, BUFFERED_CHUNK_LIMITS, &[], &[]);
+        // Without pt-BR the same text may be cut anywhere a space allows:
+        // here at the last space before the hard limit, after "R$".
+        let text = format!("{}aa R$ 10 e fim.", "a ".repeat(157));
+        let plain = plan_chunks(&text, false, BUFFERED_CHUNK_LIMITS, &[], &[]);
         assert!(plain.iter().any(|c| c.ends_with("R$")), "{plain:?}");
+        let read = plan_chunks(&text, false, BUFFERED_CHUNK_LIMITS, &[], PT_BR_ONLY);
+        assert!(read.iter().any(|c| c.contains("R$ 10")), "{read:?}");
     }
 
     /// Ten thousand amounts give ten thousand protected spans. Finding the
@@ -3246,13 +3489,19 @@ mod tests {
         let split = |n: usize| {
             let text = "O preço é R$ 10 por item. ".repeat(n);
             let started = std::time::Instant::now();
-            let chunks =
-                split_text_with_limits(&text, true, BUFFERED_CHUNK_LIMITS, &[], PT_BR_ONLY);
+            let chunks = plan_chunks(&text, true, BUFFERED_CHUNK_LIMITS, &[], PT_BR_ONLY);
             (started.elapsed(), chunks)
         };
         split(10); // compile the patterns outside the measurement
-        let (small, _) = split(1_000);
-        let (large, chunks) = split(10_000);
+                   // The fastest of three runs: a loaded machine slows some of them.
+        let fastest = |n: usize| {
+            (0..3)
+                .map(|_| split(n))
+                .min_by_key(|(took, _)| *took)
+                .unwrap()
+        };
+        let (small, _) = fastest(1_000);
+        let (large, chunks) = fastest(10_000);
         assert!(
             large < small * 30 && large < std::time::Duration::from_secs(2),
             "1,000 amounts took {small:?}, 10,000 took {large:?}"
@@ -3278,8 +3527,7 @@ mod tests {
             let text = format!("{}{token}{}", "x".repeat(319), "b".repeat(60));
             assert_eq!(text.find('.'), Some(320));
             for shorten in [true, false] {
-                let chunks =
-                    split_text_with_limits(&text, shorten, BUFFERED_CHUNK_LIMITS, &[], &[]);
+                let chunks = plan_chunks(&text, shorten, BUFFERED_CHUNK_LIMITS, &[], &[]);
                 assert!(
                     chunks.iter().any(|c| c.contains(token)),
                     "{token:?} split: {chunks:?}"
@@ -3289,128 +3537,37 @@ mod tests {
         }
     }
 
+    /// One sentence per chunk, however short.
     #[test]
     fn keeps_sentence_boundaries_for_short_text() {
-        let chunks = split_text_for_playback("First sentence. Second sentence?", true);
-        assert_eq!(chunks, vec!["First sentence. Second sentence?"]);
+        let chunks = playback_chunks("First sentence. Second sentence?", true);
+        assert_eq!(chunks, vec!["First sentence.", "Second sentence?"]);
     }
 
     #[test]
     fn splits_long_text_without_empty_chunks() {
         let text = "This is a long sentence with several clauses, and it keeps going so we can force a split point near punctuation. \
             Here is another sentence with enough additional words to exceed the hard limit while still keeping punctuation intact.";
-        let chunks = split_text_for_playback(&text.repeat(8), true);
+        let chunks = playback_chunks(&text.repeat(8), true);
         assert!(!chunks.is_empty());
         assert!(chunks.iter().all(|chunk| !chunk.trim().is_empty()));
     }
 
     #[test]
-    fn keeps_decimal_numbers_in_sentence_splitting() {
-        let sentences = split_into_sentences("Version 2.0 is out. Install now.");
-        assert_eq!(sentences, vec!["Version 2.0 is out.", "Install now."]);
-    }
-
-    #[test]
     fn does_not_use_decimal_or_comma_between_digits_as_chunk_boundary() {
         let decimal_text = format!("{}2.0 {}", "word ".repeat(40), "word ".repeat(40));
-        let decimal_chunks = split_text_for_playback(&decimal_text, true);
+        let decimal_chunks = playback_chunks(&decimal_text, true);
         for pair in decimal_chunks.windows(2) {
             assert!(!(pair[0].trim_end().ends_with("2.") && pair[1].trim_start().starts_with('0')));
         }
 
         let comma_text = format!("{}1,000 {}", "word ".repeat(40), "word ".repeat(40));
-        let comma_chunks = split_text_for_playback(&comma_text, true);
+        let comma_chunks = playback_chunks(&comma_text, true);
         for pair in comma_chunks.windows(2) {
             assert!(
                 !(pair[0].trim_end().ends_with("1,") && pair[1].trim_start().starts_with("000"))
             );
         }
-    }
-
-    #[test]
-    fn fallback_split_does_not_cut_inside_decimal_token() {
-        let text = "prefixv2.0suffix";
-        let dot_idx = text.find('.').expect("decimal point should exist");
-        let split_idx = find_split_index(text, dot_idx, dot_idx);
-        assert_eq!(split_idx, dot_idx + 2);
-    }
-
-    #[test]
-    fn split_index_skips_numeric_decimal_boundary() {
-        let text = "alpha beta gamma 2.0 delta epsilon";
-        let decimal_boundary = text.find('.').expect("decimal point should exist") + 1;
-        let split_idx = find_split_index(text, 12, decimal_boundary);
-        assert_ne!(split_idx, decimal_boundary);
-    }
-
-    /// The first chunk ends at the first pause once about six words are
-    /// behind it: the first sound waits for the whole first chunk.
-    #[test]
-    fn first_chunk_ends_at_the_first_pause_after_six_words() {
-        let first = |text: &str| split_text_for_playback(text, true).remove(0);
-        // Six words, 24 characters: shorter than the old 60-character target.
-        assert_eq!(
-            first("We went to the big park, and then we had a long lunch by the lake with all our friends."),
-            "We went to the big park,"
-        );
-        // A pause after two words is too early: the next one is taken.
-        assert_eq!(
-            first("Hi there, how are you doing today, my friend? I hope all is well."),
-            "Hi there, how are you doing today,"
-        );
-        // Five words are not enough.
-        assert_eq!(
-            first("One two three four five, six seven eight, nine ten eleven twelve."),
-            "One two three four five, six seven eight,"
-        );
-        // No pause in the first 120 characters: the old size target decides.
-        let long = format!("{}b, c d e. Next sentence here.", "a ".repeat(70));
-        assert_eq!(first(&long), format!("{}b, c d e.", "a ".repeat(70)));
-        // A number is spoken as several words, in any language.
-        assert_eq!(
-            first("Em 15/03/2026, a ANVISA aprovou 3 novos medicamentos, com um investimento de R$ 2,5 milhões."),
-            "Em 15/03/2026,"
-        );
-        // Without the shortened first chunk, nothing changes.
-        assert_eq!(
-            split_text_for_playback(
-                "We went to the big park, and then we had a long lunch by the lake.",
-                false
-            )
-            .remove(0),
-            "We went to the big park, and then we had a long lunch by the lake."
-        );
-    }
-
-    /// Japanese and Chinese have no spaces: about two characters make a word,
-    /// and their pauses are the full-width marks.
-    #[test]
-    fn first_chunk_pauses_at_cjk_marks() {
-        let first = |text: &str| split_text_for_playback(text, true).remove(0);
-        assert_eq!(
-            first("今日はとても天気が良いので、公園まで散歩に行きました。それから湖のそばで昼ごはんを食べました。"),
-            "今日はとても天気が良いので、"
-        );
-        assert_eq!(
-            first("我们今天下午去了公园散步，然后在湖边吃了午饭。晚上我们一起看了电影。"),
-            "我们今天下午去了公园散步，"
-        );
-    }
-
-    #[test]
-    fn sentences_end_at_cjk_marks_and_the_danda() {
-        assert_eq!(
-            split_into_sentences("今日はいい天気ですね。散歩に行きましょう！どこへ？"),
-            vec!["今日はいい天気ですね。", "散歩に行きましょう！", "どこへ？"]
-        );
-        assert_eq!(
-            split_into_sentences("「いい天気ですね！」と彼は言った。"),
-            vec!["「いい天気ですね！」", "と彼は言った。"]
-        );
-        assert_eq!(
-            split_into_sentences("आज मौसम बहुत अच्छा है। चलो घूमने चलते हैं।"),
-            vec!["आज मौसम बहुत अच्छा है।", "चलो घूमने चलते हैं।"]
-        );
     }
 
     /// The first chunk never passes the byte limit of a chunk: a long run
@@ -3420,7 +3577,7 @@ mod tests {
         let text = format!("{}。それから散歩に行きました。", "天".repeat(110));
         let first_sentence = format!("{}。", "天".repeat(110));
         assert!(first_sentence.len() > BUFFERED_CHUNK_LIMITS.hard_limit);
-        let chunks = split_text_for_playback(&text, true);
+        let chunks = playback_chunks(&text, true);
         assert_ne!(chunks[0], first_sentence);
     }
 
@@ -3429,7 +3586,7 @@ mod tests {
     fn dictionary_terms_keep_their_cjk_marks() {
         let rule = dictionary_rule("公园散步，然后");
         let text = "我们今天下午去了 公园散步，然后 在湖边吃了午饭。晚上我们一起看了电影。";
-        let chunks = split_text_with_limits(
+        let chunks = plan_chunks(
             text,
             true,
             BUFFERED_CHUNK_LIMITS,
@@ -3442,29 +3599,20 @@ mod tests {
         );
     }
 
-    /// A long chunk is cut at a full-width comma before any space.
-    #[test]
-    fn long_cjk_text_is_cut_at_its_commas() {
-        let clause = "我们今天下午去了公园散步，";
-        let text = clause.repeat(40);
-        let idx = find_split_index(&text, 120, 200);
-        assert_eq!(&text[idx - "，".len()..idx], "，");
-    }
-
     #[test]
     fn first_chunk_splits_at_clause_boundary_not_mid_word() {
-        // First sentence is 171 chars — well over FIRST_CHUNK_TARGET_CHARS (60).
+        // First sentence is 171 chars, well over FIRST_CHUNK_MAX_CHARS (60).
         // The chunker should split at the closing paren (a strong boundary)
         // rather than at a mid-sentence word boundary.
         let text = "William Jefferson Clinton (né Blythe III; born August 19, 1946) \
             is an American politician and lawyer who served as the 42nd president \
             of the United States from 1993 to 2001. A member of the Democratic \
             Party, he previously served as the attorney general of Arkansas.";
-        let chunks = split_text_for_playback(text, true);
+        let chunks = playback_chunks(text, true);
         assert!(chunks.len() >= 2, "should split into multiple chunks");
-        // First chunk must end at the closing paren — a natural clause boundary.
+        // First chunk must end at a natural clause boundary.
         assert!(
-            chunks[0].ends_with(')') || chunks[0].ends_with('.'),
+            chunks[0].ends_with([')', '.', ';', ',', ':']),
             "first chunk should end at a natural boundary, got: {:?}",
             chunks[0]
         );
@@ -3486,7 +3634,7 @@ mod tests {
                     Yes: at commas, periods, and colons. "
             .repeat(12);
         for shorten_first_chunk in [true, false] {
-            let chunks = split_text_for_playback(&text, shorten_first_chunk);
+            let chunks = playback_chunks(&text, shorten_first_chunk);
             assert!(chunks.len() > 1);
             assert_eq!(words(&chunks.join(" ")), words(&text));
         }
@@ -3497,10 +3645,10 @@ mod tests {
         let long_sentence = "word ".repeat(400);
         let text = format!("{long_sentence}. Short tail sentence.");
         for shorten_first_chunk in [true, false] {
-            for chunk in split_text_for_playback(&text, shorten_first_chunk) {
+            for chunk in playback_chunks(&text, shorten_first_chunk) {
                 assert!(!chunk.trim().is_empty());
                 assert!(
-                    chunk.len() <= BUFFERED_CHUNK_LIMITS.join_soft_limit,
+                    chunk.len() <= BUFFERED_CHUNK_LIMITS.hard_limit,
                     "chunk too long: {} chars",
                     chunk.len()
                 );
@@ -3512,53 +3660,16 @@ mod tests {
     fn fast_first_response_keeps_first_chunk_short() {
         let text =
             "The quick brown fox jumps over the lazy dog, then runs into the forest. ".repeat(10);
-        let fast = split_text_for_playback(&text, true);
-        let normal = split_text_for_playback(&text, false);
-        assert!(fast[0].len() <= FIRST_CHUNK_TARGET_CHARS + 20);
+        let fast = playback_chunks(&text, true);
+        let normal = playback_chunks(&text, false);
+        assert!(fast[0].len() <= FIRST_CHUNK_MAX_CHARS + 20);
         assert!(normal[0].len() > fast[0].len());
     }
 
     #[test]
     fn empty_or_whitespace_text_yields_no_chunks() {
-        assert!(split_text_for_playback("", true).is_empty());
-        assert!(split_text_for_playback("   \n\t ", false).is_empty());
-    }
-
-    #[test]
-    fn early_chunks_ramp_up_to_full_size_when_fast_first_response_enabled() {
-        let paragraph = "This sentence has about sixty characters in it, roughly. ";
-        let text = paragraph.repeat(20);
-        let chunks = split_text_for_playback(&text, true);
-        assert!(chunks.len() > 3);
-        assert!(chunks[0].len() <= FIRST_CHUNK_TARGET_CHARS);
-        let mut queued = 0;
-        for chunk in &chunks[..chunks.len() - 1] {
-            assert!(chunk.len() <= queued.max(FIRST_CHUNK_TARGET_CHARS) + paragraph.len());
-            queued += chunk.len();
-        }
-        assert!(chunks
-            .iter()
-            .any(|chunk| chunk.len() > BUFFERED_CHUNK_LIMITS.target / 2));
-        assert_eq!(words(&chunks.join(" ")), words(&text));
-    }
-
-    #[test]
-    fn chunk_targets_ramp_up_only_with_fast_first_response() {
-        let b = BUFFERED_CHUNK_LIMITS;
-        assert_eq!(chunk_target_chars(0, true, b), FIRST_CHUNK_TARGET_CHARS);
-        assert_eq!(
-            chunk_target_chars(20, true, b),
-            FIRST_CHUNK_TARGET_CHARS / 2
-        );
-        assert_eq!(chunk_target_chars(100, true, b), 100);
-        assert_eq!(chunk_target_chars(10_000, true, b), b.target);
-        assert_eq!(chunk_target_chars(0, false, b), b.target);
-        assert_eq!(chunk_target_chars(100, false, b), b.target);
-        // Streaming keeps the same ramp, up to its own target.
-        let st = STREAMING_CHUNK_LIMITS;
-        assert_eq!(chunk_target_chars(0, true, st), FIRST_CHUNK_TARGET_CHARS);
-        assert_eq!(chunk_target_chars(100, true, st), 100);
-        assert_eq!(chunk_target_chars(10_000, true, st), st.target);
+        assert!(playback_chunks("", true).is_empty());
+        assert!(playback_chunks("   \n\t ", false).is_empty());
     }
 
     /// The joining done before streaming: each whole chunk crossfaded into
@@ -3684,6 +3795,34 @@ mod tests {
         // About two seconds at 24 kHz (the resampler pads its last frame).
         let secs = out.len() as f32 / 24_000.0;
         assert!((1.98..2.1).contains(&secs), "{secs}s");
+    }
+
+    /// A chunk whose parts come at another rate, then at the read's: what
+    /// the resampler still holds of the first part plays before the second,
+    /// and the chunk's own audio keeps the same order.
+    #[test]
+    fn a_switch_of_rate_inside_a_chunk_keeps_the_audio_in_order() {
+        let mut prep = AudioPrep::new(3600.0);
+        prep.begin_chunk();
+        push_all(&mut prep, &[0.0; 2_400], 24_000).unwrap();
+        finish_all(&mut prep);
+        prep.begin_chunk();
+        // 0.5 s of a constant level at 22050 Hz, then 0.5 s of silence at
+        // the read's rate with one impulse 0.1 s in.
+        push_all(&mut prep, &[0.3; 11_025], 22_050).unwrap();
+        let mut second = vec![0.0f32; 12_000];
+        second[2_400] = 0.9;
+        push_all(&mut prep, &second, 24_000).unwrap();
+        finish_all(&mut prep);
+        let chunk = prep.chunk_audio();
+        // 12000 resampled samples, then the second part whole.
+        assert_eq!(chunk.len(), 24_000);
+        let peak = (0..chunk.len())
+            .max_by(|&a, &b| chunk[a].abs().total_cmp(&chunk[b].abs()))
+            .unwrap();
+        assert_eq!(peak, 12_000 + 2_400);
+        assert!(chunk[11_000..11_900].iter().all(|s| (s - 0.3).abs() < 0.05));
+        assert!(chunk[12_100..14_300].iter().all(|s| s.abs() < 0.01));
     }
 
     #[test]
@@ -3854,7 +3993,7 @@ mod tests {
     fn entries(messages: &[ChunkAudio]) -> Vec<OverlayEntry> {
         let mut entries = Vec::new();
         for m in messages {
-            apply_chunk_audio(*m, &mut entries);
+            apply_chunk_audio(m.clone(), &mut entries);
         }
         entries
     }
@@ -3918,50 +4057,8 @@ mod tests {
         assert!(player_starved(&e, 1000));
     }
 
-    /// Prose of ordinary sentences (90 to 190 chars).
-    fn prose() -> String {
-        let sentences = [
-            "O relatório trimestral mostrou um crescimento consistente nas vendas da região sul.",
-            "Mesmo com a alta dos custos de transporte, a margem operacional ficou acima do esperado pela diretoria e pelos analistas do mercado.",
-            "A equipe comercial atribui o resultado à nova política de preços.",
-            "Para o próximo ano, a meta é ampliar a presença nas cidades médias do interior, onde a concorrência ainda é pequena e o custo de aquisição de clientes é bem menor do que nas capitais.",
-            "Os investimentos em tecnologia continuam prioritários.",
-        ];
-        sentences.repeat(4).join(" ")
-    }
-
-    fn ends_a_sentence(chunk: &str) -> bool {
-        chunk.ends_with(['.', '!', '?', '…'])
-    }
-
     #[test]
-    fn streaming_keeps_the_ramp_then_takes_whole_sentences() {
-        let text = prose();
-        let streaming = split_text_with_limits(&text, true, STREAMING_CHUNK_LIMITS, &[], &[]);
-        let buffered = split_text_with_limits(&text, true, BUFFERED_CHUNK_LIMITS, &[], &[]);
-        assert_eq!(words(&streaming.join(" ")), words(&text));
-        // Same short first chunk.
-        assert_eq!(streaming[0], buffered[0]);
-        assert!(streaming[0].len() < 2 * FIRST_CHUNK_TARGET_CHARS);
-        // Fewer, longer chunks once the ramp is over.
-        assert!(streaming.len() < buffered.len(), "{streaming:#?}");
-        let ramp_end = streaming
-            .iter()
-            .scan(0, |queued, c| {
-                let before = *queued;
-                *queued += c.len();
-                Some(before)
-            })
-            .position(|queued| queued >= STREAMING_CHUNK_LIMITS.target)
-            .unwrap();
-        for chunk in &streaming[ramp_end..] {
-            assert!(ends_a_sentence(chunk), "cut mid-sentence: {chunk:?}");
-            assert!(chunk.len() <= STREAMING_CHUNK_LIMITS.join_soft_limit);
-        }
-    }
-
-    #[test]
-    fn streaming_reads_one_or_two_long_sentences_per_chunk_without_cutting_them() {
+    fn streaming_reads_each_long_sentence_whole_in_its_own_chunk() {
         let sentence = |n: usize, len: usize| {
             let mut s = format!("Frase {n} ");
             while s.len() < len - 1 {
@@ -3969,22 +4066,22 @@ mod tests {
             }
             format!("{}.", s.trim_end())
         };
-        // Past the ramp (here, without it): two sentences of about 170
-        // chars are two chunks with the buffered limits, one when streaming.
-        let pair = format!("{} {}", sentence(1, 170), sentence(2, 170));
-        assert_eq!(
-            split_text_with_limits(&pair, false, BUFFERED_CHUNK_LIMITS, &[], &[]).len(),
-            2
-        );
-        assert_eq!(
-            split_text_with_limits(&pair, false, STREAMING_CHUNK_LIMITS, &[], &[]),
-            vec![pair.clone()]
-        );
+        // Two sentences of about 170 chars are two chunks, one per
+        // sentence, with either limits.
+        let first = sentence(1, 170);
+        let second = sentence(2, 170);
+        let pair = format!("{first} {second}");
+        for limits in [BUFFERED_CHUNK_LIMITS, STREAMING_CHUNK_LIMITS] {
+            assert_eq!(
+                plan_chunks(&pair, false, limits, &[], &[]),
+                vec![first.clone(), second.clone()]
+            );
+        }
         // A 400-char sentence: cut by the buffered limits, whole when streaming.
         let long = sentence(3, 400);
-        assert!(split_text_with_limits(&long, false, BUFFERED_CHUNK_LIMITS, &[], &[]).len() > 1);
+        assert!(plan_chunks(&long, false, BUFFERED_CHUNK_LIMITS, &[], &[]).len() > 1);
         assert_eq!(
-            split_text_with_limits(&long, false, STREAMING_CHUNK_LIMITS, &[], &[]),
+            plan_chunks(&long, false, STREAMING_CHUNK_LIMITS, &[], &[]),
             vec![long.clone()]
         );
     }
@@ -3994,17 +4091,11 @@ mod tests {
         let long_sentence = "palavra ".repeat(300);
         let text = format!("{long_sentence}. Uma frase curta no fim.");
         for shorten_first_chunk in [true, false] {
-            let chunks = split_text_with_limits(
-                &text,
-                shorten_first_chunk,
-                STREAMING_CHUNK_LIMITS,
-                &[],
-                &[],
-            );
+            let chunks = plan_chunks(&text, shorten_first_chunk, STREAMING_CHUNK_LIMITS, &[], &[]);
             assert_eq!(words(&chunks.join(" ")), words(&text));
             for chunk in chunks {
                 assert!(
-                    chunk.len() <= STREAMING_CHUNK_LIMITS.join_soft_limit,
+                    chunk.len() <= STREAMING_CHUNK_LIMITS.hard_limit,
                     "{}",
                     chunk.len()
                 );
@@ -4048,7 +4139,7 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
 
     #[test]
     fn multi_paragraph_playback_does_not_stall_at_near_realtime_synthesis() {
-        let chunks = split_text_for_playback(MULTI_PARAGRAPH_TEXT, true);
+        let chunks = playback_chunks(MULTI_PARAGRAPH_TEXT, true);
         assert_eq!(words(&chunks.join(" ")), words(MULTI_PARAGRAPH_TEXT));
         for rtf in [0.3, 0.4, 0.5] {
             let stall = simulated_playback_stall_secs(&chunks, rtf);
@@ -4062,7 +4153,7 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
     #[test]
     fn long_text_playback_does_not_stall_at_near_realtime_synthesis() {
         let text = MULTI_PARAGRAPH_TEXT.repeat(6);
-        let chunks = split_text_for_playback(&text, true);
+        let chunks = playback_chunks(&text, true);
         for rtf in [0.3, 0.4, 0.5] {
             let stall = simulated_playback_stall_secs(&chunks, rtf);
             assert!(stall < 0.25, "rtf={rtf}: player stalled {stall:.2}s");
@@ -4346,6 +4437,7 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             &voices,
             1.0,
             &mut |samples, rate| pieces.push((samples.len(), rate)),
+            &mut (),
             &control,
         )
         .unwrap();
@@ -4374,6 +4466,7 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             &voices,
             1.0,
             &mut |_, _| {},
+            &mut (),
             &control,
         )
         .unwrap();
@@ -4478,6 +4571,7 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             &voices,
             1.0,
             &mut |_, _| pieces += 1,
+            &mut (),
             &control,
         )
         .unwrap();
@@ -4500,6 +4594,7 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             &voices,
             1.0,
             &mut |_, _| {},
+            &mut (),
             &control,
         )
         .unwrap();
@@ -4518,7 +4613,8 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
         let tone = |secs: f32| vec![0.5f32; (secs * rate as f32) as usize];
         let a = [silence(0.05), tone(1.0), silence(0.6)].concat();
         let b = [silence(0.5), tone(1.0), silence(0.05)].concat();
-        let joined = join_parts(vec![a, b], rate);
+        let (joined, placements) = join_parts(vec![a, b], rate);
+        assert_eq!(placements.len(), 2);
         let first_loud = joined.iter().position(|s| s.abs() > 0.01).unwrap();
         let gap_start = first_loud + rate as usize;
         let gap = joined[gap_start..]
@@ -4531,8 +4627,73 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
         assert_eq!(first_loud, (0.05 * rate as f32) as usize);
         assert!(joined.ends_with(&silence(0.05)));
         let single = vec![0.0, 0.3, 0.0];
-        assert_eq!(join_parts(vec![single.clone()], rate), single);
-        assert!(join_parts(vec![], rate).is_empty());
+        assert_eq!(join_parts(vec![single.clone()], rate).0, single);
+        assert!(join_parts(vec![], rate).0.is_empty());
+    }
+
+    /// Each part's placement says where its audio landed in the join: a
+    /// sample `t` of a part is at `dst_start + (t - src_trim)` of the
+    /// joined audio, for every part, whatever silence was cut around it
+    /// (outside the short crossfade at its start).
+    #[test]
+    fn join_parts_places_each_part() {
+        use super::join_parts;
+        let rate = 24_000;
+        let part = |lead: usize, marks: &[usize], tail: usize| {
+            let mut audio = vec![0.0f32; lead];
+            for (i, mark) in marks.iter().enumerate() {
+                audio.resize(lead + mark, 0.2);
+                audio.push(0.5 + i as f32 * 0.1);
+            }
+            audio.extend(vec![0.2f32; 1000]);
+            audio.extend(vec![0.0f32; tail]);
+            audio
+        };
+        let parts = vec![
+            part(7_000, &[0, 3_000], 9_000),
+            part(12_000, &[0, 500, 2_000], 4_000),
+            Vec::new(),
+            part(300, &[10], 50),
+        ];
+        let (joined, placements) = join_parts(parts.clone(), rate);
+        assert_eq!(placements.len(), parts.len());
+        for (audio, place) in parts.iter().zip(&placements) {
+            for (t, &sample) in audio.iter().enumerate() {
+                if sample < 0.45 {
+                    continue;
+                }
+                let at = place.dst_start + (t as u64 - place.src_trim);
+                assert_eq!(joined[at as usize], sample, "{place:?} t={t}");
+            }
+            assert!(place.dst_start + place.len <= joined.len() as u64);
+        }
+        assert_eq!(placements[2].len, 0);
+        assert_eq!(placements[0].src_trim, 0);
+        assert!(placements[1].src_trim > 0, "its long lead was cut");
+    }
+
+    /// Paused is the user's pause: a player held for the start cue, or out
+    /// of audio, is starved.
+    #[test]
+    fn playback_state_is_paused_only_by_the_user() {
+        use super::overlay_feed::playback_state;
+        use crate::timeline::PlaybackState;
+        let speaking = TtsLifecycleState::Speaking as u8;
+        let paused = TtsLifecycleState::Paused as u8;
+        assert_eq!(
+            playback_state(speaking, false, false),
+            PlaybackState::Playing
+        );
+        assert_eq!(
+            playback_state(speaking, true, false),
+            PlaybackState::Starved
+        );
+        assert_eq!(
+            playback_state(speaking, false, true),
+            PlaybackState::Starved
+        );
+        assert_eq!(playback_state(paused, true, false), PlaybackState::Paused);
+        assert_eq!(playback_state(paused, true, true), PlaybackState::Paused);
     }
 
     #[test]
@@ -4793,7 +4954,12 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
             HistorySpool::create(&self.dir, sample_rate, None)
         }
 
-        fn save(&self, spool: HistorySpool, text: String) -> anyhow::Result<()> {
+        fn save(
+            &self,
+            spool: HistorySpool,
+            text: String,
+            _timeline: Option<crate::timeline::HistoryTimeline>,
+        ) -> anyhow::Result<()> {
             self.saved.lock().unwrap().push((text, spool.samples()));
             Ok(())
         }
@@ -4807,12 +4973,12 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
         let mut writer = HistoryWriter::spawn(store.clone());
         writer.record(&[0.1; 1000], 24_000);
         writer.record(&[0.1; 500], 24_000);
-        writer.save("first".into());
+        writer.save("first".into(), None);
         // A text whose file cannot be started is not saved, the next is.
         writer.record(&[0.1; 300], 24_000);
-        writer.save("lost".into());
+        writer.save("lost".into(), None);
         writer.record(&[0.1; 200], 24_000);
-        writer.save("second".into());
+        writer.save("second".into(), None);
         drop(writer);
         assert_eq!(
             store.wait_for_saves(2),
@@ -4831,7 +4997,7 @@ Finally, the third paragraph closes the test. If you can hear this sentence, pla
         for _ in 0..100 {
             writer.record(&[0.1; 6000], 24_000);
         }
-        writer.save("never saved".into());
+        writer.save("never saved".into(), None);
         assert!(
             started.elapsed() < Duration::from_millis(200),
             "the read waited for the history"

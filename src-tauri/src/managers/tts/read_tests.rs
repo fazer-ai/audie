@@ -212,6 +212,10 @@ fn serve_speech(
     let _ = stream.write_all(b"0\r\n\r\n");
 }
 
+/// Where a capturing [`Device`] finds the read's count of consumed
+/// samples, and where it keeps what it plays.
+type Capture = (Arc<FakeHost>, Arc<Mutex<Vec<f32>>>);
+
 /// An output device pulling the player's samples at real time, and
 /// counting the gaps: the player ran dry after audio, then got more.
 struct Device {
@@ -222,6 +226,13 @@ struct Device {
 
 impl Device {
     fn start() -> Self {
+        Self::start_with(240, None)
+    }
+
+    /// Pulls `per_tick` samples every 10 ms. With `capture`, every sample
+    /// of the read (one that moved the read's count of consumed samples)
+    /// is kept, in order: the stream the player played.
+    fn start_with(per_tick: usize, capture: Option<Capture>) -> Self {
         let (player, mut queue) = rodio::Player::new();
         let player = Arc::new(player);
         let stop = Arc::new(AtomicBool::new(false));
@@ -244,8 +255,19 @@ impl Device {
                         dry = false;
                         had_audio |= !player.is_paused();
                     }
-                    for _ in 0..240 {
-                        queue.next();
+                    let played = capture
+                        .as_ref()
+                        .and_then(|(host, _)| host.played.lock().unwrap().clone());
+                    for _ in 0..per_tick {
+                        let before = played.as_ref().map(|p| p.load(Ordering::SeqCst));
+                        let sample = queue.next();
+                        let counted = played
+                            .as_ref()
+                            .zip(before)
+                            .is_some_and(|(p, before)| p.load(Ordering::SeqCst) != before);
+                        if let (true, Some((_, captured))) = (counted, capture.as_ref()) {
+                            captured.lock().unwrap().push(sample.unwrap_or(0.0));
+                        }
                     }
                     thread::sleep(Duration::from_millis(10));
                 }
@@ -293,6 +315,13 @@ impl SelectionSource for FakeSelection {
 /// The app around the read: records what it was told.
 struct FakeHost {
     events: Mutex<Vec<String>>,
+    /// The highlight events, kept apart from `events`.
+    segments: Mutex<Vec<ReadingSegment>>,
+    timelines: Mutex<Vec<ChunkTimeline>>,
+    progress: Mutex<Vec<(Instant, ReadingProgress)>>,
+    ended: Mutex<Vec<ReadingEnded>>,
+    /// The read's count of consumed samples, once it started.
+    played: Mutex<Option<Arc<AtomicU64>>>,
     continue_on: AtomicBool,
     model: Mutex<String>,
     preprocessor: Option<Arc<dyn TextPreprocessor>>,
@@ -312,6 +341,11 @@ impl FakeHost {
     fn new(preprocessor: Option<Arc<dyn TextPreprocessor>>) -> Self {
         Self {
             events: Mutex::default(),
+            segments: Mutex::default(),
+            timelines: Mutex::default(),
+            progress: Mutex::default(),
+            ended: Mutex::default(),
+            played: Mutex::default(),
             continue_on: AtomicBool::new(true),
             model: Mutex::new("remote".into()),
             preprocessor,
@@ -352,6 +386,29 @@ impl ReadHost for FakeHost {
         self.push(format!("text: {text}"));
     }
 
+    fn emit_reading_segment(&self, segment: &ReadingSegment) {
+        self.segments.lock().unwrap().push(segment.clone());
+    }
+
+    fn emit_reading_chunk(&self, timeline: &ChunkTimeline) {
+        self.timelines.lock().unwrap().push(timeline.clone());
+    }
+
+    fn emit_reading_progress(&self, progress: &ReadingProgress) {
+        self.progress
+            .lock()
+            .unwrap()
+            .push((Instant::now(), progress.clone()));
+    }
+
+    fn emit_reading_ended(&self, ended: &ReadingEnded) {
+        self.ended.lock().unwrap().push(ended.clone());
+    }
+
+    fn word_highlight(&self) -> bool {
+        true
+    }
+
     fn emit_continuation(&self, pending: bool) {
         self.push(format!("continuation: {pending}"));
     }
@@ -382,7 +439,7 @@ impl ReadHost for FakeHost {
         limits: ChunkLimits,
         cancel: &CancelToken,
         reading: &Reading,
-    ) -> (Arc<Vec<String>>, ChunkSource) {
+    ) -> (Arc<ReadPlan>, ChunkSource) {
         let given = self
             .chunking
             .lock()
@@ -391,17 +448,21 @@ impl ReadHost for FakeHost {
             .find(|(text, _)| text == normalized)
             .map(|(_, chunks)| chunks.clone());
         if let Some(chunks) = given {
-            let chunks = Arc::new(chunks);
+            let plan = Arc::new(plan_of(normalized, &chunks));
             let source = ChunkSource::new(
-                Arc::clone(&chunks),
+                Arc::new(chunks),
                 None,
-                Arc::new(TextRules::new(request_id, Vec::new())),
+                Arc::new(
+                    TextRules::new(request_id, Vec::new())
+                        .reading(reading.languages, reading.normalize),
+                ),
                 cancel.clone(),
             );
-            return (chunks, source);
+            return (plan, source);
         }
         segment_source(
             TextRules::new(request_id, Vec::new()).reading(reading.languages, reading.normalize),
+            reading.languages.primary,
             normalized,
             shorten_first_chunk,
             limits,
@@ -423,12 +484,43 @@ impl ReadHost for FakeHost {
             hook(segment);
         }
     }
+
+    fn read_started(&self, played: &Arc<AtomicU64>) {
+        *self.played.lock().unwrap() = Some(Arc::clone(played));
+    }
+}
+
+/// The plan of `display` read in exactly `chunks`, found in it in order,
+/// each chunk one sentence.
+fn plan_of(display: &str, chunks: &[String]) -> ReadPlan {
+    let mut at = 0;
+    let chunks: Vec<crate::timeline::ChunkText> = chunks
+        .iter()
+        .map(|chunk| {
+            let start = at
+                + display[at..]
+                    .find(chunk.as_str())
+                    .unwrap_or_else(|| panic!("{chunk:?} is not in {display:?}"));
+            at = start + chunk.len();
+            crate::timeline::ChunkText {
+                text: chunk.clone(),
+                display: start..at,
+                to_display: crate::timeline::OffsetMap::identity(chunk.len()),
+            }
+        })
+        .collect();
+    ReadPlan {
+        display: display.to_string(),
+        sentences: chunks.iter().map(|c| c.display.clone()).collect(),
+        chunks,
+    }
 }
 
 /// A history in a temp dir that keeps each saved entry's text and samples.
 struct RecordingHistory {
     dir: std::path::PathBuf,
     saved: Mutex<Vec<(String, Vec<f32>)>>,
+    timelines: Mutex<Vec<Option<HistoryTimeline>>>,
 }
 
 impl RecordingHistory {
@@ -445,6 +537,7 @@ impl RecordingHistory {
         Arc::new(Self {
             dir,
             saved: Mutex::default(),
+            timelines: Mutex::default(),
         })
     }
 }
@@ -460,13 +553,19 @@ impl HistoryStore for RecordingHistory {
         HistorySpool::create(&self.dir, sample_rate, None)
     }
 
-    fn save(&self, spool: HistorySpool, text: String) -> anyhow::Result<()> {
+    fn save(
+        &self,
+        spool: HistorySpool,
+        text: String,
+        timeline: Option<HistoryTimeline>,
+    ) -> anyhow::Result<()> {
         let (path, _) = spool.finish()?;
         let samples = hound::WavReader::open(&path)?
             .samples::<i16>()
             .map(|s| f32::from(s.unwrap()) / 32768.0)
             .collect();
         self.saved.lock().unwrap().push((text, samples));
+        self.timelines.lock().unwrap().push(timeline);
         Ok(())
     }
 }
@@ -509,6 +608,11 @@ impl TextPreprocessor for CachingPreprocessor {
 struct Harness {
     server: SpeechServer,
     slot: Arc<EngineSlot<TtsEngine>>,
+    /// How the read speaks, with the companion it may use.
+    reading: Reading,
+    companion: Arc<companion::CompanionSlot>,
+    streaming: bool,
+    limits: ChunkLimits,
     requests: Arc<RequestState>,
     lifecycle: Arc<AtomicU8>,
     current_sink: Arc<Mutex<Option<ActiveSink>>>,
@@ -538,15 +642,13 @@ impl Harness {
         .unwrap();
         let engine: TtsEngine = Box::new(RemoteEngine::for_tests(config).unwrap());
         assert!(engine.streams());
-        let slot: Arc<EngineSlot<TtsEngine>> = Arc::new(EngineSlot::new());
-        let generation = slot.begin_load().unwrap();
-        assert!(slot
-            .publish(generation, "remote".into(), vec![], engine)
-            .is_ok());
-        slot.end_load(generation);
         Self {
             server,
-            slot,
+            slot: loaded(engine),
+            reading: remote_reading(),
+            companion: Arc::default(),
+            streaming: true,
+            limits: STREAMING_CHUNK_LIMITS,
             requests: Arc::new(RequestState::new()),
             lifecycle: Arc::new(AtomicU8::new(TtsLifecycleState::Idle as u8)),
             current_sink: Arc::default(),
@@ -572,13 +674,13 @@ impl Harness {
         });
         let (read_generation, read_model_id) = self.slot.loaded().unwrap();
         let normalized = normalize_text_for_tts(text);
-        let (chunks, source) = self.host.prepare_segment(
+        let (plan, source) = self.host.prepare_segment(
             request_id,
             &normalized,
             true,
-            STREAMING_CHUNK_LIMITS,
+            self.limits,
             &cancel,
-            &remote_reading(),
+            &self.reading,
         );
         let ctx = ReadContext {
             slot: Arc::clone(&self.slot),
@@ -593,12 +695,12 @@ impl Harness {
             read_model_id,
             sink: Arc::clone(&self.device.player),
             started_at: Instant::now(),
-            streaming: true,
-            limits: STREAMING_CHUNK_LIMITS,
+            streaming: self.streaming,
+            limits: self.limits,
             speed: 1.0,
             shorten_first_chunk: true,
-            reading: remote_reading(),
-            companion: Default::default(),
+            reading: self.reading.clone(),
+            companion: Arc::clone(&self.companion),
             is_preview: false,
             selection: self.selection.clone(),
             baseline: continuation::Baseline::known(String::new()),
@@ -606,7 +708,7 @@ impl Harness {
         let segment = Segment {
             text: text.to_string(),
             normalized,
-            chunks,
+            plan,
             source,
         };
         let host: Arc<dyn ReadHost> = self.host.clone();
@@ -616,7 +718,8 @@ impl Harness {
     /// Stops the read like the manager does (stop, cancel, model switch):
     /// ownership first, under the request lock, then the player.
     fn stop(&self) {
-        self.requests.stop(|_| {
+        self.requests.stop(|stopped| {
+            ended_by_stop(self.host.as_ref(), stopped);
             if let Some((_, token)) = self.read_cancel.lock().unwrap().take() {
                 token.cancel();
             }
@@ -655,6 +758,18 @@ impl Harness {
     }
 }
 
+/// An engine slot with `engine` loaded as the model "remote" (the one the
+/// fake host has selected).
+fn loaded(engine: TtsEngine) -> Arc<EngineSlot<TtsEngine>> {
+    let slot: Arc<EngineSlot<TtsEngine>> = Arc::new(EngineSlot::new());
+    let generation = slot.begin_load().unwrap();
+    assert!(slot
+        .publish(generation, "remote".into(), vec![], engine)
+        .is_ok());
+    slot.end_load(generation);
+    slot
+}
+
 /// A read by the remote test engine (voice "alloy"), in English only and
 /// without normalization.
 fn remote_reading() -> Reading {
@@ -672,14 +787,12 @@ fn remote_reading() -> Reading {
     )
 }
 
+/// The chunks a read of `text` by the remote test engine plays.
 fn normalized_chunks(text: &str) -> Vec<String> {
-    split_text_with_limits(
+    plan_texts(&plan_read(
         &normalize_text_for_tts(text),
-        true,
-        STREAMING_CHUNK_LIMITS,
-        &[],
-        &[],
-    )
+        ChunkOptions::new(Lang::EnUs, true, STREAMING_CHUNK_LIMITS),
+    ))
 }
 
 #[test]
@@ -1307,5 +1420,483 @@ fn a_read_stopped_after_an_empty_continuation_leaves_a_newer_reads_overlay_alone
     assert!(
         late.is_empty(),
         "the stopped read touched the newer read's overlay: {late:?}; events: {events:?}"
+    );
+}
+
+/// Level of the golden test's voices between impulses.
+const VOICE_LEVEL: f32 = 0.05;
+/// The sample at the start of each word.
+const IMPULSE: f32 = 0.9;
+/// Silence at each edge of a call's audio.
+const EDGE_SECS: f32 = 0.3;
+/// How long each word lasts.
+const WORD_SECS: f32 = 0.15;
+
+/// A voice with synthetic audio: silence at the edges, and each word an
+/// impulse followed by a constant voice. It reports every word with the
+/// exact sample of its impulse.
+struct ImpulseVoice {
+    rate: u32,
+    voices: Vec<String>,
+}
+
+/// The words of `text`: runs of letters and digits.
+fn word_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut words = Vec::new();
+    let mut start = None;
+    for (i, c) in text.char_indices() {
+        match (c.is_alphanumeric(), start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                words.push(s..i);
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        words.push(s..text.len());
+    }
+    words
+}
+
+impl ImpulseVoice {
+    fn render(&self, text: &str) -> (Vec<f32>, Vec<crate::model_families::EngineWord>) {
+        let edge = (EDGE_SECS * self.rate as f32) as usize;
+        let word_len = (WORD_SECS * self.rate as f32) as usize;
+        let mut audio = vec![0.0; edge];
+        let mut words = Vec::new();
+        for range in word_ranges(text) {
+            let start = audio.len() as u64;
+            audio.push(IMPULSE);
+            audio.extend(std::iter::repeat_n(VOICE_LEVEL, word_len - 1));
+            words.push(crate::model_families::EngineWord {
+                text: range,
+                start,
+                end: Some(audio.len() as u64),
+                sample_rate: self.rate,
+            });
+        }
+        audio.extend(std::iter::repeat_n(0.0, edge));
+        (audio, words)
+    }
+}
+
+impl SpeechEngine for ImpulseVoice {
+    fn list_voices(&self) -> Vec<String> {
+        self.voices.clone()
+    }
+
+    fn synthesize(
+        &mut self,
+        text: &str,
+        _voice: &str,
+        _speed: f32,
+    ) -> Result<tts_rs::SynthesisResult, String> {
+        Ok(tts_rs::SynthesisResult {
+            samples: self.render(text).0,
+            sample_rate: self.rate,
+        })
+    }
+
+    fn word_timing(&self) -> crate::model_families::WordTimingSupport {
+        crate::model_families::WordTimingSupport::WithAudio
+    }
+
+    /// Without `lang` the audio comes in pieces, with it at once; the
+    /// words after it.
+    fn synthesize_timed(
+        &mut self,
+        req: &crate::model_families::SynthesisRequest<'_>,
+        on_audio: &mut crate::model_families::openai_compatible::AudioSink<'_>,
+        on_word: &mut crate::model_families::WordSink<'_>,
+        control: &StreamControl<'_>,
+    ) -> Result<(), String> {
+        let (audio, words) = self.render(req.text);
+        if req.lang.is_some() {
+            on_audio(audio, self.rate);
+        } else {
+            for piece in audio.chunks(2048) {
+                if !(control.keep_going)() {
+                    return Ok(());
+                }
+                on_audio(piece.to_vec(), self.rate);
+            }
+        }
+        words.into_iter().for_each(on_word);
+        Ok(())
+    }
+}
+
+/// The golden read's texts: the first, then the continuation selected
+/// while it plays. Each chunk is one sentence.
+const GOLDEN_FIRST: [&str; 4] = [
+    // pt-BR only: one call on the main voice.
+    "Bom dia a todos os amigos da escola.",
+    // pt-BR on the main voice (24 kHz), then English on the companion
+    // (22050 Hz): two parts at different rates.
+    "Ele disse para nós: the weather is lovely today and we should go outside.",
+    // English only, on the companion: the whole chunk resampled.
+    "The children are playing in the garden right now.",
+    // English on the companion, then pt-BR on the main voice: the
+    // resampled part ends before the next one starts.
+    "The children are playing outside, mas depois voltamos todos para casa.",
+];
+const GOLDEN_SECOND: [&str; 2] = [
+    // Without the companion (dropped before the continuation): pt-BR and
+    // English both on the main voice, joined at the same rate.
+    "Ela respondeu baixinho: the weather is lovely today and we should go outside.",
+    "Fim da história de hoje.",
+];
+/// English words, read by the companion in the first text.
+const GOLDEN_ENGLISH: &str =
+    "the weather is lovely today and we should go outside The children are playing in garden right now";
+
+/// The sample of the largest magnitude within 40 samples of `at`.
+fn peak_near(stream: &[f32], at: u64) -> Option<usize> {
+    let at = at as usize;
+    let lo = at.saturating_sub(40);
+    let hi = (at + 41).min(stream.len());
+    (lo..hi).max_by(|&a, &b| stream[a].abs().total_cmp(&stream[b].abs()))
+}
+
+/// The last revision of each chunk, in order.
+fn final_revisions(timelines: &[ChunkTimeline]) -> Vec<ChunkTimeline> {
+    let mut last: Vec<ChunkTimeline> = Vec::new();
+    for t in timelines {
+        match last.iter_mut().find(|l| l.chunk == t.chunk) {
+            Some(l) if t.revision >= l.revision => *l = t.clone(),
+            Some(_) => {}
+            None => last.push(t.clone()),
+        }
+    }
+    last.sort_by_key(|t| t.chunk);
+    last
+}
+
+/// Checks that every word of `timelines` has its impulse at the chunk's
+/// start plus the word's start in `stream`: within one sample at the
+/// read's rate, three after resampling (`resampled` says which words).
+/// `display` gives each segment's display text. Returns the words checked.
+fn assert_impulses_at_words(
+    what: &str,
+    stream: &[f32],
+    timelines: &[ChunkTimeline],
+    display: &dyn Fn(u32) -> String,
+    resampled: &dyn Fn(u32, &str) -> bool,
+) -> usize {
+    let mut checked = 0;
+    for t in timelines {
+        let text = display(t.segment);
+        let index = Utf16Index::new(&text);
+        for w in &t.words {
+            assert_eq!(w.source, crate::timeline::TimingSource::Engine, "{what}");
+            let word = &text[index.to_byte(w.text_start)..index.to_byte(w.text_end)];
+            let at = t.start + w.start;
+            let peak = peak_near(stream, at)
+                .unwrap_or_else(|| panic!("{what}: {word:?} at {at} is past the stream"));
+            assert!(
+                stream[peak].abs() > 0.5,
+                "{what}: no impulse near {word:?} at {at} (peak {})",
+                stream[peak]
+            );
+            let tolerance = if resampled(t.segment, word) { 3 } else { 1 };
+            assert!(
+                peak.abs_diff(at as usize) <= tolerance,
+                "{what}: {word:?} (segment {}, chunk {}) placed at {at}, its impulse is at {peak}",
+                t.segment,
+                t.chunk
+            );
+            checked += 1;
+        }
+    }
+    checked
+}
+
+/// The read's timelines place every word where the player plays it: a
+/// fake main voice at 24 kHz and a companion at 22050 Hz, both with an
+/// impulse at the start of each word they report. The chunks go through a
+/// join of parts at the same rate, a join of parts at different rates
+/// (and the resampling to the read's rate), the crossfade between chunks,
+/// and a continuation. The history file of each text holds the same
+/// impulses at its rebased timelines.
+#[test]
+fn timeline_golden_crossfade_and_language_joins() {
+    let history = RecordingHistory::new();
+    let mut host = FakeHost::new(None);
+    host.history = Some(Arc::clone(&history));
+    let host = Arc::new(host);
+    let captured: Arc<Mutex<Vec<f32>>> = Arc::default();
+    let main: TtsEngine = Box::new(ImpulseVoice {
+        rate: 24_000,
+        voices: vec!["pf_dora".into()],
+    });
+    let companion = Arc::new(companion::CompanionSlot::default());
+    let companion_generation = companion
+        .publish(
+            companion.generation(),
+            companion::CompanionInfo {
+                model_id: "companion".into(),
+                declared: vec![Lang::EnUs],
+                voices: vec!["af_heart".into()],
+                main_generation: 1,
+            },
+            Box::new(ImpulseVoice {
+                rate: 22_050,
+                voices: vec!["af_heart".into()],
+            }),
+        )
+        .unwrap();
+    let choice = crate::settings::LanguageChoice {
+        languages: crate::language::ReadLanguages {
+            primary: Lang::PtBr,
+            secondary: Some(Lang::EnUs),
+        },
+        primary_voice: Some("pf_dora".into()),
+        secondary_voice: Some("af_heart".into()),
+    };
+    let companion_voices = vec!["af_heart".to_string()];
+    let reading = Reading::resolve(
+        &choice,
+        false,
+        Some(&EngineType::Kokoro),
+        &["pf_dora".to_string()],
+        Some((
+            CompanionVoices {
+                main_declares: &[Lang::PtBr],
+                declares: &[Lang::EnUs],
+                voices: &companion_voices,
+            },
+            companion_generation,
+        )),
+    );
+    assert!(reading.voices.uses_companion());
+    let h = Harness {
+        server: SpeechServer::start(),
+        slot: loaded(main),
+        reading,
+        companion: Arc::clone(&companion),
+        streaming: false,
+        limits: BUFFERED_CHUNK_LIMITS,
+        requests: Arc::new(RequestState::new()),
+        lifecycle: Arc::new(AtomicU8::new(TtsLifecycleState::Idle as u8)),
+        current_sink: Arc::default(),
+        read_cancel: Arc::default(),
+        device: Device::start_with(4800, Some((Arc::clone(&host), Arc::clone(&captured)))),
+        host: Arc::clone(&host),
+        selection: Arc::default(),
+    };
+    let first = GOLDEN_FIRST.join(" ");
+    let second = GOLDEN_SECOND.join(" ");
+    for (text, chunks) in [(&first, &GOLDEN_FIRST[..]), (&second, &GOLDEN_SECOND[..])] {
+        h.host.chunking.lock().unwrap().push((
+            normalize_text_for_tts(text),
+            chunks.iter().map(|c| c.to_string()).collect(),
+        ));
+    }
+    // The companion goes away once the first text is synthesized: the
+    // continuation reads English with the main voice.
+    {
+        let companion = Arc::clone(&companion);
+        *h.host.on_segment_synthesized.lock().unwrap() = Some(Box::new(move |segment| {
+            if segment == 0 {
+                companion.clear();
+            }
+        }));
+    }
+    let read = h.start(&first);
+    h.selection.select(&second);
+    h.join(read);
+    let events = h.host.events();
+    assert!(!events.iter().any(|e| e.starts_with("error")), "{events:?}");
+    assert_eq!(h.host.segments.lock().unwrap().len(), 2, "{events:?}");
+
+    let segments = h.host.segments.lock().unwrap().clone();
+    let display = |segment: u32| segments[segment as usize].display_text.clone();
+    let english: Vec<&str> = GOLDEN_ENGLISH.split(' ').collect();
+    let resampled = |segment: u32, word: &str| segment == 0 && english.contains(&word);
+    let timelines = h.host.timelines.lock().unwrap().clone();
+    let finals = final_revisions(&timelines);
+    assert_eq!(finals.len(), GOLDEN_FIRST.len() + GOLDEN_SECOND.len());
+    // Revision 0 at the start, without the chunk's end; the last one with it.
+    for t in &finals {
+        let first_revision = timelines
+            .iter()
+            .find(|r| r.chunk == t.chunk)
+            .expect("a first revision");
+        assert_eq!(first_revision.revision, 0);
+        assert_eq!(first_revision.end, None);
+        assert!(t.revision > 0 && t.end.is_some(), "{t:?}");
+        assert_eq!(t.fallback, None);
+    }
+    // Every word of every chunk, one block each.
+    let words_in = |chunks: &[&str]| -> usize { chunks.iter().map(|c| word_ranges(c).len()).sum() };
+    let expected_words = words_in(&GOLDEN_FIRST) + words_in(&GOLDEN_SECOND);
+    assert_eq!(
+        finals.iter().map(|t| t.words.len()).sum::<usize>(),
+        expected_words
+    );
+
+    let stream = captured.lock().unwrap().clone();
+    let checked = assert_impulses_at_words("player", &stream, &finals, &display, &resampled);
+    assert_eq!(checked, expected_words);
+
+    // The history: one entry per text, each with its chunks rebased on its
+    // own file.
+    let started = Instant::now();
+    while history.saved.lock().unwrap().len() < 2 && started.elapsed() < TIMEOUT {
+        thread::sleep(Duration::from_millis(5));
+    }
+    let saved = history.saved.lock().unwrap().clone();
+    let saved_timelines = history.timelines.lock().unwrap().clone();
+    assert_eq!(saved.len(), 2);
+    let mut checked = 0;
+    for (segment, ((_, wav), timeline)) in saved.iter().zip(&saved_timelines).enumerate() {
+        let timeline = timeline.as_ref().expect("a timeline for the history");
+        assert_eq!(timeline.version, crate::timeline::HISTORY_TIMELINE_VERSION);
+        assert_eq!(timeline.sample_rate, 24_000);
+        assert_eq!(timeline.display_text, display(segment as u32));
+        assert_eq!(
+            timeline.chunks[0].start, 0,
+            "the first chunk opens the file"
+        );
+        checked += assert_impulses_at_words(
+            &format!("history {segment}"),
+            wav,
+            &timeline.chunks,
+            &display,
+            &resampled,
+        );
+    }
+    assert_eq!(checked, expected_words);
+}
+
+/// `reading-progress` comes every 100 ms while the read plays, once when
+/// it pauses (and the count of played samples stands still), and again
+/// once it resumes. A stop ends the read with `reading-ended` stopped.
+#[test]
+fn reading_progress_stops_during_a_pause() {
+    let h = Harness::new(None);
+    let read = h.start(&FIRST.repeat(4));
+    h.wait_for("the read to play a while", || {
+        h.host
+            .progress
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, p)| p.state == PlaybackState::Playing && p.played > 0)
+            .count()
+            >= 3
+    });
+    let pause = || {
+        let sink = h.current_sink.lock().unwrap();
+        toggle_pause_locked(sink.as_ref().unwrap(), &h.lifecycle).unwrap()
+    };
+    assert!(pause(), "paused");
+    let paused_at = Instant::now();
+    thread::sleep(Duration::from_millis(150));
+    let played = h.host.played.lock().unwrap().clone().unwrap();
+    let held = played.load(Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        played.load(Ordering::SeqCst),
+        held,
+        "the count stands still"
+    );
+    let during: Vec<ReadingProgress> = h
+        .host
+        .progress
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(at, _)| *at > paused_at)
+        .map(|(_, p)| p.clone())
+        .collect();
+    assert_eq!(
+        during.iter().map(|p| p.state).collect::<Vec<_>>(),
+        vec![PlaybackState::Paused],
+        "one progress event while paused: {during:?}"
+    );
+    assert!(!pause(), "resumed");
+    let resumed_at = Instant::now();
+    h.wait_for("progress after the resume", || {
+        h.host
+            .progress
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(at, p)| *at > resumed_at && p.state == PlaybackState::Playing)
+            .count()
+            >= 2
+    });
+    // About every 100 ms while it plays.
+    let ticks: Vec<Instant> = h
+        .host
+        .progress
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(at, p)| *at > resumed_at && p.state == PlaybackState::Playing)
+        .map(|(at, _)| *at)
+        .collect();
+    let gap = ticks[1] - ticks[0];
+    assert!(
+        gap >= Duration::from_millis(80) && gap <= Duration::from_millis(400),
+        "{gap:?}"
+    );
+    assert!(played.load(Ordering::SeqCst) > held, "it plays again");
+    h.stop();
+    h.join(read);
+    assert_eq!(
+        *h.host.ended.lock().unwrap(),
+        vec![ReadingEnded {
+            read_id: 1,
+            reason: ReadingEndReason::Stopped
+        }]
+    );
+}
+
+/// `reading-ended` says why the read ended: it finished, or an error
+/// ended it (here, its engine unloaded under it). One event per read.
+#[test]
+fn reading_ended_carries_the_reason() {
+    let h = Harness::new(None);
+    h.host.continue_on.store(false, Ordering::SeqCst);
+    let read = h.start(SECOND);
+    h.join(read);
+    let ended = h.host.ended.lock().unwrap().clone();
+    assert_eq!(
+        ended,
+        vec![ReadingEnded {
+            read_id: 1,
+            reason: ReadingEndReason::Finished
+        }]
+    );
+    // The segment came before any chunk, and the read ended at its end.
+    let segments = h.host.segments.lock().unwrap().clone();
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0].display_text, normalize_text_for_tts(SECOND));
+    assert!(segments[0].word_highlight);
+    let progress = h.host.progress.lock().unwrap().clone();
+    assert_eq!(
+        progress.last().map(|(_, p)| p.state),
+        Some(PlaybackState::Ended),
+        "{progress:?}"
+    );
+
+    let h = Harness::new(None);
+    h.server.piece_delay_ms.store(10, Ordering::SeqCst);
+    let read = h.start(&FIRST.repeat(3));
+    h.wait_for("the read to start playing", || {
+        !h.host.timelines.lock().unwrap().is_empty()
+    });
+    h.slot.invalidate();
+    h.join(read);
+    assert_eq!(
+        *h.host.ended.lock().unwrap(),
+        vec![ReadingEnded {
+            read_id: 1,
+            reason: ReadingEndReason::Error
+        }]
     );
 }
