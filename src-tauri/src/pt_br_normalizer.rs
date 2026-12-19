@@ -37,8 +37,13 @@
 //! needs a language detector that is reliable on a few words, which this
 //! deterministic normalizer does not have.
 
+use std::cell::{Cell, RefCell};
+use std::ops::Range;
+
 use once_cell::sync::Lazy;
 use regex::{Captures, Regex};
+
+use crate::timeline::{Edit, OffsetMap};
 
 /// Returns `text` with the pt-BR forms spelled out. The app goes through
 /// [`normalize_shielded`] to keep dictionary terms whole.
@@ -51,15 +56,39 @@ pub fn normalize(text: &str) -> String {
 /// are. The rules still see them as the words around a match (the "às" that
 /// makes "14h30" a clock time), but never rewrite inside them.
 pub fn normalize_shielded(text: &str, protected: &[(usize, usize)]) -> String {
+    normalize_with(text, protected, false).0
+}
+
+/// [`normalize_shielded`] with the map from the spelled-out text back to
+/// `text`. Every pass records the edits it makes (see [`EDIT_LOG`]), and the
+/// maps of the passes are composed. What the normalizer reads as one piece
+/// ([`protected_spans`]) comes back as one edit when any of it changed, so
+/// "às catorze e trinta" maps back to "às 14h30". `None` when a pass changed
+/// the text without recording how: the caller aligns the two texts instead.
+pub fn normalize_shielded_mapped(
+    text: &str,
+    protected: &[(usize, usize)],
+) -> (String, Option<OffsetMap>) {
+    let (out, map) = normalize_with(text, protected, true);
+    let map = map.map(|map| whole_spans(map, &protected_spans(text)));
+    (out, map)
+}
+
+fn normalize_with(
+    text: &str,
+    protected: &[(usize, usize)],
+    mapped: bool,
+) -> (String, Option<OffsetMap>) {
     if !text
         .chars()
         .any(|c| c.is_ascii_digit() || c.is_ascii_uppercase() || "$€%&+=@.ºª°".contains(c))
     {
-        return text.to_string();
+        return (text.to_string(), Some(OffsetMap::identity(text.len())));
     }
     let Some(shield) = Shield::install(text) else {
         // The text holds the placeholder markers: protected spans are
         // normalized around, without context, and nothing else is shielded.
+        // Rare enough that the caller aligns the texts instead of a map.
         let mut out = String::with_capacity(text.len());
         let mut last = 0;
         for &(start, end) in protected {
@@ -71,20 +100,26 @@ pub fn normalize_shielded(text: &str, protected: &[(usize, usize)]) -> String {
             last = end;
         }
         out.push_str(&run_passes(text.get(last..).unwrap_or("")));
-        return out;
+        return (out, None);
     };
-    let mut s = String::with_capacity(text.len());
-    let mut last = 0;
-    for &(start, end) in protected {
-        let (Some(before), Some(term)) = (text.get(last..start), text.get(start..end)) else {
-            continue;
-        };
-        s.push_str(before);
-        s.push_str(&protect(term));
-        last = end;
+    let mut stages = Stages::new(text, mapped);
+    stages.run(|s| {
+        let mut rewrite = Rewrite::new(s);
+        let mut last = 0;
+        for &(start, end) in protected {
+            let (Some(_), Some(term)) = (s.get(last..start), s.get(start..end)) else {
+                continue;
+            };
+            rewrite.replace(start..end, &protect(term));
+            last = end;
+        }
+        rewrite.finish()
+    });
+    for pass in PASSES {
+        stages.run(pass);
     }
-    s.push_str(text.get(last..).unwrap_or(""));
-    shield.restore(&run_passes(&s))
+    stages.run(|s| shield.restore(s));
+    stages.finish()
 }
 
 fn run_passes(text: &str) -> String {
@@ -93,6 +128,193 @@ fn run_passes(text: &str) -> String {
         s = pass(&s);
     }
     s
+}
+
+/// [`run_passes`] with `passes`, and the map of what they did.
+#[cfg(test)]
+fn run_passes_mapped(text: &str, passes: &[Pass]) -> (String, Option<OffsetMap>) {
+    let mut stages = Stages::new(text, true);
+    for pass in passes {
+        stages.run(pass);
+    }
+    stages.finish()
+}
+
+// ---------------------------------------------------------------- edit log
+
+thread_local! {
+    /// While a mapped normalization runs a stage, the maps of the rewrites
+    /// the stage made, in order. `None` in an entry: a rewrite whose edits
+    /// did not form a valid map.
+    static EDIT_LOG: RefCell<Option<Vec<Option<OffsetMap>>>> = const { RefCell::new(None) };
+    /// Rewrites running on this thread. One started inside another's
+    /// closure builds a piece of that one's replacement ("loja-123.com" read
+    /// label by label), which the outer rewrite records whole.
+    static REWRITE_DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The text of a normalization going through its stages (each pass, and
+/// the shield around them), with the composed map when it is mapped.
+struct Stages {
+    source: String,
+    text: String,
+    mapped: bool,
+    map: Option<OffsetMap>,
+}
+
+impl Stages {
+    fn new(text: &str, mapped: bool) -> Self {
+        Self {
+            source: text.to_string(),
+            text: text.to_string(),
+            mapped,
+            map: mapped.then(|| OffsetMap::identity(text.len())),
+        }
+    }
+
+    fn run(&mut self, stage: impl FnOnce(&str) -> String) {
+        if !self.mapped {
+            self.text = stage(&self.text);
+            return;
+        }
+        let previous = EDIT_LOG.with(|log| log.borrow_mut().replace(Vec::new()));
+        let out = stage(&self.text);
+        let steps = EDIT_LOG.with(|log| std::mem::replace(&mut *log.borrow_mut(), previous));
+        let step = stage_map(&self.text, &out, steps.unwrap_or_default());
+        if step.is_none() {
+            log::debug!("pt-BR normalizer: a pass changed the text without recording it");
+        }
+        self.map = self.map.take().zip(step).map(|(map, step)| map.then(&step));
+        self.text = out;
+    }
+
+    fn finish(self) -> (String, Option<OffsetMap>) {
+        let map = self
+            .map
+            .map(|map| without_unchanged_edits(map, &self.source, &self.text));
+        (self.text, map)
+    }
+}
+
+/// The map of one stage from its rewrites, if they chain from `input` to
+/// `output` and describe the change.
+fn stage_map(input: &str, output: &str, steps: Vec<Option<OffsetMap>>) -> Option<OffsetMap> {
+    let mut map = OffsetMap::identity(input.len());
+    for step in steps {
+        let step = step?;
+        if step.src_len() != map.dst_len() {
+            return None;
+        }
+        map = map.then(&step);
+    }
+    map.verify(input, output).then_some(map)
+}
+
+/// `map` (from `dst` back to `src`) without the edits whose two sides are
+/// the same text (a span shielded and put back), which would make a block
+/// of what did not change.
+fn without_unchanged_edits(map: OffsetMap, src: &str, dst: &str) -> OffsetMap {
+    let edits: Vec<Edit> = map
+        .edits()
+        .iter()
+        .filter(|e| src.get(e.src.clone()) != dst.get(e.dst.clone()))
+        .cloned()
+        .collect();
+    if edits.len() == map.edits().len() {
+        return map;
+    }
+    OffsetMap::from_edits(map.src_len(), map.dst_len(), edits).unwrap_or(map)
+}
+
+/// `map` with each span of `spans` (in src) that holds a change made into
+/// one edit with the changes in it.
+fn whole_spans(map: OffsetMap, spans: &[(usize, usize)]) -> OffsetMap {
+    let changed = |start: usize, end: usize| {
+        map.edits().iter().any(|e| {
+            (e.src.start < end && start < e.src.end)
+                || (e.src.is_empty() && start < e.src.start && e.src.start < end)
+        })
+    };
+    let mut merged: Vec<Range<usize>> = Vec::new();
+    for &(start, end) in spans {
+        if start >= end || end > map.src_len() || !changed(start, end) {
+            continue;
+        }
+        match merged.last_mut() {
+            Some(last) if start < last.end => last.end = last.end.max(end),
+            _ => merged.push(start..end),
+        }
+    }
+    if merged.is_empty() {
+        return map;
+    }
+    let edits = merged
+        .into_iter()
+        .map(|r| Edit {
+            src: r.clone(),
+            dst: r,
+        })
+        .collect();
+    match OffsetMap::from_edits(map.src_len(), map.src_len(), edits) {
+        Ok(spans) => spans.then(&map),
+        Err(_) => map,
+    }
+}
+
+/// Builds the output of one rewrite of a text, recording its edits in
+/// [`EDIT_LOG`] when it runs at the top level of a mapped stage.
+struct Rewrite<'a> {
+    src: &'a str,
+    out: String,
+    last: usize,
+    edits: Option<Vec<Edit>>,
+}
+
+impl<'a> Rewrite<'a> {
+    fn new(src: &'a str) -> Self {
+        let depth = REWRITE_DEPTH.with(|d| d.replace(d.get() + 1));
+        let logged = depth == 0 && EDIT_LOG.with(|log| log.borrow().is_some());
+        Self {
+            src,
+            out: String::with_capacity(src.len()),
+            last: 0,
+            edits: logged.then(Vec::new),
+        }
+    }
+
+    /// `src[range]` becomes `replacement`. Ranges come in order.
+    fn replace(&mut self, range: Range<usize>, replacement: &str) {
+        self.out.push_str(&self.src[self.last..range.start]);
+        let start = self.out.len();
+        self.out.push_str(replacement);
+        if let Some(edits) = self.edits.as_mut() {
+            edits.push(Edit {
+                src: range.clone(),
+                dst: start..self.out.len(),
+            });
+        }
+        self.last = range.end;
+    }
+
+    fn finish(mut self) -> String {
+        self.out.push_str(&self.src[self.last..]);
+        let out = std::mem::take(&mut self.out);
+        if let Some(edits) = self.edits.take() {
+            let map = OffsetMap::from_edits(self.src.len(), out.len(), edits).ok();
+            EDIT_LOG.with(|log| {
+                if let Some(log) = log.borrow_mut().as_mut() {
+                    log.push(map);
+                }
+            });
+        }
+        out
+    }
+}
+
+impl Drop for Rewrite<'_> {
+    fn drop(&mut self) {
+        REWRITE_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
 }
 
 /// Byte spans of `text` the normalizer reads as one piece: an amount and
@@ -178,7 +400,7 @@ impl Shield {
         })
     }
 
-    fn restore(self, text: &str) -> String {
+    fn restore(&self, text: &str) -> String {
         static PLACEHOLDER: Lazy<Regex> =
             Lazy::new(|| re(&format!("{SHIELD_OPEN}([a-j]+){SHIELD_CLOSE}")));
         let originals = SHIELDED.with(|cell| cell.borrow().clone().unwrap_or_default());
@@ -189,13 +411,9 @@ impl Shield {
             if !PLACEHOLDER.is_match(&out) {
                 break;
             }
-            out = PLACEHOLDER
-                .replace_all(&out, |c: &Captures| {
-                    placeholder_index(&c[1])
-                        .and_then(|i| originals.get(i).cloned())
-                        .unwrap_or_else(|| c[0].to_string())
-                })
-                .into_owned();
+            out = replace_caps(&out, &PLACEHOLDER, |_, c| {
+                placeholder_index(&c[1]).and_then(|i| originals.get(i).cloned())
+            });
         }
         out
     }
@@ -817,17 +1035,13 @@ fn replace_checked(
     regex: &Regex,
     mut f: impl FnMut(&str, regex::Match) -> Option<String>,
 ) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut last = 0;
+    let mut rewrite = Rewrite::new(text);
     for m in regex.find_iter(text) {
         if let Some(rep) = f(text, m) {
-            out.push_str(&text[last..m.start()]);
-            out.push_str(&rep);
-            last = m.end();
+            rewrite.replace(m.range(), &rep);
         }
     }
-    out.push_str(&text[last..]);
-    out
+    rewrite.finish()
 }
 
 fn replace_caps(
@@ -835,20 +1049,25 @@ fn replace_caps(
     regex: &Regex,
     mut f: impl FnMut(&str, &Captures) -> Option<String>,
 ) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut last = 0;
+    let mut rewrite = Rewrite::new(text);
     for caps in regex.captures_iter(text) {
         let Some(m) = caps.get(0) else {
             continue;
         };
         if let Some(rep) = f(text, &caps) {
-            out.push_str(&text[last..m.start()]);
-            out.push_str(&rep);
-            last = m.end();
+            rewrite.replace(m.range(), &rep);
         }
     }
-    out.push_str(&text[last..]);
-    out
+    rewrite.finish()
+}
+
+/// `regex.replace_all(text, template)`, with `$1` and the like expanded.
+fn replace_template(text: &str, regex: &Regex, template: &str) -> String {
+    replace_caps(text, regex, |_, c| {
+        let mut rep = String::new();
+        c.expand(template, &mut rep);
+        Some(rep)
+    })
 }
 
 // ---------------------------------------------------------------- ordinals
@@ -1476,7 +1695,7 @@ fn dated_identifiers(text: &str) -> String {
         Some(c) if "-/.".contains(c) => beyond.is_some_and(|b| is_word_char(b) && !b.is_numeric()),
         _ => false,
     };
-    let mut out = String::with_capacity(text.len());
+    let mut rewrite = Rewrite::new(text);
     let mut last = 0;
     for m in DATE_SHAPE.find_iter(text) {
         if m.start() < last {
@@ -1505,12 +1724,10 @@ fn dated_identifiers(text: &str) -> String {
         if start < last {
             continue;
         }
-        out.push_str(&text[last..start]);
-        out.push_str(&protect(&text[start..end]));
+        rewrite.replace(start..end, &protect(&text[start..end]));
         last = end;
     }
-    out.push_str(&text[last..]);
-    out
+    rewrite.finish()
 }
 
 fn dates(text: &str) -> String {
@@ -1764,7 +1981,7 @@ fn abbreviations(text: &str) -> String {
     });
     let mut s = text.to_string();
     for (regex, replacement) in RULES.iter() {
-        s = regex.replace_all(&s, *replacement).into_owned();
+        s = replace_template(&s, regex, replacement);
     }
     s
 }
@@ -1799,7 +2016,7 @@ fn symbols(text: &str) -> String {
             _ => None,
         }
     });
-    PER.replace_all(&s, "$1 por $2").into_owned()
+    replace_template(&s, &PER, "$1 por $2")
 }
 
 // ---------------------------------------------------------------- domains, e-mail, URLs
@@ -2046,7 +2263,7 @@ fn acronyms(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize;
+    use super::{normalize, normalize_shielded_mapped};
 
     /// (input, expected) pairs. Benchmark cases from the LLM preprocessing
     /// benchmark are marked with their id.
@@ -2452,98 +2669,100 @@ mod tests {
         }
     }
 
+    /// What the random texts are made of.
+    const PIECES: &[&str] = &[
+        "R$",
+        "US$",
+        "U$",
+        "€",
+        "$",
+        "%",
+        "º",
+        "ª",
+        "°",
+        "°C",
+        "h",
+        ":",
+        "/",
+        "-",
+        ".",
+        ",",
+        " ",
+        " ",
+        " ",
+        "às",
+        "das",
+        "versão",
+        "Version",
+        "mil",
+        "mi",
+        "bi",
+        "kg",
+        "km/h",
+        "m²",
+        "x",
+        "GB",
+        "fev",
+        "março",
+        "29",
+        "02",
+        "ago",
+        "mais",
+        "de",
+        "CPF",
+        "IBGE",
+        "fazer.ai",
+        "www.",
+        "@",
+        "+",
+        "=",
+        "&",
+        "_",
+        "SKU",
+        "XIV",
+        "Dom",
+        "século",
+        "pessoas",
+        "doses",
+        "0",
+        "1",
+        "2",
+        "5",
+        "9",
+        "00",
+        "12",
+        "31",
+        "59",
+        "99",
+        "100",
+        "1000",
+        "2026",
+        "1.234",
+        "1.234,56",
+        "0,5",
+        "12.50",
+        "18446744073709551616",
+        "99999999999999999999999",
+        "١",
+        "٣",
+        "۵",
+        "१",
+        "１",
+        "\u{0301}",
+        "é",
+        "ç",
+        "Ä",
+        "🎉",
+        "\u{200d}",
+        "ß",
+        "İ",
+    ];
+
     /// Random text made of the pieces the rules react to, plus Unicode
     /// digits of other scripts, combining marks, emoji and huge numbers:
     /// the normalizer never panics and a second pass changes nothing.
     #[test]
     fn random_text_never_panics_and_is_idempotent() {
-        const PIECES: &[&str] = &[
-            "R$",
-            "US$",
-            "U$",
-            "€",
-            "$",
-            "%",
-            "º",
-            "ª",
-            "°",
-            "°C",
-            "h",
-            ":",
-            "/",
-            "-",
-            ".",
-            ",",
-            " ",
-            " ",
-            " ",
-            "às",
-            "das",
-            "versão",
-            "Version",
-            "mil",
-            "mi",
-            "bi",
-            "kg",
-            "km/h",
-            "m²",
-            "x",
-            "GB",
-            "fev",
-            "março",
-            "29",
-            "02",
-            "ago",
-            "mais",
-            "de",
-            "CPF",
-            "IBGE",
-            "fazer.ai",
-            "www.",
-            "@",
-            "+",
-            "=",
-            "&",
-            "_",
-            "SKU",
-            "XIV",
-            "Dom",
-            "século",
-            "pessoas",
-            "doses",
-            "0",
-            "1",
-            "2",
-            "5",
-            "9",
-            "00",
-            "12",
-            "31",
-            "59",
-            "99",
-            "100",
-            "1000",
-            "2026",
-            "1.234",
-            "1.234,56",
-            "0,5",
-            "12.50",
-            "18446744073709551616",
-            "99999999999999999999999",
-            "١",
-            "٣",
-            "۵",
-            "१",
-            "１",
-            "\u{0301}",
-            "é",
-            "ç",
-            "Ä",
-            "🎉",
-            "\u{200d}",
-            "ß",
-            "İ",
-        ];
         for seed in 1..=20000u64 {
             let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
             let len = 1 + rng.next() % 12;
@@ -2565,5 +2784,81 @@ mod tests {
             let once = normalize(input);
             assert_eq!(normalize(&once), once, "from {input}");
         }
+    }
+
+    /// `text` normalized with its map, which must describe the change.
+    fn mapped(text: &str, protected: &[(usize, usize)]) -> (String, crate::timeline::OffsetMap) {
+        let (out, map) = normalize_shielded_mapped(text, protected);
+        assert_eq!(out, super::normalize_shielded(text, protected), "{text:?}");
+        let map = map.unwrap_or_else(|| panic!("no map for {text:?}"));
+        assert!(map.verify(text, &out), "{text:?} -> {out:?}: {map:?}");
+        (out, map)
+    }
+
+    /// Every pass records what it changes: the map of every case checks
+    /// out, and a word the normalizer did not touch maps back to itself.
+    #[test]
+    fn every_case_has_a_map_that_verifies() {
+        for (input, expected) in CASES {
+            let (out, map) = mapped(input, &[]);
+            assert_eq!(&out, expected);
+            for edit in map.edits() {
+                assert_ne!(&input[edit.src.clone()], &out[edit.dst.clone()], "{input}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_pt_corpus_has_maps_that_verify() {
+        let corpus = include_str!("language/corpus/pt.txt");
+        let mut changed = 0;
+        for line in corpus.lines().filter(|l| !l.trim().is_empty()) {
+            let (out, _) = mapped(line, &[]);
+            changed += usize::from(out != line);
+        }
+        assert!(changed > 0, "the corpus has something to spell out");
+    }
+
+    #[test]
+    fn random_text_has_maps_that_verify() {
+        for seed in 1..=5000u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let len = 1 + rng.next() % 12;
+            let text: String = (0..len).map(|_| rng.pick(PIECES)).collect();
+            mapped(&text, &[]);
+        }
+    }
+
+    /// Shielded spans (dictionary terms) come back as written and the map
+    /// still checks out around them.
+    #[test]
+    fn shielded_spans_keep_a_map() {
+        let text = "Às 14h30 o fazer.ai cobra R$ 10.";
+        let at = text.find("fazer.ai").unwrap();
+        let (out, map) = mapped(text, &[(at, at + "fazer.ai".len())]);
+        assert!(out.contains("fazer.ai"));
+        let back = map.map_back(out.find("fazer.ai").unwrap()..out.find(" cobra").unwrap());
+        assert_eq!(&text[back], "fazer.ai");
+    }
+
+    /// A pass that changes the text without recording how leaves no map,
+    /// and the caller falls back to aligning the words.
+    #[test]
+    fn a_pass_without_recording_falls_back_to_the_alignment() {
+        fn unrecorded(text: &str) -> String {
+            text.replace("2026", "dois mil e vinte e seis")
+        }
+        let text = "O Dr. Silva chegou em 2026.";
+        let (out, map) = super::run_passes_mapped(text, &[super::abbreviations, unrecorded]);
+        assert_eq!(out, "O doutor Silva chegou em dois mil e vinte e seis.");
+        assert!(map.is_none());
+        let recorded = super::run_passes_mapped(text, &[super::abbreviations]).1;
+        assert!(recorded.is_some());
+        let map = crate::timeline::align::map_spoken(text, &out, None);
+        assert!(map.verify(text, &out));
+        let at = out.find("vinte").unwrap();
+        assert_eq!(&text[map.map_back(at..at + 5)], "2026");
+        let at = out.find("Silva").unwrap();
+        assert_eq!(&text[map.map_back(at..at + 5)], "Silva");
     }
 }

@@ -11,6 +11,8 @@ use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::timeline::{Edit, OffsetMap};
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
 pub struct PronunciationRule {
     pub id: String,
@@ -46,20 +48,36 @@ fn default_enabled() -> bool {
 ///   the earlier rule wins.
 /// - Every rule matches against the original text only, so a replacement is
 ///   never rewritten again by another rule (or by itself).
+#[cfg(test)]
 pub fn apply(text: &str, rules: &[PronunciationRule]) -> String {
+    apply_mapped(text, rules).0
+}
+
+/// [`apply`] with the map from the output back to `text`: each match is one
+/// edit, so a replacement read as several words maps back to the term.
+pub fn apply_mapped(text: &str, rules: &[PronunciationRule]) -> (String, OffsetMap) {
     let matches = find_matches(text, rules);
     if matches.is_empty() {
-        return text.to_string();
+        return (text.to_string(), OffsetMap::identity(text.len()));
     }
     let mut output = String::with_capacity(text.len());
+    let mut edits = Vec::with_capacity(matches.len());
     let mut cursor = 0;
     for (start, end, replacement) in matches {
         output.push_str(&text[cursor..start]);
+        let at = output.len();
         output.push_str(replacement);
+        edits.push(Edit {
+            src: start..end,
+            dst: at..output.len(),
+        });
         cursor = end;
     }
     output.push_str(&text[cursor..]);
-    output
+    // Matches are ordered and disjoint, so the edits always form a map.
+    let map = OffsetMap::from_edits(text.len(), output.len(), edits)
+        .unwrap_or_else(|_| OffsetMap::whole(text.len(), output.len()));
+    (output, map)
 }
 
 /// Byte spans of `text` that [`apply`] would replace, in order.

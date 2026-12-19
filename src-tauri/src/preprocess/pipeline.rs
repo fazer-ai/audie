@@ -23,7 +23,8 @@ use std::time::{Duration, Instant};
 
 use super::cancel::CancelToken;
 use crate::language::Segment;
-use crate::text_rules::{apply_text_rules_by_language, TextRules};
+use crate::text_rules::{apply_text_rules_mapped, TextRules};
+use crate::timeline::SpokenRun;
 
 /// Rewrites one chunk of text for reading aloud. Implementations return
 /// promptly once `cancel` is cancelled.
@@ -57,6 +58,15 @@ pub struct PreparedChunk {
     /// Text handed to the engine (preprocessed or original, after text
     /// rules), in runs, each in its language.
     pub segments: Vec<Segment>,
+    /// For each run of `segments`, where it is in the chunk's text after
+    /// the LLM and how its spoken text maps back there. No maps when the
+    /// LLM rewrote the chunk: its words are not the chunk's.
+    // Read by the timeline builder, which places the words of the chunk.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub spoken: Vec<SpokenRun>,
+    /// The LLM rewrote the chunk (now or from the cache).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub rewritten: bool,
     pub outcome: PreprocessOutcome,
     pub preprocess_ms: u64,
 }
@@ -903,10 +913,21 @@ pub fn prepare_chunk(
             }
         }
     };
-    let segments = apply_text_rules_by_language(&text, rules);
+    let (segments, mut spoken) = apply_text_rules_mapped(&text, rules);
+    let rewritten = matches!(
+        outcome,
+        PreprocessOutcome::Rewritten | PreprocessOutcome::Cached
+    );
+    if rewritten {
+        for run in &mut spoken {
+            run.map = None;
+        }
+    }
     PreparedChunk {
         index,
         segments,
+        spoken,
+        rewritten,
         outcome,
         preprocess_ms: started.elapsed().as_millis() as u64,
     }
@@ -1638,6 +1659,41 @@ mod tests {
         assert_eq!(fell_back.text(), "falha em cinquenta por cento");
         let off = prepare_chunk(2, "em 50%", None, &rules, &CancelToken::new());
         assert_eq!(off.text(), "em cinquenta por cento");
+    }
+
+    /// A chunk the LLM rewrote is marked, now and from the cache, and has
+    /// no maps: its words are not the chunk's. Without the LLM, or when it
+    /// fails, the maps are there.
+    #[test]
+    fn the_llm_marks_the_chunk_rewritten() {
+        let pre = Remembering::default();
+        let rules = TextRules::none();
+        let prepare = |pre: Option<&dyn TextPreprocessor>, text: &str| {
+            prepare_chunk(0, text, pre, &rules, &CancelToken::new())
+        };
+        for chunk in [
+            prepare(Some(&pre), "um dois"),
+            prepare(Some(&pre), "um dois"),
+        ] {
+            assert!(chunk.rewritten, "{:?}", chunk.outcome);
+            assert_eq!(chunk.spoken.len(), 1);
+            assert_eq!(chunk.spoken[0].source, 0.."UM DOIS".len());
+            assert!(chunk.spoken[0].map.is_none());
+        }
+        assert_eq!(pre.calls.load(Ordering::SeqCst), 1);
+
+        let plain = prepare(None, "um dois");
+        assert!(!plain.rewritten);
+        assert_eq!(
+            plain.spoken[0].map,
+            Some(crate::timeline::OffsetMap::identity(7))
+        );
+
+        let mut failing = Upper::new();
+        failing.fail_on = Some("x");
+        let fell_back = prepare(Some(&failing), "x y");
+        assert!(!fell_back.rewritten);
+        assert!(fell_back.spoken[0].map.is_some());
     }
 
     #[test]
