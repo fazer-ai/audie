@@ -103,6 +103,10 @@ const settingUpdaters: {
     commands.changeTextNormalizerSetting(value as boolean),
   show_close_button: (value) =>
     commands.changeShowCloseButtonSetting(value as boolean),
+  word_highlight: (value) =>
+    commands.changeWordHighlightSetting(value as boolean),
+  reading_window_mode: (value) =>
+    commands.changeReadingWindowModeSetting(value as string),
 };
 
 export const useSettingsStore = create<SettingsStore>()(

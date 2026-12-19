@@ -238,6 +238,25 @@ async changeTextNormalizerSetting(enabled: boolean) : Promise<Result<null, strin
     else return { status: "error", error: e  as any };
 }
 },
+async changeWordHighlightSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_word_highlight_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Refuses an unknown mode and `auto_long` on Windows.
+ */
+async changeReadingWindowModeSetting(mode: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_reading_window_mode_setting", { mode }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * Start key recording mode
  */
@@ -979,7 +998,16 @@ text_normalizer_enabled?: boolean; llm_preprocess?: LlmPreprocessSettings;
  * Keep LLM preprocessing results on disk, so reading the same text
  * again does not call the LLM (see `preprocess::cache`).
  */
-preprocess_cache_enabled?: boolean }
+preprocess_cache_enabled?: boolean; 
+/**
+ * Highlight the word being read, besides the sentence. The backend
+ * times the words either way, so the history has them.
+ */
+word_highlight?: boolean; 
+/**
+ * When the reading window opens.
+ */
+reading_window_mode?: ReadingWindowMode }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 /**
  * Audio format requested from the server.
@@ -1209,6 +1237,12 @@ display_text: string;
  * word on a restart.
  */
 spoken_from: number; word_highlight: boolean }
+/**
+ * When the reading window opens: only when asked for, kept open between
+ * reads once opened, or by itself for a long text. `AutoLong` is not
+ * offered on Windows.
+ */
+export type ReadingWindowMode = "manual" | "keep_open" | "auto_long"
 /**
  * What the settings screen sends to save or test a config.
  */
