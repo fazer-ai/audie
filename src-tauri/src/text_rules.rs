@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::language::{self, Lang, ReadLanguages, Segment};
 use crate::pronunciation::{self, PronunciationRule};
+use crate::timeline::align::map_spoken;
+use crate::timeline::{OffsetMap, SpokenRun};
 
 /// The rules of one read.
 #[derive(Debug, Clone)]
@@ -90,7 +92,17 @@ pub fn apply_text_rules(text: &str, rules: &TextRules) -> String {
 /// The runs of one chunk, each in its language (see [`language::segments`]),
 /// with the text the engine will speak: spelled out by the run's language
 /// normalizer, then rewritten by the dictionary.
+#[cfg(test)]
 pub fn apply_text_rules_by_language(text: &str, rules: &TextRules) -> Vec<Segment> {
+    apply_text_rules_mapped(text, rules).0
+}
+
+/// [`apply_text_rules_by_language`] with, for each run, where it is in
+/// `text` and the map from its spoken text back there (see [`SpokenRun`]).
+/// The map is the normalizer's and the dictionary's composed. A
+/// normalizer map that does not check out is replaced by an alignment of
+/// the two texts, or by one edit for the whole run.
+pub fn apply_text_rules_mapped(text: &str, rules: &TextRules) -> (Vec<Segment>, Vec<SpokenRun>) {
     let runs = {
         let mut last = rules
             .last_language
@@ -101,23 +113,36 @@ pub fn apply_text_rules_by_language(text: &str, rules: &TextRules) -> Vec<Segmen
         *last = Some(after);
         runs
     };
-    runs.into_iter()
-        .map(|segment| Segment {
-            text: apply_to_run(&segment.text, segment.lang, rules),
+    let mut segments = Vec::with_capacity(runs.len());
+    let mut spoken = Vec::with_capacity(runs.len());
+    let mut at = 0;
+    for segment in runs {
+        let source = at..at + segment.text.len();
+        at = source.end;
+        let (out, map) = apply_to_run(&segment.text, segment.lang, rules);
+        // The runs put together are the chunk: a run that is not where the
+        // sum of the lengths puts it cannot be placed.
+        let placed = text.get(source.clone()) == Some(segment.text.as_str());
+        spoken.push(SpokenRun {
+            source,
+            map: placed.then_some(map),
+        });
+        segments.push(Segment {
+            text: out,
             lang: segment.lang,
-        })
-        .collect()
+        });
+    }
+    (segments, spoken)
 }
 
-fn apply_to_run(text: &str, lang: Lang, rules: &TextRules) -> String {
-    let normalized;
+fn apply_to_run(text: &str, lang: Lang, rules: &TextRules) -> (String, OffsetMap) {
     let normalizer = crate::normalizer::for_language(lang).filter(|_| rules.normalize);
-    let text = if let Some(normalizer) = normalizer {
+    let (text, normalized_map) = if let Some(normalizer) = normalizer {
         // The dictionary's terms are shielded: they still count as the
         // words around a match ("às 14h30" is a clock time), but reach the
         // dictionary exactly as written.
         let spans = pronunciation::match_spans(text, &rules.dictionary);
-        normalized = normalizer.normalize(text, &spans);
+        let (normalized, recorded) = normalizer.normalize_mapped(text, &spans);
         if normalized != text {
             log::debug!(
                 "{} normalizer rewrote {} chars into {} chars (read {})",
@@ -127,14 +152,15 @@ fn apply_to_run(text: &str, lang: Lang, rules: &TextRules) -> String {
                 rules.request_id
             );
         }
-        normalized.as_str()
+        let map = map_spoken(text, &normalized, recorded);
+        (normalized, map)
     } else {
-        text
+        (text.to_string(), OffsetMap::identity(text.len()))
     };
     if rules.dictionary.is_empty() {
-        return text.to_string();
+        return (text, normalized_map);
     }
-    let output = pronunciation::apply(text, &rules.dictionary);
+    let (output, dictionary_map) = pronunciation::apply_mapped(&text, &rules.dictionary);
     if output != text {
         log::debug!(
             "Pronunciation dictionary rewrote {} chars into {} chars (read {})",
@@ -143,12 +169,12 @@ fn apply_to_run(text: &str, lang: Lang, rules: &TextRules) -> String {
             rules.request_id
         );
     }
-    output
+    (output, normalized_map.then(&dictionary_map))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_text_rules, TextRules};
+    use super::{apply_text_rules, apply_text_rules_mapped, TextRules};
     use crate::pronunciation::PronunciationRule;
 
     fn rule(term: &str, replacement: &str) -> PronunciationRule {
@@ -286,5 +312,153 @@ mod tests {
             apply_text_rules("Custa R$ 5 ou R$ 6", &rules),
             "Custa cinco pila ou seis reais"
         );
+    }
+
+    /// Each word the engine speaks, with the stretch of `text` it maps back
+    /// to. Checks that every run's map describes its text.
+    fn words_back(text: &str, rules: &TextRules) -> (String, Vec<(String, String)>) {
+        let (segments, spoken) = apply_text_rules_mapped(text, rules);
+        assert_eq!(segments.len(), spoken.len());
+        let mut words = Vec::new();
+        let mut said = String::new();
+        for (segment, run) in segments.iter().zip(&spoken) {
+            let map = run.map.as_ref().expect("a map for the run");
+            let source = &text[run.source.clone()];
+            assert!(map.verify(source, &segment.text), "{source:?}");
+            said.push_str(&segment.text);
+            let spoken = segment.text.as_str();
+            let mut start = None;
+            for (i, c) in spoken.char_indices().chain([(spoken.len(), ' ')]) {
+                match (c.is_alphanumeric(), start) {
+                    (true, None) => start = Some(i),
+                    (false, Some(s)) => {
+                        let back = map.map_back(s..i);
+                        let back = run.source.start + back.start..run.source.start + back.end;
+                        words.push((spoken[s..i].to_string(), text[back].to_string()));
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (said, words)
+    }
+
+    fn blocks_of(words: &[(String, String)], block: &str) -> Vec<String> {
+        words
+            .iter()
+            .filter(|(_, back)| back == block)
+            .map(|(word, _)| word.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_year_spoken_as_six_words_is_one_block() {
+        let rules = TextRules::none().normalizing_pt_br(true);
+        let (said, words) = words_back("Em 2026 vamos.", &rules);
+        assert_eq!(said, "Em dois mil e vinte e seis vamos.");
+        assert_eq!(
+            blocks_of(&words, "2026"),
+            ["dois", "mil", "e", "vinte", "e", "seis"]
+        );
+        assert_eq!(blocks_of(&words, "Em"), ["Em"]);
+        assert_eq!(blocks_of(&words, "vamos"), ["vamos"]);
+    }
+
+    #[test]
+    fn an_amount_is_one_block_with_its_currency() {
+        let rules = TextRules::none().normalizing_pt_br(true);
+        let (said, words) = words_back("Custa R$ 15,90.", &rules);
+        assert_eq!(said, "Custa quinze reais e noventa centavos.");
+        assert_eq!(
+            blocks_of(&words, "R$ 15,90"),
+            ["quinze", "reais", "e", "noventa", "centavos"]
+        );
+    }
+
+    #[test]
+    fn an_abbreviation_and_a_clock_time_with_its_cue_are_blocks() {
+        let rules = TextRules::none().normalizing_pt_br(true);
+        let (said, words) = words_back("O Dr. Silva chegou às 14h30.", &rules);
+        assert_eq!(said, "O doutor Silva chegou às catorze e trinta.");
+        assert_eq!(blocks_of(&words, "Dr."), ["doutor"]);
+        assert_eq!(
+            blocks_of(&words, "às 14h30"),
+            ["às", "catorze", "e", "trinta"]
+        );
+        assert_eq!(blocks_of(&words, "Silva"), ["Silva"]);
+        assert_eq!(blocks_of(&words, "chegou"), ["chegou"]);
+    }
+
+    #[test]
+    fn a_spelled_acronym_is_one_block() {
+        let rules = TextRules::none().normalizing_pt_br(true);
+        let (said, words) = words_back("O IBGE divulgou.", &rules);
+        assert_eq!(said, "O i bê gê é divulgou.");
+        assert_eq!(blocks_of(&words, "IBGE"), ["i", "bê", "gê", "é"]);
+    }
+
+    #[test]
+    fn a_date_is_one_block() {
+        let rules = TextRules::none().normalizing_pt_br(true);
+        let (said, words) = words_back("Desde 27/11/2026.", &rules);
+        assert_eq!(
+            said,
+            "Desde vinte e sete de novembro de dois mil e vinte e seis."
+        );
+        assert_eq!(
+            blocks_of(&words, "27/11/2026").join(" "),
+            "vinte e sete de novembro de dois mil e vinte e seis"
+        );
+        assert_eq!(blocks_of(&words, "Desde"), ["Desde"]);
+    }
+
+    #[test]
+    fn a_dictionary_term_is_one_block() {
+        let rule = rule("fazer.ai", "fazer ponto ei ai");
+        for normalize in [false, true] {
+            let rules = TextRules::new(1, vec![rule.clone()]).normalizing_pt_br(normalize);
+            let (said, words) = words_back("Veja o fazer.ai hoje.", &rules);
+            assert_eq!(said, "Veja o fazer ponto ei ai hoje.");
+            assert_eq!(
+                blocks_of(&words, "fazer.ai"),
+                ["fazer", "ponto", "ei", "ai"]
+            );
+            assert_eq!(blocks_of(&words, "hoje"), ["hoje"]);
+        }
+    }
+
+    /// The normalizer and the dictionary compose: the dictionary rewrites
+    /// a term the normalizer left alone, in the same run.
+    #[test]
+    fn the_normalizer_and_the_dictionary_maps_compose() {
+        let rules = TextRules::new(1, vec![rule("IBGE", "instituto")]).normalizing_pt_br(true);
+        let (said, words) = words_back("O IBGE cobra R$ 10 em 2026.", &rules);
+        assert_eq!(
+            said,
+            "O instituto cobra dez reais em dois mil e vinte e seis."
+        );
+        assert_eq!(blocks_of(&words, "IBGE"), ["instituto"]);
+        assert_eq!(blocks_of(&words, "R$ 10"), ["dez", "reais"]);
+        assert_eq!(blocks_of(&words, "2026").len(), 6);
+    }
+
+    /// Each run knows where it is in the chunk, and its map is its own.
+    #[test]
+    fn each_run_is_placed_in_the_chunk() {
+        use crate::language::{Lang, ReadLanguages};
+        let text = "Custa R$ 10. Please check the API before you leave at 5.";
+        let rules = TextRules::none().reading(ReadLanguages::pair(Lang::PtBr, Lang::EnUs), true);
+        let (segments, spoken) = apply_text_rules_mapped(text, &rules);
+        assert_eq!(segments.len(), 2);
+        assert_eq!(spoken[0].source.start, 0);
+        assert_eq!(spoken[0].source.end, spoken[1].source.start);
+        assert_eq!(spoken[1].source.end, text.len());
+        assert!(spoken[1].map.as_ref().unwrap().is_identity());
+        // A fresh read: the rules remember the language a read ended in.
+        let rules = TextRules::none().reading(ReadLanguages::pair(Lang::PtBr, Lang::EnUs), true);
+        let (_, words) = words_back(text, &rules);
+        assert_eq!(blocks_of(&words, "R$ 10"), ["dez", "reais"]);
+        assert_eq!(blocks_of(&words, "5"), ["5"]);
     }
 }

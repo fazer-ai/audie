@@ -6,6 +6,7 @@
 //! units in everything that leaves the process (events, the history file),
 //! converted by [`Utf16Index`].
 
+pub mod align;
 pub mod offset_map;
 pub mod utf16;
 
