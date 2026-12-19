@@ -255,52 +255,99 @@ pub fn selection_for_shortcut(
     }
 }
 
-/// Fallback: trigger Cmd+C and read clipboard while restoring original content.
+/// How long the Cmd+C fallback waits for the app to put the copied
+/// selection on the clipboard.
+#[cfg(target_os = "macos")]
+const COPY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The general pasteboard's change count, which macOS increments on every
+/// clipboard write.
+#[cfg(target_os = "macos")]
+fn clipboard_change_count() -> isize {
+    objc2_app_kit::NSPasteboard::generalPasteboard().changeCount()
+}
+
+/// Fallback: send Cmd+C and read the clipboard once its change count moves.
+/// Nothing is written before the copy, so a copy that fails leaves the
+/// clipboard as it was. The previous text is put back only when the copy
+/// changed the clipboard.
 #[cfg(target_os = "macos")]
 fn copy_selection_with_cmd_c(app: &AppHandle) -> Option<String> {
     let clipboard = app.clipboard();
-    let previous_clipboard = clipboard.read_text().ok();
-    let restore_clipboard = |value: Option<String>| {
-        let restore_value = value.unwrap_or_default();
-        let _ = clipboard.write_text(restore_value);
-    };
+    let previous = clipboard.read_text().ok();
+    copy_by_change_count(
+        COPY_TIMEOUT,
+        clipboard_change_count,
+        || {
+            use crate::input::{send_copy_ctrl_c, EnigoState};
+            let Some(enigo_state) = app.try_state::<EnigoState>() else {
+                return false;
+            };
+            let Ok(mut enigo) = enigo_state.0.lock() else {
+                return false;
+            };
+            send_copy_ctrl_c(&mut enigo).is_ok()
+        },
+        || clipboard.read_text().ok(),
+        || {
+            if let Some(previous) = previous {
+                let _ = clipboard.write_text(previous);
+            }
+        },
+    )
+}
 
-    // Use a sentinel so we can reliably tell whether copy actually produced text.
-    let sentinel = selection_probe(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .ok()
-            .map(|d| d.as_millis())
-            .unwrap_or_default(),
-    );
-    let _ = clipboard.write_text(&sentinel);
-
-    {
-        use crate::input::{send_copy_ctrl_c, EnigoState};
-        let enigo_state = app.try_state::<EnigoState>()?;
-        let mut enigo = enigo_state.0.lock().ok()?;
-        if send_copy_ctrl_c(&mut enigo).is_err() {
-            restore_clipboard(previous_clipboard);
+/// The copy fallback's logic, apart from the clipboard: records the change
+/// count, sends the copy, then polls until the count moves and the clipboard
+/// holds text (apps often clear the clipboard before writing to it), or
+/// `timeout` passes. `restore` runs only if the count moved, so a copy that
+/// changed nothing leaves the clipboard alone.
+#[cfg(any(target_os = "macos", test))]
+fn copy_by_change_count(
+    timeout: std::time::Duration,
+    mut change_count: impl FnMut() -> isize,
+    send_copy: impl FnOnce() -> bool,
+    mut read_text: impl FnMut() -> Option<String>,
+    restore: impl FnOnce(),
+) -> Option<String> {
+    let before = change_count();
+    if !send_copy() {
+        return None;
+    }
+    let copied = poll_until(timeout, || {
+        if change_count() == before {
             return None;
         }
+        let text = read_text()?;
+        let text = text.trim();
+        (!text.is_empty()).then(|| text.to_string())
+    });
+    if change_count() != before {
+        restore();
     }
+    copied
+}
 
-    std::thread::sleep(std::time::Duration::from_millis(120));
-    let copied_text = clipboard.read_text().ok();
-
-    restore_clipboard(previous_clipboard);
-
-    let copied = copied_text?.trim().to_string();
-    if copied.is_empty() || copied == sentinel {
-        None
-    } else {
-        Some(copied)
+/// Calls `f` every 10 ms until it returns `Some`, or returns `None` once
+/// `timeout` has passed.
+#[cfg(any(target_os = "macos", test))]
+fn poll_until<T>(timeout: std::time::Duration, mut f: impl FnMut() -> Option<T>) -> Option<T> {
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if let Some(value) = f() {
+            return Some(value);
+        }
+        if std::time::Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
 /// Text put on the clipboard before the copy keystroke, to tell whether the
 /// copy produced anything. Clipboard history apps can keep it, so it names the
 /// app.
+#[cfg(not(target_os = "macos"))]
 fn selection_probe(millis: u128) -> String {
     format!("__FAZER_AI_READER_SELECTION_PROBE_{millis}__")
 }
@@ -687,7 +734,7 @@ mod macos_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "macos")))]
 mod probe_tests {
     /// The probe sits on the clipboard for a moment, so clipboard history
     /// apps keep it: it must carry the app's name, not Parrot's.
@@ -696,5 +743,96 @@ mod probe_tests {
         let probe = super::selection_probe(1234);
         assert_eq!(probe, "__FAZER_AI_READER_SELECTION_PROBE_1234__");
         assert!(!probe.to_lowercase().contains("parrot"));
+    }
+}
+
+#[cfg(test)]
+mod copy_fallback_tests {
+    use super::{copy_by_change_count, poll_until};
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn poll_until_returns_the_first_value() {
+        let mut calls = 0;
+        let value = poll_until(Duration::from_millis(500), || {
+            calls += 1;
+            (calls == 3).then_some("text")
+        });
+        assert_eq!(value, Some("text"));
+        assert_eq!(calls, 3);
+    }
+
+    #[test]
+    fn a_copy_that_changes_the_clipboard_is_read_and_restored() {
+        let count = Cell::new(7);
+        let reads = Cell::new(0);
+        let restored = Cell::new(false);
+        let copied = copy_by_change_count(
+            Duration::from_millis(500),
+            || count.get(),
+            || {
+                count.set(count.get() + 1);
+                true
+            },
+            || {
+                reads.set(reads.get() + 1);
+                // The app cleared the clipboard first: no text yet.
+                (reads.get() > 1).then(|| "  selected text \n".to_string())
+            },
+            || restored.set(true),
+        );
+        assert_eq!(copied, Some("selected text".into()));
+        assert_eq!(reads.get(), 2);
+        assert!(restored.get());
+    }
+
+    #[test]
+    fn a_copy_that_changes_nothing_times_out_without_restoring() {
+        let timeout = Duration::from_millis(60);
+        let started = Instant::now();
+        let restored = Cell::new(false);
+        let copied = copy_by_change_count(
+            timeout,
+            || 7,
+            || true,
+            || panic!("the clipboard must not be read when its count did not move"),
+            || restored.set(true),
+        );
+        assert_eq!(copied, None);
+        assert!(started.elapsed() >= timeout);
+        assert!(!restored.get());
+    }
+
+    #[test]
+    fn a_change_without_text_times_out_and_still_restores() {
+        let count = Cell::new(7);
+        let restored = Cell::new(false);
+        let copied = copy_by_change_count(
+            Duration::from_millis(60),
+            || count.get(),
+            || {
+                count.set(8);
+                true
+            },
+            || Some("   ".into()),
+            || restored.set(true),
+        );
+        assert_eq!(copied, None);
+        assert!(restored.get());
+    }
+
+    #[test]
+    fn a_copy_keystroke_that_fails_does_not_wait_or_restore() {
+        let started = Instant::now();
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || 7,
+            || false,
+            || panic!("nothing to read when the copy was never sent"),
+            || panic!("nothing to restore when the copy was never sent"),
+        );
+        assert_eq!(copied, None);
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }
