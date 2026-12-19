@@ -376,6 +376,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         shortcut::change_text_normalizer_setting,
         shortcut::change_word_highlight_setting,
         shortcut::change_reading_window_mode_setting,
+        shortcut::change_word_highlight_style_setting,
+        shortcut::change_word_highlight_color_setting,
         shortcut::handy_keys::start_handy_keys_recording,
         shortcut::handy_keys::stop_handy_keys_recording,
         trigger_update_check,

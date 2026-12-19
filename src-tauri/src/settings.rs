@@ -177,6 +177,53 @@ impl ReadingWindowMode {
     }
 }
 
+/// How the word being read is lit: underlined, or filled like a
+/// highlighter pen.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum WordHighlightStyle {
+    #[default]
+    Underline,
+    Marker,
+}
+
+/// The color of the word highlight, from a fixed palette. Each color has
+/// its values per surface in `src/lib/reading/highlightStyle.ts`, chosen
+/// so the text on a marker fill keeps 4.5:1. A free color could not
+/// promise that.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum WordHighlightColor {
+    #[default]
+    Blue,
+    Yellow,
+    Green,
+    Pink,
+    Orange,
+    Purple,
+}
+
+/// Parse a UI value of a snake_case settings enum, refusing an unknown one.
+fn enum_from_setting_value<T: serde::de::DeserializeOwned>(
+    value: &str,
+    what: &str,
+) -> Result<T, String> {
+    serde_json::from_value(Value::String(value.to_string()))
+        .map_err(|_| format!("Invalid {what}: {value}"))
+}
+
+impl WordHighlightStyle {
+    pub fn from_setting_value(value: &str) -> Result<Self, String> {
+        enum_from_setting_value(value, "word highlight style")
+    }
+}
+
+impl WordHighlightColor {
+    pub fn from_setting_value(value: &str) -> Result<Self, String> {
+        enum_from_setting_value(value, "word highlight color")
+    }
+}
+
 impl ModelUnloadTimeout {
     /// Parse a UI or stored timeout value.
     ///
@@ -618,6 +665,12 @@ pub struct AppSettings {
     /// When the reading window opens.
     #[serde(default)]
     pub reading_window_mode: ReadingWindowMode,
+    /// How the word being read is lit.
+    #[serde(default)]
+    pub word_highlight_style: WordHighlightStyle,
+    /// The color of the word highlight.
+    #[serde(default)]
+    pub word_highlight_color: WordHighlightColor,
 }
 
 fn default_word_highlight() -> bool {
@@ -865,6 +918,8 @@ pub fn get_default_settings() -> AppSettings {
         preprocess_cache_enabled: default_preprocess_cache_enabled(),
         word_highlight: default_word_highlight(),
         reading_window_mode: ReadingWindowMode::default(),
+        word_highlight_style: WordHighlightStyle::default(),
+        word_highlight_color: WordHighlightColor::default(),
         show_close_button: default_show_close_button(),
     }
 }
@@ -1850,6 +1905,92 @@ mod tests {
         } else {
             assert_eq!(auto_long.unwrap(), ReadingWindowMode::AutoLong);
         }
+    }
+
+    const HIGHLIGHT_COLORS: [(WordHighlightColor, &str); 6] = [
+        (WordHighlightColor::Blue, "blue"),
+        (WordHighlightColor::Yellow, "yellow"),
+        (WordHighlightColor::Green, "green"),
+        (WordHighlightColor::Pink, "pink"),
+        (WordHighlightColor::Orange, "orange"),
+        (WordHighlightColor::Purple, "purple"),
+    ];
+
+    #[test]
+    fn the_highlight_look_defaults_to_a_blue_underline() {
+        let defaults = get_default_settings();
+        assert_eq!(defaults.word_highlight_style, WordHighlightStyle::Underline);
+        assert_eq!(defaults.word_highlight_color, WordHighlightColor::Blue);
+        // A file from before these settings gets the same defaults.
+        let mut stored = stored_defaults();
+        let fields = stored.as_object_mut().unwrap();
+        fields.remove("word_highlight_style");
+        fields.remove("word_highlight_color");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(!repaired);
+        assert_eq!(settings.word_highlight_style, WordHighlightStyle::Underline);
+        assert_eq!(settings.word_highlight_color, WordHighlightColor::Blue);
+    }
+
+    #[test]
+    fn the_highlight_look_round_trips_with_its_wire_names() {
+        for (style, style_wire) in [
+            (WordHighlightStyle::Underline, "underline"),
+            (WordHighlightStyle::Marker, "marker"),
+        ] {
+            for (color, color_wire) in HIGHLIGHT_COLORS {
+                let mut stored = stored_defaults();
+                stored["word_highlight_style"] = serde_json::json!(style_wire);
+                stored["word_highlight_color"] = serde_json::json!(color_wire);
+                let (settings, repaired) = parse_settings(&stored);
+                assert!(!repaired);
+                assert_eq!(settings.word_highlight_style, style);
+                assert_eq!(settings.word_highlight_color, color);
+                let saved = merge_into_stored(Some(stored), &settings);
+                assert_eq!(saved["word_highlight_style"], style_wire);
+                assert_eq!(saved["word_highlight_color"], color_wire);
+            }
+        }
+    }
+
+    #[test]
+    fn an_invalid_highlight_look_resets_alone() {
+        let mut stored = stored_defaults();
+        stored["tts_speed"] = serde_json::json!(1.5);
+        stored["word_highlight"] = serde_json::json!(false);
+        stored["word_highlight_style"] = serde_json::json!("glow");
+        stored["word_highlight_color"] = serde_json::json!("pink");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert_eq!(settings.word_highlight_style, WordHighlightStyle::Underline);
+        assert_eq!(settings.word_highlight_color, WordHighlightColor::Pink);
+        assert!(!settings.word_highlight);
+        assert_eq!(settings.tts_speed, 1.5);
+
+        // A free color, as a file edited by hand might carry.
+        stored["word_highlight_style"] = serde_json::json!("marker");
+        stored["word_highlight_color"] = serde_json::json!("#ff00ff");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert_eq!(settings.word_highlight_style, WordHighlightStyle::Marker);
+        assert_eq!(settings.word_highlight_color, WordHighlightColor::Blue);
+        assert!(!settings.word_highlight);
+        assert_eq!(settings.tts_speed, 1.5);
+    }
+
+    #[test]
+    fn the_highlight_look_command_values_are_checked() {
+        assert_eq!(
+            WordHighlightStyle::from_setting_value("marker").unwrap(),
+            WordHighlightStyle::Marker
+        );
+        assert!(WordHighlightStyle::from_setting_value("Marker").is_err());
+        assert!(WordHighlightStyle::from_setting_value("").is_err());
+        for (color, wire) in HIGHLIGHT_COLORS {
+            assert_eq!(WordHighlightColor::from_setting_value(wire).unwrap(), color);
+        }
+        assert!(WordHighlightColor::from_setting_value("red").is_err());
+        assert!(WordHighlightColor::from_setting_value("#409cff").is_err());
     }
 
     #[test]

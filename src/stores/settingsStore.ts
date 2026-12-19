@@ -107,6 +107,10 @@ const settingUpdaters: {
     commands.changeWordHighlightSetting(value as boolean),
   reading_window_mode: (value) =>
     commands.changeReadingWindowModeSetting(value as string),
+  word_highlight_style: (value) =>
+    commands.changeWordHighlightStyleSetting(value as string),
+  word_highlight_color: (value) =>
+    commands.changeWordHighlightColorSetting(value as string),
 };
 
 export const useSettingsStore = create<SettingsStore>()(

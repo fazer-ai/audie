@@ -1,10 +1,12 @@
 /* Lit text of a read. Each view sets the variables for its surface. The
    defaults fit a dark surface, like the overlay's. */
 
+/* Text and fill colors change at once, never through a fade: a word that
+   leaves or enters the marker swaps light text on the sentence for dark
+   text on a bright fill, and a fade between them passes through a moment
+   where both have the same brightness. */
 .hl-text {
   transition:
-    background-color 120ms ease-out,
-    color 120ms ease-out,
     opacity 200ms ease-out,
     text-decoration-color 120ms ease-out;
 }
@@ -26,26 +28,43 @@
   text-underline-offset: 3px;
 }
 
-/* Timed by the engine: full text color and the brand blue underneath. */
+/* The colors below come from the variables HighlightedText sets on its
+   root for the chosen palette color and surface (see
+   src/lib/reading/highlightStyle.ts). The fallbacks are the brand blue
+   underline of a dark surface. */
+
+/* Timed by the engine: full text color and the color underneath. */
 .hl-word-engine {
   color: var(--reading-word-color, #ffffff);
-  text-decoration-color: var(--color-logo-primary);
+  text-decoration-color: var(--hl-underline, #409cff);
 }
 
 /* Estimated: a fainter underline and no change of color, since the
-   timing is a guess. */
+   timing is a guess. The variable is already translucent (rgba), so no
+   color-mix() is needed, which the WebKit of macOS 13.0 lacks. */
 .hl-word-estimated {
-  /* The token's channels, where a view sets them (the overlay does), for a
-     WebKit without color-mix() (macOS 13.0). */
-  text-decoration-color: rgb(var(--color-logo-primary-rgb) / 0.5);
+  text-decoration-color: var(--hl-underline-estimated, rgba(64, 156, 255, 0.5));
 }
 
-@supports (color: color-mix(in srgb, red 50%, transparent)) {
-  .hl-word-estimated {
-    text-decoration-color: color-mix(
-      in srgb,
-      var(--color-logo-primary) 50%,
-      transparent
-    );
-  }
+/* Marker: the word sits on a fill, like a highlighter pen. The padding
+   widens the fill past the letters and the negative margin keeps the
+   line from moving. */
+.hl-style-marker .hl-word {
+  text-decoration-line: none;
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.hl-style-marker .hl-word-engine {
+  background: var(--hl-marker);
+  color: var(--hl-marker-text);
+}
+
+/* Estimated: a lighter fill and the surface's own text color. */
+.hl-style-marker .hl-word-estimated {
+  background: var(--hl-marker-estimated);
+  color: var(--hl-marker-estimated-text);
 }

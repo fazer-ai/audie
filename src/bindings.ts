@@ -258,6 +258,30 @@ async changeReadingWindowModeSetting(mode: string) : Promise<Result<null, string
 }
 },
 /**
+ * Refuses an unknown style. Tells the open views, so the overlay changes
+ * the look of a read in progress.
+ */
+async changeWordHighlightStyleSetting(style: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_word_highlight_style_setting", { style }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Refuses a color outside the palette. Tells the open views, like the
+ * style.
+ */
+async changeWordHighlightColorSetting(color: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_word_highlight_color_setting", { color }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Start key recording mode
  */
 async startHandyKeysRecording(bindingId: string) : Promise<Result<null, string>> {
@@ -1007,7 +1031,15 @@ word_highlight?: boolean;
 /**
  * When the reading window opens.
  */
-reading_window_mode?: ReadingWindowMode }
+reading_window_mode?: ReadingWindowMode; 
+/**
+ * How the word being read is lit.
+ */
+word_highlight_style?: WordHighlightStyle; 
+/**
+ * The color of the word highlight.
+ */
+word_highlight_color?: WordHighlightColor }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 /**
  * Audio format requested from the server.
@@ -1339,6 +1371,18 @@ export type Usage = { plan?: UsagePlan | null; usedSeconds?: number; limitSecond
 origin?: string | null; communityCredit?: CommunityCredit | null; subscription?: Subscription | null; periodStart?: string | null; resetsAt?: string | null }
 export type UsagePlan = { id?: string; name?: string }
 export type Voice = { id: string; name?: string; language?: string }
+/**
+ * The color of the word highlight, from a fixed palette. Each color has
+ * its values per surface in `src/lib/reading/highlightStyle.ts`, chosen
+ * so the text on a marker fill keeps 4.5:1. A free color could not
+ * promise that.
+ */
+export type WordHighlightColor = "blue" | "yellow" | "green" | "pink" | "orange" | "purple"
+/**
+ * How the word being read is lit: underlined, or filled like a
+ * highlighter pen.
+ */
+export type WordHighlightStyle = "underline" | "marker"
 
 /** tauri-specta globals **/
 

@@ -162,7 +162,33 @@
           "autoLong": "Abrir sozinha em textos longos"
         },
         "autoLongUnavailable": "No Windows, a janela abre só quando você pede."
-      }
+      },
+      "highlightStyle": {
+        "title": "Estilo do destaque",
+        "description": "Como a palavra lida aparece: sublinhada ou sobre um fundo colorido, como um marca-texto.",
+        "options": {
+          "underline": "Sublinhado",
+          "marker": "Marca-texto"
+        }
+      },
+      "highlightColor": {
+        "title": "Cor do destaque",
+        "description": "As cores foram escolhidas para o texto continuar legível em fundo escuro e em fundo claro.",
+        "colors": {
+          "blue": "Azul",
+          "yellow": "Amarelo",
+          "green": "Verde",
+          "pink": "Rosa",
+          "orange": "Laranja",
+          "purple": "Roxo"
+        }
+      },
+      "highlightPreview": {
+        "title": "Prévia",
+        "description": "Como a palavra lida aparece na tela de leitura.",
+        "sample": "O destaque acompanha cada palavra enquanto o texto é lido em voz alta."
+      },
+      "highlightNeedsWord": "Ligue “Destacar a palavra” para mudar."
     },
     "models": {
       "title": "Modelos de voz",

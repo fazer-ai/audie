@@ -46,6 +46,8 @@ export const defaultSettings = {
   update_checks_enabled: true,
   word_highlight: true,
   reading_window_mode: "manual",
+  word_highlight_style: "underline",
+  word_highlight_color: "blue",
 };
 
 export type InvokeCall = { cmd: string; args: unknown };
