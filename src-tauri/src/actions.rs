@@ -269,8 +269,8 @@ fn clipboard_change_count() -> isize {
 
 /// Fallback: send Cmd+C and read the clipboard once its change count moves.
 /// Nothing is written before the copy, so a copy that fails leaves the
-/// clipboard as it was. The previous text is put back only when the copy
-/// changed the clipboard.
+/// clipboard as it was. When the copy changed the clipboard, the previous
+/// text is put back, or the clipboard is cleared if it held no text.
 #[cfg(target_os = "macos")]
 fn copy_selection_with_cmd_c(app: &AppHandle) -> Option<String> {
     let clipboard = app.clipboard();
@@ -290,9 +290,12 @@ fn copy_selection_with_cmd_c(app: &AppHandle) -> Option<String> {
         },
         || clipboard.read_text().ok(),
         || {
-            if let Some(previous) = previous {
-                let _ = clipboard.write_text(previous);
-            }
+            // With no text before the copy, the copied selection must not
+            // stay behind for the next paste.
+            let _ = match previous {
+                Some(previous) => clipboard.write_text(previous),
+                None => clipboard.clear(),
+            };
         },
     )
 }
@@ -301,7 +304,8 @@ fn copy_selection_with_cmd_c(app: &AppHandle) -> Option<String> {
 /// count, sends the copy, then polls until the count moves and the clipboard
 /// holds text (apps often clear the clipboard before writing to it), or
 /// `timeout` passes. `restore` runs only if the count moved, so a copy that
-/// changed nothing leaves the clipboard alone.
+/// changed nothing leaves the clipboard alone, including when the keystroke
+/// reports an error.
 #[cfg(any(target_os = "macos", test))]
 fn copy_by_change_count(
     timeout: std::time::Duration,
@@ -312,6 +316,11 @@ fn copy_by_change_count(
 ) -> Option<String> {
     let before = change_count();
     if !send_copy() {
+        // The keystroke can fail after C was already pressed (releasing
+        // Command), so the app may have copied anyway.
+        if change_count() != before {
+            restore();
+        }
         return None;
     }
     let copied = poll_until(timeout, || {
@@ -834,5 +843,24 @@ mod copy_fallback_tests {
         );
         assert_eq!(copied, None);
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_failed_keystroke_that_still_copied_restores_without_reading() {
+        let count = Cell::new(7);
+        let restored = Cell::new(false);
+        let copied = copy_by_change_count(
+            Duration::from_secs(5),
+            || count.get(),
+            || {
+                // C went through, then releasing Command failed.
+                count.set(8);
+                false
+            },
+            || panic!("a failed keystroke is not read"),
+            || restored.set(true),
+        );
+        assert_eq!(copied, None);
+        assert!(restored.get());
     }
 }
