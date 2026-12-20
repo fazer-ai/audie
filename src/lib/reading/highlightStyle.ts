@@ -180,6 +180,17 @@ export interface InPlaceColors {
   outlineOuter: string;
   /** Width of each tone of the outline, in points. */
   outlineWidth: number;
+  /**
+   * The strong marker: `solid` drawn opaque over the word, and the word
+   * drawn again on it in `ink`, in the app's own font and size (Gabriel's
+   * decision, 20/12/2026). The text being read stays selected, and a
+   * translucent fill over the selection mixes with it into a muddy tone,
+   * so the marker covers the selection and carries the text itself. When
+   * the app gives no font, or the word redrawn in it would not land on
+   * the original, the panel falls back to the translucent `fill`.
+   */
+  solid: string;
+  ink: string;
 }
 
 /**
@@ -199,6 +210,8 @@ const IN_PLACE_FILL_ALPHA = { dark: 0.35, light: 0.4 } as const;
 const IN_PLACE_UNDERLINE_THICKNESS = 3;
 const IN_PLACE_OUTLINE_WIDTH = 1;
 const IN_PLACE_OUTLINE = { inner: "#1d1d1f", outer: "#ffffff" } as const;
+/** Near black: dark text on a vivid marker, as on paper. */
+const IN_PLACE_INK = "#111114";
 
 function inPlaceColors(
   color: WordHighlightColor,
@@ -219,6 +232,10 @@ function inPlaceColors(
     outlineInner: IN_PLACE_OUTLINE.inner,
     outlineOuter: IN_PLACE_OUTLINE.outer,
     outlineWidth: IN_PLACE_OUTLINE_WIDTH,
+    // The vivid marker of the dark surface in any app: opaque, it shows on
+    // white, on black and over the selection alike.
+    solid: BASE[color].dark.marker,
+    ink: IN_PLACE_INK,
   };
 }
 

@@ -188,8 +188,9 @@ impl Platform for MacPlatform {
                 sentence,
                 tint,
                 word,
+                text,
                 window_id,
-            } => layout(&sentence, tint, word, ax::main_height()).map(|l| (l, window_id)),
+            } => layout(&sentence, tint, word, text, ax::main_height()).map(|l| (l, window_id)),
         };
         let _ = self.app.run_on_main_thread(move || {
             if let Some(mtm) = objc2::MainThreadMarker::new() {

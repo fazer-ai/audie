@@ -104,6 +104,13 @@ describe("highlight drawn in place over another app's text", () => {
         expect(colors.outlineWidth * 2).toBeLessThanOrEqual(2);
       });
 
+      test(`${color} in a ${surface} app: the word redrawn on the solid marker keeps 7:1`, () => {
+        // The strong marker covers the word and the selection under it, and
+        // the panel draws the word again on it in `ink`.
+        expect(contrast(colors.ink, colors.solid)).toBeGreaterThan(7);
+        expect(colors.solid).toBe(PALETTE[color].dark.marker);
+      });
+
       test(`${color} in a ${surface} app: fillRgba is the fill at its alpha`, () => {
         const match = colors.fillRgba.match(
           /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/,

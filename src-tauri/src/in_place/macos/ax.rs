@@ -16,7 +16,7 @@ use std::ptr;
 
 use super::super::controller::{SurfaceError, TextSurface, WindowState};
 use super::super::display_map::same_text;
-use super::super::geometry::{Bounds, Rect};
+use super::super::geometry::{Bounds, Rect, WordFont};
 use crate::timeline::Utf16Index;
 
 /// Matches the declarations in `actions.rs` (one signature per symbol).
@@ -31,6 +31,7 @@ const AX_ERROR_INVALID_ELEMENT: i32 = -25202;
 const K_AX_VALUE_CGRECT: u32 = 3;
 const K_AX_VALUE_CFRANGE: u32 = 4;
 const K_CF_NUMBER_SINT64: isize = 4;
+const K_CF_NUMBER_FLOAT64: isize = 6;
 const UTF8: u32 = 0x0800_0100;
 const K_CG_WINDOW_LIST_INCLUDING_WINDOW: u32 = 1 << 3;
 
@@ -118,6 +119,14 @@ extern "C" {
     fn CFArrayGetCount(array: CFTypeRef) -> isize;
     fn CFArrayGetValueAtIndex(array: CFTypeRef, index: isize) -> CFTypeRef;
     fn CFDictionaryGetValue(dict: CFTypeRef, key: CFTypeRef) -> CFTypeRef;
+    fn CFDictionaryGetTypeID() -> usize;
+    fn CFAttributedStringGetTypeID() -> usize;
+    fn CFAttributedStringGetLength(s: CFTypeRef) -> isize;
+    fn CFAttributedStringGetAttributes(
+        s: CFTypeRef,
+        location: isize,
+        effective: *mut CFRange,
+    ) -> CFTypeRef;
     fn CFPreferencesCopyAppValue(key: CFTypeRef, app: CFTypeRef) -> CFTypeRef;
 }
 
@@ -205,6 +214,22 @@ fn to_i64(value: &Cf) -> Option<i64> {
             value.0,
             K_CF_NUMBER_SINT64,
             &mut n as *mut i64 as *mut c_void,
+        )
+        .then_some(n)
+    }
+}
+
+/// A borrowed `CFNumber` as a float.
+fn borrowed_f64(value: CFTypeRef) -> Option<f64> {
+    unsafe {
+        if value.is_null() || CFGetTypeID(value) != CFNumberGetTypeID() {
+            return None;
+        }
+        let mut n: f64 = 0.0;
+        CFNumberGetValue(
+            value,
+            K_CF_NUMBER_FLOAT64,
+            &mut n as *mut f64 as *mut c_void,
         )
         .then_some(n)
     }
@@ -360,6 +385,46 @@ fn path_string(
     to_string(&param(element, name, &r)?).ok_or(SurfaceError::Failed)
 }
 
+/// The font of an attributed string from Accessibility, when one font runs
+/// through all of it: `AXFont`, a dictionary with `AXFontName` and
+/// `AXFontSize`.
+fn font_of(value: &Cf) -> Option<WordFont> {
+    unsafe {
+        if CFGetTypeID(value.0) != CFAttributedStringGetTypeID() {
+            return None;
+        }
+        let len = CFAttributedStringGetLength(value.0);
+        if len < 1 {
+            return None;
+        }
+        let mut run = CFRange::default();
+        let attributes = CFAttributedStringGetAttributes(value.0, 0, &mut run);
+        if attributes.is_null() || run.location != 0 || run.length < len {
+            return None;
+        }
+        let key = cf_string("AXFont");
+        let font = CFDictionaryGetValue(attributes, key.0);
+        if font.is_null() || CFGetTypeID(font) != CFDictionaryGetTypeID() {
+            return None;
+        }
+        let name_key = cf_string("AXFontName");
+        let name =
+            Cf::retain(CFDictionaryGetValue(font, name_key.0)).and_then(|n| to_string(&n))?;
+        let size_key = cf_string("AXFontSize");
+        let size = borrowed_f64(CFDictionaryGetValue(font, size_key.0))?;
+        (!name.is_empty() && size.is_finite() && size > 0.0).then_some(WordFont { name, size })
+    }
+}
+
+fn path_font(element: CFTypeRef, path: PathKind, range: Range<u32>) -> Option<WordFont> {
+    let r = path_range(element, path, range).ok()?;
+    let name = match path {
+        PathKind::Range => "AXAttributedStringForRange",
+        PathKind::Marker => "AXAttributedStringForTextMarkerRange",
+    };
+    font_of(&param(element, name, &r).ok()?)
+}
+
 /// The window number of the window an element is in.
 fn window_id(element: CFTypeRef) -> Option<u32> {
     let window = attr(element, "AXWindow")
@@ -490,6 +555,14 @@ impl TextSurface for AxSurface {
 
     fn string(&self, range: Range<u32>) -> Result<String, SurfaceError> {
         path_string(
+            self.anchor.element.0,
+            self.anchor.path,
+            self.absolute(range),
+        )
+    }
+
+    fn font(&self, range: Range<u32>) -> Option<WordFont> {
+        path_font(
             self.anchor.element.0,
             self.anchor.path,
             self.absolute(range),

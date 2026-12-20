@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use super::decide::{decide, Capture, Facts, Mode};
 use super::display_map::{same_text, SelectionText};
-use super::geometry::{group_lines, plausible, Bounds, Rect, Rgba, WordMark};
+use super::geometry::{group_lines, plausible, Bounds, Rect, Rgba, WordFont, WordMark, WordText};
 use super::palette::{self, Surface};
 use crate::settings::{WordHighlightColor, WordHighlightStyle};
 use crate::timeline::{
@@ -54,6 +54,11 @@ pub struct WindowState {
 pub trait TextSurface: Send {
     fn bounds(&self, range: Range<u32>) -> Result<Rect, SurfaceError>;
     fn string(&self, range: Range<u32>) -> Result<String, SurfaceError>;
+    /// The font of a range, when the app says and it is one font through
+    /// the range. The strong marker redraws the word in it.
+    fn font(&self, _range: Range<u32>) -> Option<WordFont> {
+        None
+    }
     /// The element's frame, its visible part and the screens.
     fn bounds_context(&self) -> Bounds;
     fn window(&self) -> WindowState;
@@ -91,6 +96,8 @@ pub enum Paint {
         /// words draws nothing.
         tint: Option<Rgba>,
         word: Option<(Rect, WordMark)>,
+        /// The word as the app has it, in its font, for the strong marker.
+        text: Option<WordText>,
         /// The panel is ordered right above this window.
         window_id: u32,
     },
@@ -167,15 +174,34 @@ impl SegmentState {
 
     /// Whether the app still holds the selected text at a display range.
     fn verify(&self, display: Range<u32>) -> Result<bool, SurfaceError> {
+        Ok(self.check(display)?.is_some())
+    }
+
+    /// The app's text at a display range when it still is the selected
+    /// text (empty for a label of the renderer, which has none), `None`
+    /// when it changed.
+    fn check(&self, display: Range<u32>) -> Result<Option<String>, SurfaceError> {
         let (Some(text), Some(surface)) = (&self.text, &self.surface) else {
-            return Ok(false);
+            return Ok(None);
         };
         let Some(raw) = text.raw_range(display) else {
-            // Nothing of the app's text to check (a label of the renderer).
-            return Ok(true);
+            return Ok(Some(String::new()));
         };
         let app = surface.string(raw.clone())?;
-        Ok(same_text(&app, text.raw_text(raw)))
+        Ok(same_text(&app, text.raw_text(raw)).then_some(app))
+    }
+
+    /// The word at a display range as the app draws it: its text and font.
+    fn word_text(&self, display: Range<u32>, app_text: String) -> Option<WordText> {
+        if app_text.trim().is_empty() {
+            return None;
+        }
+        let raw = self.text.as_ref()?.raw_range(display)?;
+        let font = self.surface.as_ref()?.font(raw)?;
+        Some(WordText {
+            text: app_text,
+            font,
+        })
     }
 }
 
@@ -189,6 +215,8 @@ struct ReadState {
     active: Option<bool>,
     last_word: Option<(u32, Range<u32>)>,
     last_word_rect: Option<Rect>,
+    /// The current word's text and font, asked once per word.
+    last_word_text: Option<WordText>,
     last_window: Option<Rect>,
     settle_until: Option<Instant>,
     hidden_since: Option<Instant>,
@@ -263,6 +291,7 @@ impl<P: Platform> Controller<P> {
                 active: None,
                 last_word: None,
                 last_word_rect: None,
+                last_word_text: None,
                 last_window: None,
                 settle_until: None,
                 hidden_since: None,
@@ -512,9 +541,12 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
         let key = (chunk.segment, word.text_start..word.text_end);
         let changed = read.last_word.as_ref() != Some(&key);
         if changed {
-            match segment.verify(key.1.clone()) {
-                Ok(true) => {}
-                Ok(false) => {
+            read.last_word_text = None;
+            match segment.check(key.1.clone()) {
+                Ok(Some(app_text)) => {
+                    read.last_word_text = segment.word_text(key.1.clone(), app_text);
+                }
+                Ok(None) => {
                     log::debug!("In-place highlight: the app's text changed under a word");
                     segment.verified = false;
                     return Frame::Fallback;
@@ -549,6 +581,7 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
     } else {
         read.last_word = None;
         read.last_word_rect = None;
+        read.last_word_text = None;
     }
 
     if read.settle_until.is_some_and(|until| now < until) {
@@ -580,6 +613,7 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
             sentence: Vec::new(),
             tint: None,
             word: word_rect.map(|(r, _source)| (r, colors.word(look.style))),
+            text: read.last_word_text.clone(),
             window_id,
         });
     }
@@ -613,6 +647,7 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
         sentence: lines,
         tint: Some(colors.sentence()),
         word: None,
+        text: None,
         window_id,
     })
 }
@@ -640,6 +675,8 @@ mod tests {
         offscreen: bool,
         gone: bool,
         replaced: Option<String>,
+        /// The app gives no font for its text.
+        no_font: bool,
     }
 
     impl Grid {
@@ -690,6 +727,13 @@ mod tests {
             let text = s.replaced.clone().unwrap_or_else(|| self.text.clone());
             let idx = Utf16Index::new(&text);
             Ok(text[idx.to_byte(range.start)..idx.to_byte(range.end)].to_string())
+        }
+
+        fn font(&self, _range: Range<u32>) -> Option<WordFont> {
+            (!self.state.lock().unwrap().no_font).then(|| WordFont {
+                name: "Menlo-Regular".into(),
+                size: 16.0,
+            })
         }
 
         fn bounds_context(&self) -> Bounds {
@@ -861,6 +905,7 @@ mod tests {
             sentence,
             tint,
             word,
+            text,
             window_id,
         }) = paint
         else {
@@ -868,11 +913,50 @@ mod tests {
         };
         // "dois" at units 3..7 of the first line.
         assert_eq!(word.unwrap().0, Rect::new(130.0, 100.0, 40.0, 16.0));
+        // With the app's text and font, for the strong marker.
+        let text = text.unwrap();
+        assert_eq!(text.text, "dois");
+        assert_eq!(text.font.name, "Menlo-Regular");
         assert_eq!(window_id, 42);
         // The word is the one highlight: the sentence is not measured.
         assert!(sentence.is_empty());
         assert!(tint.is_none());
         assert!(matches!(word.unwrap().1, WordMark::Fill { .. }));
+    }
+
+    #[test]
+    fn a_word_with_no_font_from_the_app_keeps_the_translucent_marker() {
+        let mut s = setup(Recorder::default(), true, None);
+        s.grid.state.lock().unwrap().no_font = true;
+        let paint = at(&mut s, 150, Duration::ZERO);
+        let Some(Paint::Draw { word, text, .. }) = paint else {
+            panic!("drawn: {paint:?}");
+        };
+        assert!(word.is_some());
+        assert!(text.is_none());
+    }
+
+    #[test]
+    fn the_word_text_follows_the_word_and_is_asked_once_per_word() {
+        let mut s = setup(Recorder::default(), true, None);
+        let first = at(&mut s, 50, Duration::ZERO);
+        let Some(Paint::Draw { text, .. }) = first else {
+            panic!("drawn: {first:?}");
+        };
+        assert_eq!(text.unwrap().text, "Um");
+        // The font goes away mid word: the word keeps the text it had.
+        s.grid.state.lock().unwrap().no_font = true;
+        let same = at(&mut s, 60, Duration::from_millis(30));
+        let Some(Paint::Draw { text, .. }) = same else {
+            panic!("drawn: {same:?}");
+        };
+        assert_eq!(text.unwrap().text, "Um");
+        // The next word asks again.
+        let next = at(&mut s, 150, Duration::from_millis(60));
+        let Some(Paint::Draw { text, .. }) = next else {
+            panic!("drawn: {next:?}");
+        };
+        assert!(text.is_none());
     }
 
     #[test]

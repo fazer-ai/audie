@@ -6,20 +6,132 @@
 //! then cover the highlight too, which a floating level would not do. It
 //! joins every Space and full screen apps, since the source may be in one.
 //!
+//! The strong marker is an opaque fill with the word drawn again on it,
+//! in the app's font, at the app's place: the text being read stays
+//! selected, and a translucent fill over the selection only muddies it.
+//! When the app gives no font, or the word set in it would not land on the
+//! original ([`font_fit`]), the fill stays translucent over the app's own
+//! text instead.
+//!
 //! Touched only on the main thread: the worker sends each frame with
 //! `run_on_main_thread`.
 
 use std::cell::RefCell;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2::runtime::AnyObject;
+use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSColorSpace, NSNormalWindowLevel, NSPanel,
-    NSTitlePosition, NSView, NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask,
+    NSBackingStoreType, NSBox, NSBoxType, NSColor, NSColorSpace, NSFont, NSFontAttributeName,
+    NSForegroundColorAttributeName, NSNormalWindowLevel, NSPanel, NSStringDrawing,
+    NSStringDrawingOptions, NSStringNSExtendedStringDrawing, NSTitlePosition, NSView,
+    NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask,
 };
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSAttributedStringKey, NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
-use super::super::geometry::{needs_outline, Layout, Rect, Rgba};
+use super::super::geometry::{
+    baseline, font_fit, needs_outline, solid_needs_outline, Layout, Rect, Rgba, ShapeText,
+};
+
+/// A word set in a font, ready to draw: the string, its attributes and
+/// where its baseline sits in the view.
+struct Ink {
+    text: Retained<NSString>,
+    attributes: Retained<NSDictionary<NSAttributedStringKey, AnyObject>>,
+    baseline: f64,
+}
+
+define_class!(
+    /// The word drawn again on the strong marker.
+    // SAFETY: NSView has no subclassing requirements beyond the main
+    // thread, and this class does not implement Drop.
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "FazerAiReaderMarkerText"]
+    #[ivars = RefCell<Option<Ink>>]
+    struct MarkerText;
+
+    impl MarkerText {
+        #[unsafe(method(drawRect:))]
+        fn draw_rect(&self, _dirty: NSRect) {
+            let ink = self.ivars().borrow();
+            let Some(ink) = ink.as_ref() else {
+                return;
+            };
+            let size = self.frame().size;
+            // Without `UsesLineFragmentOrigin` the rectangle's origin is
+            // the baseline of the one line.
+            let at = NSRect::new(NSPoint::new(0.0, ink.baseline), size);
+            // SAFETY: the attributes are a font and a color under their
+            // AppKit keys.
+            unsafe {
+                ink.text.drawWithRect_options_attributes_context(
+                    at,
+                    NSStringDrawingOptions::empty(),
+                    Some(&ink.attributes),
+                    None,
+                );
+            }
+        }
+    }
+);
+
+impl MarkerText {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(RefCell::new(None));
+        let frame = ns_rect(Rect::new(0.0, 0.0, 1.0, 1.0));
+        // SAFETY: NSView's designated initializer, on a fresh object.
+        unsafe { msg_send![super(this), initWithFrame: frame] }
+    }
+}
+
+/// The font of a word, from its PostScript name. A page set in the system
+/// font reports a private name that `fontWithName` may not know.
+fn ns_font(name: &str, size: f64) -> Option<Retained<NSFont>> {
+    NSFont::fontWithName_size(&NSString::from_str(name), size).or_else(|| {
+        (name.starts_with(".AppleSystemUIFont") || name.starts_with(".SFNS"))
+            .then(|| NSFont::systemFontOfSize(size))
+    })
+}
+
+fn attributes(
+    font: &NSFont,
+    color: &NSColor,
+) -> Retained<NSDictionary<NSAttributedStringKey, AnyObject>> {
+    // SAFETY: AppKit's attribute keys, statics that live for the process.
+    let keys: [&NSAttributedStringKey; 2] =
+        unsafe { [NSFontAttributeName, NSForegroundColorAttributeName] };
+    let values: [&AnyObject; 2] = [font.as_ref(), color.as_ref()];
+    NSDictionary::from_slices(&keys, &values)
+}
+
+/// The word set in the app's font, stretched to the app's width, or `None`
+/// (with the widths, for the log) when it would not land on the original.
+fn ink_for(text: &ShapeText) -> Result<Ink, String> {
+    let font = ns_font(&text.font.name, text.font.size)
+        .ok_or_else(|| format!("no font {:?}", text.font.name))?;
+    let string = NSString::from_str(&text.text);
+    let color = ns_color(text.ink);
+    // SAFETY: the attributes are a font and a color under their keys.
+    let natural = unsafe { string.sizeWithAttributes(Some(&attributes(&font, &color))) }.width;
+    let scale = font_fit(natural, text.word.w).ok_or_else(|| {
+        format!(
+            "{:?} {} {} is {natural:.1} wide, the app's word {:.1}",
+            text.text, text.font.name, text.font.size, text.word.w
+        )
+    })?;
+    let font = if (scale - 1.0).abs() > f64::EPSILON {
+        ns_font(&text.font.name, text.font.size * scale).unwrap_or(font)
+    } else {
+        font
+    };
+    let baseline = baseline(text.word.h, font.ascender(), -font.descender());
+    Ok(Ink {
+        attributes: attributes(&font, &color),
+        text: string,
+        baseline,
+    })
+}
 
 struct Painter {
     panel: Retained<NSPanel>,
@@ -27,6 +139,10 @@ struct Painter {
     boxes: Vec<Retained<NSBox>>,
     /// The outer ring of each box's outline, when it has one.
     rings: Vec<Retained<NSBox>>,
+    /// The word drawn again on each box, for the strong marker.
+    texts: Vec<Retained<MarkerText>>,
+    /// The word last set and whether it landed, to log each word once.
+    last_ink: Option<(ShapeText, bool)>,
 }
 
 thread_local! {
@@ -96,6 +212,8 @@ impl Painter {
             content,
             boxes: Vec::new(),
             rings: Vec::new(),
+            texts: Vec::new(),
+            last_ink: None,
         }
     }
 
@@ -109,24 +227,66 @@ impl Painter {
             ring.setHidden(true);
             self.content.addSubview(&ring);
             self.rings.push(ring);
+            let text = MarkerText::new(mtm);
+            text.setHidden(true);
+            self.content.addSubview(&text);
+            self.texts.push(text);
         }
         // Read at every frame: the user may change the accent color, or the
         // appearance, while a read goes on.
         let selection = selection_color();
-        for (i, (shape, ring)) in self.boxes.iter().zip(&self.rings).enumerate() {
+        for (i, ((shape, ring), text)) in self
+            .boxes
+            .iter()
+            .zip(&self.rings)
+            .zip(&self.texts)
+            .enumerate()
+        {
             match layout.shapes.get(i) {
                 Some(s) => {
-                    shape.setFrame(ns_rect(s.frame));
+                    let ink = s.text.as_ref().map(|t| (t, ink_for(t)));
+                    if let Some((t, result)) = &ink {
+                        let landed = result.is_ok();
+                        if self.last_ink.as_ref() != Some(&((*t).clone(), landed)) {
+                            match result {
+                                Ok(_) => log::debug!("In-place marker: {:?} redrawn", t.text),
+                                Err(why) => log::debug!("In-place marker: translucent, {why}"),
+                            }
+                            self.last_ink = Some(((*t).clone(), landed));
+                        }
+                    }
+                    let strong = ink.and_then(|(t, r)| r.ok().map(|ink| (t, ink)));
+                    let fill = strong.as_ref().map_or(s.color, |(t, _)| t.solid);
+                    // The opaque marker covers the word's own rectangle and
+                    // no more: padded, it would hide the punctuation and the
+                    // descenders next to the word.
+                    let frame = strong.as_ref().map_or(s.frame, |(t, _)| t.word);
+                    shape.setFrame(ns_rect(frame));
                     shape.setCornerRadius(s.radius);
-                    shape.setFillColor(&ns_color(s.color));
-                    let outline = s
-                        .outline
-                        .filter(|_| selection.is_some_and(|sel| needs_outline(s.color, sel)));
+                    shape.setFillColor(&ns_color(fill));
+                    let outline = s.outline.filter(|_| {
+                        selection.is_some_and(|sel| match strong {
+                            Some(_) => solid_needs_outline(fill, sel),
+                            None => needs_outline(fill, sel),
+                        })
+                    });
+                    match strong {
+                        Some((t, ink)) => {
+                            text.setFrame(ns_rect(t.word));
+                            *text.ivars().borrow_mut() = Some(ink);
+                            text.setNeedsDisplay(true);
+                            text.setHidden(false);
+                        }
+                        None => {
+                            *text.ivars().borrow_mut() = None;
+                            text.setHidden(true);
+                        }
+                    }
                     match outline {
                         Some(o) => {
                             shape.setBorderWidth(o.width);
                             shape.setBorderColor(&ns_color(o.inner));
-                            ring.setFrame(ns_rect(s.frame.outset(o.width, o.width)));
+                            ring.setFrame(ns_rect(frame.outset(o.width, o.width)));
                             ring.setCornerRadius(s.radius + o.width);
                             ring.setBorderWidth(o.width);
                             ring.setBorderColor(&ns_color(o.outer));
@@ -143,6 +303,7 @@ impl Painter {
                 None => {
                     shape.setHidden(true);
                     ring.setHidden(true);
+                    text.setHidden(true);
                 }
             }
         }
