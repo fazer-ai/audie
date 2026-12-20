@@ -247,3 +247,40 @@ pub fn forward(app: &AppHandle, event: ReadingEvent) {
     });
     let _ = sender.lock().unwrap_or_else(|p| p.into_inner()).send(event);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_segment_waits_for_an_anchor_still_being_looked_up() {
+        let slot: Slot = Arc::new((Mutex::new(None), Condvar::new()));
+        let filler = slot.clone();
+        let lookup = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            let (lock, ready) = &*filler;
+            *lock.lock().unwrap() = Some(CaptureKind::Copy);
+            ready.notify_all();
+        });
+        assert!(matches!(settle(&slot), CaptureKind::Copy));
+        lookup.join().unwrap();
+    }
+
+    #[test]
+    fn an_anchor_that_never_comes_counts_as_no_path() {
+        let slot: Slot = Arc::new((Mutex::new(None), Condvar::new()));
+        let started = Instant::now();
+        assert!(matches!(settle(&slot), CaptureKind::NoPath));
+        assert!(started.elapsed() >= ANCHOR_WAIT);
+    }
+
+    #[test]
+    fn a_filled_capture_is_taken_without_waiting() {
+        let started = Instant::now();
+        assert!(matches!(
+            settle(&filled(CaptureKind::Copy)),
+            CaptureKind::Copy
+        ));
+        assert!(started.elapsed() < ANCHOR_WAIT);
+    }
+}
