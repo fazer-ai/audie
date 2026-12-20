@@ -331,18 +331,14 @@ jobs:
         if: ${{ !(contains(inputs.platform, 'windows') && contains(inputs.target, 'aarch64')) }}
         run: bun install
 
-      # The x64 baseline Bun runs emulated, and Bun 1.5 reports x64 there:
-      # the native packages (the Tauri CLI, rollup) must be the ones that
-      # process loads, or `bun tauri` stops with "Cannot find native
-      # binding". Install for the architecture Bun itself reports.
+      # Two architectures load native packages here: the x64 baseline Bun,
+      # emulated, loads the Tauri CLI (Bun 1.5 reports x64 there), and the
+      # native arm64 Node that runs vite loads rollup. Installing for one
+      # CPU leaves the other with "Cannot find native binding", so install
+      # the optional packages for every CPU (still only for Windows).
       - name: install frontend dependencies (Windows ARM64)
         if: ${{ contains(inputs.platform, 'windows') && contains(inputs.target, 'aarch64') }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          cpu="$(bun -e 'console.log(process.arch)')"
-          echo "Bun runs as $cpu"
-          bun install --cpu="$cpu"
+        run: bun install --cpu="*"
 
       - name: rustup install target
         if: ${{ inputs.target != '' && !contains(inputs.target, 'x86_64-unknown-linux-gnu') && !contains(inputs.target, 'aarch64-unknown-linux-gnu') && !contains(inputs.target, 'x86_64-pc-windows-msvc') }}
