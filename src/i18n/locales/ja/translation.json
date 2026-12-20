@@ -2,7 +2,7 @@
   "tray": {
     "settings": "設定...",
     "checkUpdates": "アップデートを確認...",
-    "readingWindow": "Reading window",
+    "readingWindow": "読み上げウィンドウ",
     "copyLastText": "最新の文字起こしをコピー",
     "unloadModel": "モデルをアンロード",
     "quit": "終了"
@@ -80,7 +80,7 @@
     "extractingMultiple": "{{count}}個のモデルを展開中...",
     "extractingGeneric": "展開中...",
     "downloading": "ダウンロード中 {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "新しいバージョンをバックグラウンドでダウンロード中: {{percentage}}%",
     "downloadingMultiple": "{{count}}個のモデルをダウンロード中...",
     "modelReady": "モデル準備完了",
     "loading": "{{modelName}}を読み込み中...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "画面上のテキスト",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "単語をハイライト",
+        "description": "読み上げ中の単語をハイライトします。音声が各単語のタイミングを伝えない場合は、アプリが推定します。"
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "元のアプリでハイライト",
+        "description": "Mac では、選択したテキストの上に直接、そのテキストがあるアプリ内で読み上げ中の単語をハイライトします。アプリが対応していない場合は、代わりにオーバーレイにテキストを表示します。"
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "読み上げウィンドウ",
+        "description": "テキスト全体を表示し、読み上げに合わせて追従します。単語をクリックすると、そこから読み上げます。テキストを選択したアプリからフォーカスを奪うことはありません。",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "自分で開いたときだけ",
+          "keepOpen": "読み上げの合間も開いたままにする",
+          "autoLong": "長いテキストでは自動で開く"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "Windows では、ウィンドウは開くよう指示したときだけ開きます。"
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "ハイライトのスタイル",
+        "description": "読み上げ中の単語の見た目: 下線、または蛍光ペンのような色付きの背景。",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "下線",
+          "marker": "蛍光ペン"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "ハイライトの色",
+        "description": "暗い背景でも明るい背景でもテキストが読みやすいように選んだ色です。",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "青",
+          "yellow": "黄",
+          "green": "緑",
+          "pink": "ピンク",
+          "orange": "オレンジ",
+          "purple": "紫"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "プレビュー",
+        "description": "読み上げオーバーレイでの、読み上げ中の単語の見た目。",
+        "sample": "テキストの読み上げに合わせて、ハイライトが単語を追っていきます。"
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "変更するには「単語をハイライト」をオンにしてください。"
     },
     "models": {
       "title": "転写モデル",
@@ -558,7 +558,7 @@
       "unsave": "保存から削除",
       "delete": "エントリーを削除",
       "deleteError": "エントリーの削除に失敗しました。もう一度お試しください。",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "単語をクリックすると、そこから再生します。"
     },
     "debug": {
       "title": "デバッグ",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "読み上げに必要なアプリの一部が見つかりません。fazer.ai reader を再インストールして復元してください。"
   },
   "appLanguage": {
     "title": "アプリケーション言語",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "読み上げウィンドウを開く"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "読み上げ",
+    "close": "閉じる",
+    "hint": "単語をクリックすると、そこから読み上げます。",
+    "idle": "読み上げ中のテキストはありません。",
+    "upNext": "次へ"
   }
 }

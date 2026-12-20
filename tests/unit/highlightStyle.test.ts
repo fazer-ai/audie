@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { HighlightedText } from "@/components/reading/HighlightedText";
-import { radioStep } from "@/components/settings/WordHighlightLook";
+import { radioStep, wordRanges } from "@/components/settings/WordHighlightLook";
 import {
   APP_SURFACES,
   HIGHLIGHT_COLORS,
@@ -245,4 +245,39 @@ describe("the in-place palette the native panel reads", () => {
     );
     expect(json).toEqual(expected);
   });
+});
+
+describe("highlight preview words", () => {
+  const read = (lang: string) =>
+    JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dir,
+          `../../src/i18n/locales/${lang}/translation.json`,
+        ),
+        "utf8",
+      ),
+    ).settings.reading.highlightPreview.sample as string;
+
+  test("a sample with spaces moves from one run of text to the next", () => {
+    expect(wordRanges("The highlight follows.")).toEqual([
+      { start: 0, end: 3 },
+      { start: 4, end: 13 },
+      { start: 14, end: 22 },
+    ]);
+  });
+
+  // Japanese and Chinese are written without spaces: split by spaces, the
+  // whole sample would be one word and the preview would never move.
+  for (const lang of ["ja", "zh", "zh-TW"]) {
+    test(`the ${lang} sample moves word by word`, () => {
+      const sample = read(lang);
+      const words = wordRanges(sample, lang);
+      expect(words.length).toBeGreaterThan(3);
+      for (const w of words) {
+        expect(w.end).toBeGreaterThan(w.start);
+        expect(sample.slice(w.start, w.end).trim()).not.toBe("");
+      }
+    });
+  }
 });

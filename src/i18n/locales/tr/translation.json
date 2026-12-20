@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Ayarlar...",
     "checkUpdates": "Güncellemeleri Kontrol Et...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Okuma penceresi",
     "copyLastText": "Son transkripti kopyala",
     "unloadModel": "Modeli boşalt",
     "quit": "Çıkış"
@@ -80,7 +80,7 @@
     "extractingMultiple": "{{count}} model çıkarılıyor...",
     "extractingGeneric": "Çıkarılıyor...",
     "downloading": "%{{percentage}} indiriliyor",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Yeni sürüm arka planda indiriliyor: %{{percentage}}",
     "downloadingMultiple": "{{count}} model indiriliyor...",
     "modelReady": "Model Hazır",
     "loading": "{{modelName}} yükleniyor...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Ekrandaki metin",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Kelimeyi vurgula",
+        "description": "Okunan kelimeyi vurgular. Ses her kelimenin zamanını bildirmediğinde uygulama bunu tahmin eder."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Kaynak uygulamada vurgula",
+        "description": "Mac'te okunan kelimeyi seçtiğiniz metnin tam üstünde, metnin bulunduğu uygulamada vurgular. O uygulama buna izin vermediğinde metin bunun yerine overlay'de görünür."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Okuma penceresi",
+        "description": "Metnin tamamını gösterir, okumayı takip eder ve oradan okumak için bir kelimeye tıklamanızı sağlar. Metni seçtiğiniz uygulamanın odağını asla almaz.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Yalnızca ben açtığımda",
+          "keepOpen": "Okumalar arasında açık tut",
+          "autoLong": "Uzun metinlerde kendiliğinden aç"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "Windows'ta pencere yalnızca siz istediğinizde açılır."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Vurgu stili",
+        "description": "Okunan kelimenin görünümü: altı çizili ya da fosforlu kalemle çizilmiş gibi renkli bir zemin üzerinde.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Altı çizili",
+          "marker": "Fosforlu kalem"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Vurgu rengi",
+        "description": "Renkler, metin koyu ve açık arka planlarda okunur kalacak şekilde seçildi.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "Mavi",
+          "yellow": "Sarı",
+          "green": "Yeşil",
+          "pink": "Pembe",
+          "orange": "Turuncu",
+          "purple": "Mor"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Önizleme",
+        "description": "Okunan kelimenin okuma overlay'inde nasıl göründüğü.",
+        "sample": "Metin sesli okunurken vurgu her kelimeyi takip eder."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Değiştirmek için “Kelimeyi vurgula” seçeneğini açın."
     },
     "models": {
       "title": "Transkripsiyon Modelleri",
@@ -558,7 +558,7 @@
       "unsave": "Kaydedilenlerden kaldır",
       "delete": "Kaydı sil",
       "deleteError": "Kayıt silinemedi. Lütfen tekrar deneyin.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Oradan dinlemek için bir kelimeye tıklayın."
     },
     "debug": {
       "title": "Hata Ayıklama",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Uygulamanın sesli okumak için ihtiyaç duyduğu bir parça eksik. Geri yüklemek için fazer.ai reader'ı yeniden yükleyin."
   },
   "appLanguage": {
     "title": "Uygulama Dili",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Okuma penceresini aç"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Okuma",
+    "close": "Kapat",
+    "hint": "Oradan okumak için bir kelimeye tıklayın.",
+    "idle": "Şu anda hiçbir şey okunmuyor.",
+    "upNext": "Sıradaki"
   }
 }

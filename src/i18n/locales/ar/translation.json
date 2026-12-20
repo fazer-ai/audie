@@ -2,7 +2,7 @@
   "tray": {
     "settings": "...الإعدادات",
     "checkUpdates": "...التحقق من وجود تحديثات",
-    "readingWindow": "Reading window",
+    "readingWindow": "نافذة القراءة",
     "copyLastText": "نسخ آخر نص تم تفريغه",
     "unloadModel": "تفريغ النموذج",
     "quit": "إنهاء"
@@ -80,7 +80,7 @@
     "extractingMultiple": "...جاري استخراج {{count}} من النماذج",
     "extractingGeneric": "...جاري الاستخراج",
     "downloading": "جاري التنزيل {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "جارٍ تنزيل الإصدار الجديد في الخلفية: {{percentage}}%",
     "downloadingMultiple": "جاري تنزيل {{count}} من النماذج...",
     "modelReady": "النموذج جاهز",
     "loading": "...جاري تحميل {{modelName}}",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "النص على الشاشة",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "تمييز الكلمة",
+        "description": "يميّز الكلمة التي تتم قراءتها. عندما لا يحدد الصوت توقيت كل كلمة، يقدّره التطبيق."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "التمييز في التطبيق الأصلي",
+        "description": "على Mac، يميّز الكلمة المقروءة مباشرة فوق النص الذي حددته، داخل التطبيق الذي يوجد فيه. إذا لم يسمح ذلك التطبيق بذلك، يظهر النص في التراكب بدلًا من ذلك."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "نافذة القراءة",
+        "description": "تعرض النص كاملًا وتتابع القراءة وتتيح لك النقر على كلمة للقراءة منها. لا تأخذ التركيز أبدًا من التطبيق الذي حددت فيه النص.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "فقط عندما أفتحها",
+          "keepOpen": "إبقاؤها مفتوحة بين القراءات",
+          "autoLong": "فتحها تلقائيًا للنصوص الطويلة"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "على Windows، لا تُفتح النافذة إلا عندما تطلبها."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "نمط التمييز",
+        "description": "مظهر الكلمة المقروءة: مسطّرة، أو على خلفية ملوّنة مثل قلم التظليل.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "تسطير",
+          "marker": "قلم تظليل"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "لون التمييز",
+        "description": "اختيرت الألوان ليبقى النص مقروءًا على الخلفيات الداكنة والفاتحة.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "أزرق",
+          "yellow": "أصفر",
+          "green": "أخضر",
+          "pink": "وردي",
+          "orange": "برتقالي",
+          "purple": "بنفسجي"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "معاينة",
+        "description": "مظهر الكلمة المقروءة في تراكب القراءة.",
+        "sample": "يتابع التمييز كل كلمة أثناء قراءة النص بصوت عالٍ."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "فعّل «تمييز الكلمة» لتغيير ذلك."
     },
     "models": {
       "title": "نماذج النسخ",
@@ -558,7 +558,7 @@
       "unsave": "إزالة من المحفوظات",
       "delete": "حذف الإدخال",
       "deleteError": ".فشل حذف الإدخال. يرجى المحاولة مرة أخرى",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "انقر على كلمة للاستماع منها."
     },
     "debug": {
       "title": "تصحيح الأخطاء",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "هناك جزء مفقود يحتاجه التطبيق للقراءة بصوت عالٍ. أعد تثبيت fazer.ai reader لاستعادته."
   },
   "appLanguage": {
     "title": "لغة التطبيق",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "فتح نافذة القراءة"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "القراءة",
+    "close": "إغلاق",
+    "hint": "انقر على كلمة للقراءة منها.",
+    "idle": "لا تتم قراءة أي شيء الآن.",
+    "upNext": "التالي"
   }
 }

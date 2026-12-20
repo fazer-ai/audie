@@ -2,7 +2,7 @@
   "tray": {
     "settings": "設定...",
     "checkUpdates": "檢查更新...",
-    "readingWindow": "Reading window",
+    "readingWindow": "閱讀視窗",
     "copyLastText": "複製最新轉錄",
     "unloadModel": "卸載模型",
     "quit": "結束"
@@ -80,7 +80,7 @@
     "extractingMultiple": "正在解壓 {{count}} 個模型...",
     "extractingGeneric": "解壓中...",
     "downloading": "下載中 {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "正在背景下載新版本：{{percentage}}%",
     "downloadingMultiple": "正在下載 {{count}} 個模型...",
     "modelReady": "模型已就緒",
     "loading": "正在載入 {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "螢幕上的文字",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "標示單字",
+        "description": "標示正在朗讀的字詞。當語音未提供每個字詞的時間時，應用程式會加以估算。"
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "在原應用程式中標示",
+        "description": "在 Mac 上，直接在你選取的文字上、在其所在的應用程式中標示正在朗讀的字詞。若該應用程式不支援，文字會改為顯示在懸浮窗中。"
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "閱讀視窗",
+        "description": "顯示完整文字並跟隨朗讀，點選某個字詞即可從那裡開始朗讀。它絕不會搶走你選取文字的應用程式的焦點。",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "只在我開啟時",
+          "keepOpen": "在兩次朗讀之間保持開啟",
+          "autoLong": "長文字時自動開啟"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "在 Windows 上，視窗只會在你要求時開啟。"
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "標示樣式",
+        "description": "正在朗讀的字詞的外觀：底線，或像螢光筆那樣的彩色背景。",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "底線",
+          "marker": "螢光筆"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "標示顏色",
+        "description": "這些顏色經過挑選，在深色與淺色背景上文字都清楚易讀。",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "藍色",
+          "yellow": "黃色",
+          "green": "綠色",
+          "pink": "粉紅色",
+          "orange": "橘色",
+          "purple": "紫色"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "預覽",
+        "description": "正在朗讀的字詞在朗讀懸浮窗中的樣子。",
+        "sample": "朗讀文字時，標示會跟著每個字詞移動。"
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "開啟「標示單字」後即可變更。"
     },
     "models": {
       "title": "轉錄模型",
@@ -558,7 +558,7 @@
       "unsave": "從已儲存中移除",
       "delete": "刪除條目",
       "deleteError": "刪除條目失敗，請重試",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "點選某個字詞，從那裡開始收聽。"
     },
     "debug": {
       "title": "偵錯",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "缺少應用程式朗讀所需的元件。請重新安裝 fazer.ai reader 以復原。"
   },
   "appLanguage": {
     "title": "應用程式語言",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "開啟閱讀視窗"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "朗讀",
+    "close": "關閉",
+    "hint": "點選某個字詞，從那裡開始朗讀。",
+    "idle": "目前沒有正在朗讀的內容。",
+    "upNext": "接下來"
   }
 }

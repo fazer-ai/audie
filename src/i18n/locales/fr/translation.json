@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Paramètres...",
     "checkUpdates": "Rechercher des mises à jour...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Fenêtre de lecture",
     "copyLastText": "Copier le dernier texte",
     "unloadModel": "Décharger le modèle",
     "quit": "Quitter"
@@ -80,7 +80,7 @@
     "extractingMultiple": "Extraction de {{count}} modèles...",
     "extractingGeneric": "Extraction...",
     "downloading": "Téléchargement {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Téléchargement de la nouvelle version en arrière-plan : {{percentage}} %",
     "downloadingMultiple": "Téléchargement de {{count}} modèles...",
     "modelReady": "Modèle Prêt",
     "loading": "Chargement de {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Texte à l'écran",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Surligner le mot",
+        "description": "Surligne le mot en cours de lecture. Quand la voix n'indique pas le moment de chaque mot, l'app l'estime."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Surligner dans l'app d'origine",
+        "description": "Sur Mac, surligne le mot lu directement sur le texte que vous avez sélectionné, dans l'app où il se trouve. Quand cette app ne le permet pas, le texte s'affiche dans la superposition."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Fenêtre de lecture",
+        "description": "Affiche tout le texte, suit la lecture et vous permet de cliquer sur un mot pour lire à partir de là. Elle ne prend jamais le focus de l'app où vous avez sélectionné le texte.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Seulement quand je l'ouvre",
+          "keepOpen": "La garder ouverte entre les lectures",
+          "autoLong": "S'ouvrir d'elle-même pour les textes longs"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "Sous Windows, la fenêtre s'ouvre seulement quand vous la demandez."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Style du surlignage",
+        "description": "L'apparence du mot lu : souligné, ou sur un fond coloré comme au surligneur.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Souligné",
+          "marker": "Surligneur"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Couleur du surlignage",
+        "description": "Les couleurs sont choisies pour que le texte reste lisible sur fond sombre comme sur fond clair.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
+          "blue": "Bleu",
+          "yellow": "Jaune",
+          "green": "Vert",
+          "pink": "Rose",
           "orange": "Orange",
-          "purple": "Purple"
+          "purple": "Violet"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Aperçu",
+        "description": "L'apparence du mot lu dans la superposition de lecture.",
+        "sample": "Le surlignage suit chaque mot pendant la lecture à voix haute du texte."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Activez « Surligner le mot » pour le modifier."
     },
     "models": {
       "title": "Modèles TTS",
@@ -558,7 +558,7 @@
       "unsave": "Retirer des favoris",
       "delete": "Supprimer l'entrée",
       "deleteError": "Échec de la suppression de l'entrée. Veuillez réessayer.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Cliquez sur un mot pour écouter à partir de là."
     },
     "debug": {
       "title": "Débogage",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Une partie dont l'app a besoin pour lire à voix haute est manquante. Réinstallez fazer.ai reader pour la restaurer."
   },
   "appLanguage": {
     "title": "Langue de l'application",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Ouvrir la fenêtre de lecture"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Lecture",
+    "close": "Fermer",
+    "hint": "Cliquez sur un mot pour lire à partir de là.",
+    "idle": "Rien n'est en cours de lecture.",
+    "upNext": "À suivre"
   }
 }

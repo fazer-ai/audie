@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Configuración...",
     "checkUpdates": "Buscar actualizaciones...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Ventana de lectura",
     "copyLastText": "Copiar Último Texto",
     "unloadModel": "Descargar modelo",
     "quit": "Salir"
@@ -80,7 +80,7 @@
     "extractingMultiple": "Extrayendo {{count}} modelos...",
     "extractingGeneric": "Extrayendo...",
     "downloading": "Descargando {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Descargando la nueva versión en segundo plano: {{percentage}}%",
     "downloadingMultiple": "Descargando {{count}} modelos...",
     "modelReady": "Modelo Listo",
     "loading": "Cargando {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Texto en pantalla",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Resaltar la palabra",
+        "description": "Resalta la palabra que se está leyendo. Cuando la voz no informa el momento de cada palabra, la app lo estima."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Resaltar en la app de origen",
+        "description": "En el Mac, resalta la palabra leída justo sobre el texto que seleccionaste, en la app donde está. Cuando esa app no lo permite, el texto aparece en la superposición."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Ventana de lectura",
+        "description": "Muestra el texto completo, sigue la lectura y te deja hacer clic en una palabra para leer desde ahí. Nunca le quita el foco a la app en la que seleccionaste el texto.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Solo cuando la abra",
+          "keepOpen": "Mantenerla abierta entre lecturas",
+          "autoLong": "Abrirse sola con textos largos"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "En Windows, la ventana se abre solo cuando la pides."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Estilo del resaltado",
+        "description": "Cómo se ve la palabra leída: subrayada o sobre un fondo de color, como con un rotulador.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Subrayado",
+          "marker": "Rotulador"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Color del resaltado",
+        "description": "Los colores están elegidos para que el texto siga legible sobre fondos oscuros y claros.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "Azul",
+          "yellow": "Amarillo",
+          "green": "Verde",
+          "pink": "Rosa",
+          "orange": "Naranja",
+          "purple": "Morado"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Vista previa",
+        "description": "Cómo se ve la palabra leída en la superposición de lectura.",
+        "sample": "El resaltado sigue cada palabra mientras el texto se lee en voz alta."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Activa «Resaltar la palabra» para cambiarlo."
     },
     "models": {
       "title": "Modelos TTS",
@@ -558,7 +558,7 @@
       "unsave": "Eliminar de guardados",
       "delete": "Eliminar entrada",
       "deleteError": "Error al eliminar la entrada. Por favor, intenta de nuevo.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Haz clic en una palabra para escuchar desde ahí."
     },
     "debug": {
       "title": "Depuración",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Falta una parte que la app necesita para leer en voz alta. Reinstala fazer.ai reader para recuperarla."
   },
   "appLanguage": {
     "title": "Idioma de la aplicación",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Abrir ventana de lectura"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Lectura",
+    "close": "Cerrar",
+    "hint": "Haz clic en una palabra para leer desde ahí.",
+    "idle": "No se está leyendo nada.",
+    "upNext": "A continuación"
   }
 }

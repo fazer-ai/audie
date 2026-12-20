@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Налаштування...",
     "checkUpdates": "Перевірити оновлення...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Вікно читання",
     "copyLastText": "Скопіювати останню транскрипцію",
     "unloadModel": "Вивантажити модель",
     "quit": "Вийти"
@@ -80,7 +80,7 @@
     "extractingMultiple": "Розпакування {{count}} моделей...",
     "extractingGeneric": "Розпакування...",
     "downloading": "Завантаження {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Нова версія завантажується у фоні: {{percentage}}%",
     "downloadingMultiple": "Завантаження {{count}} моделей...",
     "modelReady": "Модель готова",
     "loading": "Завантаження {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Текст на екрані",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Виділяти слово",
+        "description": "Виділяє слово, яке зараз читається. Якщо голос не повідомляє час кожного слова, застосунок оцінює його."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Виділяти у вихідному застосунку",
+        "description": "На Mac виділяє прочитане слово просто поверх виділеного вами тексту, у застосунку, де він є. Якщо застосунок цього не дозволяє, текст показується в оверлеї."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Вікно читання",
+        "description": "Показує весь текст, стежить за читанням і дає змогу натиснути на слово, щоб читати з нього. Ніколи не забирає фокус у застосунку, де ви виділили текст.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Лише коли я його відкрию",
+          "keepOpen": "Не закривати між читаннями",
+          "autoLong": "Відкриватися самому для довгих текстів"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "У Windows вікно відкривається лише тоді, коли ви його викликаєте."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Стиль виділення",
+        "description": "Як виглядає прочитане слово: підкресленим або на кольоровому тлі, як маркером.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Підкреслення",
+          "marker": "Маркер"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Колір виділення",
+        "description": "Кольори дібрано так, щоб текст лишався читабельним і на темному, і на світлому тлі.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "Синій",
+          "yellow": "Жовтий",
+          "green": "Зелений",
+          "pink": "Рожевий",
+          "orange": "Помаранчевий",
+          "purple": "Фіолетовий"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Попередній перегляд",
+        "description": "Як виглядає прочитане слово в оверлеї читання.",
+        "sample": "Виділення стежить за кожним словом, поки текст читається вголос."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Увімкніть «Виділяти слово», щоб змінити це."
     },
     "models": {
       "title": "Моделі транскрипції",
@@ -558,7 +558,7 @@
       "unsave": "Видалити зі збережених",
       "delete": "Видалити запис",
       "deleteError": "Не вдалося видалити запис. Спробуйте ще раз.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Натисніть на слово, щоб слухати з нього."
     },
     "debug": {
       "title": "Дебаг",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Бракує частини, потрібної застосунку для читання вголос. Перевстановіть fazer.ai reader, щоб її відновити."
   },
   "appLanguage": {
     "title": "Мова інтерфейсу",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Відкрити вікно читання"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Читання",
+    "close": "Закрити",
+    "hint": "Натисніть на слово, щоб читати з нього.",
+    "idle": "Зараз нічого не читається.",
+    "upNext": "Далі"
   }
 }

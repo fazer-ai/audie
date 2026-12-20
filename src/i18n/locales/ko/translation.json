@@ -2,7 +2,7 @@
   "tray": {
     "settings": "설정...",
     "checkUpdates": "업데이트 확인...",
-    "readingWindow": "Reading window",
+    "readingWindow": "읽기 창",
     "copyLastText": "마지막 녹음 내용 복사",
     "unloadModel": "모델 언로드",
     "quit": "종료"
@@ -80,7 +80,7 @@
     "extractingMultiple": "{{count}}개 모델 압축 해제 중...",
     "extractingGeneric": "압축 해제 중...",
     "downloading": "다운로드 중 {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "새 버전을 백그라운드에서 다운로드하는 중: {{percentage}}%",
     "downloadingMultiple": "{{count}}개 모델 다운로드 중...",
     "modelReady": "모델 준비 완료",
     "loading": "{{modelName}} 로딩 중...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "화면의 텍스트",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "단어 강조",
+        "description": "읽고 있는 단어를 강조합니다. 음성이 각 단어의 타이밍을 알려 주지 않으면 앱이 추정합니다."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "원래 앱에서 강조",
+        "description": "Mac에서 선택한 텍스트 바로 위, 그 텍스트가 있는 앱 안에서 읽고 있는 단어를 강조합니다. 해당 앱이 허용하지 않으면 텍스트가 대신 오버레이에 표시됩니다."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "읽기 창",
+        "description": "텍스트 전체를 보여 주고 읽는 위치를 따라가며, 단어를 클릭하면 거기서부터 읽습니다. 텍스트를 선택한 앱의 포커스를 가져오지 않습니다.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "직접 열 때만",
+          "keepOpen": "읽기 사이에도 열어 두기",
+          "autoLong": "긴 텍스트에서 자동으로 열기"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "Windows에서는 요청할 때만 창이 열립니다."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "강조 스타일",
+        "description": "읽고 있는 단어의 모양: 밑줄 또는 형광펜처럼 색칠된 배경.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "밑줄",
+          "marker": "형광펜"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "강조 색상",
+        "description": "어두운 배경과 밝은 배경 모두에서 텍스트가 잘 읽히도록 고른 색상입니다.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "파랑",
+          "yellow": "노랑",
+          "green": "초록",
+          "pink": "분홍",
+          "orange": "주황",
+          "purple": "보라"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "미리 보기",
+        "description": "읽기 오버레이에서 읽고 있는 단어가 보이는 모습입니다.",
+        "sample": "텍스트를 소리 내어 읽는 동안 강조가 각 단어를 따라갑니다."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "변경하려면 “단어 강조”를 켜세요."
     },
     "models": {
       "title": "음성 인식 모델",
@@ -558,7 +558,7 @@
       "unsave": "저장에서 제거",
       "delete": "항목 삭제",
       "deleteError": "항목 삭제에 실패했습니다. 다시 시도해주세요.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "단어를 클릭하면 거기서부터 들을 수 있습니다."
     },
     "debug": {
       "title": "디버그",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "앱이 소리 내어 읽는 데 필요한 구성 요소가 없습니다. fazer.ai reader를 다시 설치해 복구하세요."
   },
   "appLanguage": {
     "title": "애플리케이션 언어",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "읽기 창 열기"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "읽기",
+    "close": "닫기",
+    "hint": "단어를 클릭하면 거기서부터 읽습니다.",
+    "idle": "읽고 있는 내용이 없습니다.",
+    "upNext": "다음"
   }
 }
