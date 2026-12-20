@@ -1,6 +1,6 @@
 [package]
 name = "fazer-ai-reader"
-version = "0.2.0"
+version = "0.3.0"
 description = "fazer.ai reader"
 authors = ["fazer.ai"]
 repository = "https://github.com/fazer-ai/reader"

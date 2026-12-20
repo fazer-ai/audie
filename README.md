@@ -14,7 +14,7 @@ English (US & UK) · Spanish · French · Hindi · Italian · Japanese · Portug
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-red)
 ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/fazer-ai/reader/total)
-![Version](https://img.shields.io/badge/version-0.2.0-blue)
+![Version](https://img.shields.io/badge/version-0.3.0-blue)
 
 </div>
 
@@ -30,7 +30,7 @@ fazer.ai forked Parrot and added **OpenAI-compatible server** support for speech
 
 1. **Select text** in any application
 2. **Press the shortcut** (default: `Option+Space` on macOS, `Ctrl+Space` on Windows/Linux)
-3. A small overlay appears while fazer.ai reader synthesizes and plays the audio
+3. A small overlay appears while fazer.ai reader prepares the audio, and each word is highlighted as it's spoken
 4. Press `Option+P` on macOS or `Alt+P` on Windows/Linux to pause/resume (all shortcuts are customizable)
 
 ## Installation
@@ -45,6 +45,7 @@ The app checks the fazer-ai/reader release feed. The macOS, Windows NSIS, and Ap
 
 - **Streaming playback:** Audio starts before the app finishes synthesizing the full text.
 - **Speaking overlay:** A small overlay shows when a reading is in progress.
+- **Word highlight:** Follow along as each word is highlighted in the original app on supported Mac apps or in the reading overlay on all platforms. Choose a style and color in **Settings → General → Text on screen**.
 - **Reading history:** Browse, replay, copy, or delete past readings.
 - **Custom shortcuts:** Set your shortcuts for reading aloud and pausing or resuming playback in **Settings → General**.
 - **Interface languages:** The interface is available in 17 languages.
