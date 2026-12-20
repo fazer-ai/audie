@@ -103,9 +103,10 @@ jobs:
             name="fazer.ai.reader_${VERSION}_${{ matrix.arch }}-setup.exe"
             curl -fsSL --proto '=https' -o "$RUNNER_TEMP/setup/$name" \
               "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$name"
-            # The digest GitHub records for the asset.
+            # The digest GitHub records for the asset. jq on Windows ends
+            # lines with CRLF, and the CR would break the checksum line.
             digest="$(curl -fsSL --proto '=https' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" \
-              | jq -r --arg n "$name" '.assets[] | select(.name == $n) | .digest' | sed 's/^sha256://')"
+              | jq -r --arg n "$name" '.assets[] | select(.name == $n) | .digest' | tr -d '\r' | sed 's/^sha256://')"
             echo "$digest  $RUNNER_TEMP/setup/$name" | sha256sum -c -
           elif [ -n "$RUN_ID" ]; then
             workflow="$(gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json workflowName --jq .workflowName)"

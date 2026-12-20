@@ -174,7 +174,8 @@ pub fn check_words(words: &[EngineWord], text: &str, samples: usize) -> Result<(
     let mut last_start = 0;
     let mut last_text_end = 0;
     for word in words {
-        if word.text.start >= word.text.end || word.text.end > text.len() {
+        // text.get also refuses a range that splits a character.
+        if word.text.start >= word.text.end || text.get(word.text.clone()).is_none() {
             return Err(format!("word {:?} outside the text", word.text));
         }
         if word.text.start < last_text_end {
@@ -198,6 +199,17 @@ pub fn check_words(words: &[EngineWord], text: &str, samples: usize) -> Result<(
         }
         last_start = word.start;
         last_text_end = word.text.end;
+    }
+    // Several words all at one instant cannot follow the speech: a model
+    // whose durations collapsed to zero puts every word at the start.
+    let first = words[0].start;
+    let reaches = words
+        .iter()
+        .map(|w| w.end.unwrap_or(w.start))
+        .max()
+        .unwrap_or(first);
+    if words.len() > 1 && reaches <= first {
+        return Err(format!("all {} words at sample {first}", words.len()));
     }
     Ok(())
 }
@@ -398,6 +410,12 @@ mod tests {
         assert!(check_words(&back_in_text, text, 24_000).is_err());
         let overlapping = [word(0..5, 0, None), word(3..8, 9_000, None)];
         assert!(check_words(&overlapping, text, 24_000).is_err());
+        // "Á" is two bytes: 0..1 splits it.
+        assert!(check_words(&[word(0..1, 0, None)], "Água", 24_000).is_err());
+        assert!(check_words(&[word(0..5, 0, None)], "Água", 24_000).is_ok());
+        let collapsed = [word(0..5, 0, Some(0)), word(6..8, 0, Some(0))];
+        assert!(check_words(&collapsed, text, 24_000).is_err());
+        assert!(check_words(&[word(0..5, 0, None)], text, 24_000).is_ok());
         assert!(check_words(&[word(0..5, 0, Some(30_000))], text, 24_000).is_err());
         assert!(check_words(&[word(0..5, 500, Some(100))], text, 24_000).is_err());
     }
