@@ -14,7 +14,7 @@ const npmPackages = Object.keys({
 const crateVersions = new Map<string, string>();
 const cargoLock = readFileSync("src-tauri/Cargo.lock", "utf8");
 for (const [, name, version] of cargoLock.matchAll(
-  /^name = "(.+)"\nversion = "(.+)"$/gm,
+  /^name = "(.+)"\r?\nversion = "(.+)"\r?$/gm,
 )) {
   crateVersions.set(name, version);
 }

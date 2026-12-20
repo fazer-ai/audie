@@ -1,11 +1,10 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::OnceLock;
 
 use ndarray::Array2;
-use ort::environment::Environment;
+use ort::execution_providers::CPUExecutionProvider;
 use ort::inputs;
-use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel, SessionBuilder};
+use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::TensorRef;
 
@@ -76,14 +75,6 @@ pub enum KokoroError {
     InvalidSpeed(f32),
     #[error("Time stretch failed: {0}")]
     TimeStretch(#[from] wsola::Error),
-}
-
-// Session builder methods return their builder inside the error, for
-// recovery.
-impl From<ort::Error<SessionBuilder>> for KokoroError {
-    fn from(err: ort::Error<SessionBuilder>) -> Self {
-        Self::Ort(err.into())
-    }
 }
 
 /// Internal Kokoro ONNX model state.
@@ -430,17 +421,6 @@ fn remove_cache_file(path: &Path) {
     }
 }
 
-/// The ONNX Runtime environment, created on first use. ONNX Runtime
-/// allows only one per process, even after it is dropped, so it lives as
-/// long as the process and every model load reuses it.
-fn ort_environment() -> Result<&'static Environment, KokoroError> {
-    static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
-    ENVIRONMENT
-        .get_or_init(|| ort::init().build().map_err(|e| e.to_string()))
-        .as_ref()
-        .map_err(|e| KokoroError::Ort(ort::Error::new(e.clone())))
-}
-
 /// Builds a session from `path` at `level`, serialising the optimized
 /// graph to `save_to` when given.
 fn build_session(
@@ -449,14 +429,9 @@ fn build_session(
     save_to: Option<&Path>,
     num_threads: Option<usize>,
 ) -> Result<Session, KokoroError> {
-    // ort 2.0.0-rc.15 picks a device by itself, and on macOS that always
-    // registers CoreML, whose compiled nodes cannot be saved to the graph
-    // cache and which crashed Kokoro's inference. PreferCPU registers none,
-    // which keeps the CPU provider below the only one, as before.
-    let mut builder = Session::builder(ort_environment()?)?
-        .with_auto_device(AutoDevicePolicy::PreferCPU)?
+    let mut builder = Session::builder()?
         .with_optimization_level(level)?
-        .with_execution_providers([ort::ep::CPU::default().build()])?
+        .with_execution_providers(vec![CPUExecutionProvider::default().build()])?
         .with_parallel_execution(true)?;
     if let Some(graph) = save_to {
         builder = builder.with_optimized_model_path(graph)?;
