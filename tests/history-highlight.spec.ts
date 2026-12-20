@@ -302,6 +302,7 @@ test.describe("History highlight (mocked Tauri backend)", () => {
     await expect.poll(() => audioTime(page)).toBeGreaterThan(0);
     await moveAudio(page, 0.6);
     await expect(litWord(page)).toHaveText("frase.");
+    await expect(litWord(page)).toHaveCSS("text-decoration-line", "underline");
     await expect(litWord(page)).toHaveCSS(
       "text-decoration-color",
       rgb(PALETTE.purple.light.underline),
