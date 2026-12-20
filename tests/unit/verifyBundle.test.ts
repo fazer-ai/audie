@@ -16,6 +16,7 @@ import {
   checkMinimumMacos,
   checkRpathLibraries,
   compareMacos,
+  libcxxMinos,
   machoMinos,
   rpaths,
   rpathLibraries,
@@ -662,6 +663,7 @@ describe("minimum macOS", () => {
       minimum: () => "10.13",
       loadCommands: (file: string) =>
         commands(minos[file.split("/").pop()!] ?? "1.0"),
+      imports: () => "_malloc\n",
     };
     expect(() => checkMinimumMacos(app, tools)).toThrow(
       "fazer-ai-reader needs macOS 11.0, espeak-ng needs macOS 26.0, the app promises 10.13 (LSMinimumSystemVersion)",
@@ -671,6 +673,43 @@ describe("minimum macOS", () => {
       "fazer-ai-reader needs macOS 11.0, the app promises 10.13 (LSMinimumSystemVersion)",
     );
     tools.minimum = () => "13.0";
+    expect(() => checkMinimumMacos(app, tools)).not.toThrow();
+  });
+
+  test("reads the libc++ a binary needs from the symbols it imports", () => {
+    expect(libcxxMinos("_malloc\n__ZNSt3__16locale7classicEv\n")).toBeNull();
+    expect(libcxxMinos("__ZNSt3__18to_charsEPcS0_d\n")).toEqual({
+      macos: "13.3",
+      what: "floating point std::to_chars",
+    });
+    // The integer overloads are older than any macOS the app supports.
+    expect(libcxxMinos("__ZNSt3__18to_charsEPcS0_i\n")).toBeNull();
+    // The newest one counts, with nm's per slice headers in between.
+    expect(
+      libcxxMinos(
+        "app (for architecture arm64):\n__ZNSt3__18to_charsEPcS0_f\n__ZNSt3__13pmr15memory_resourceD2Ev\n",
+      ),
+    ).toEqual({ macos: "14.0", what: "std::pmr" });
+  });
+
+  // 0.2.0 promised macOS 13.0 while its ONNX Runtime (static, built for 13.4)
+  // imports floating point std::to_chars, which libc++ has from 13.3 on:
+  // on 13.0 to 13.2 dyld stops the app at launch.
+  test("no binary imports a libc++ symbol newer than the app promises", () => {
+    const app = mkdtempSync(join(tmpdir(), "verify-libcxx-"));
+    dirs.push(app);
+    mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
+    const macho = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]);
+    writeFileSync(join(app, "Contents", "MacOS", "fazer-ai-reader"), macho);
+    const tools = {
+      minimum: () => "13.0",
+      loadCommands: () => commands("13.0"),
+      imports: () => "_malloc\n__ZNSt3__18to_charsEPcS0_d\n",
+    };
+    expect(() => checkMinimumMacos(app, tools)).toThrow(
+      "fazer-ai-reader imports floating point std::to_chars, which needs macOS 13.3, the app promises 13.0 (LSMinimumSystemVersion)",
+    );
+    tools.minimum = () => "13.4";
     expect(() => checkMinimumMacos(app, tools)).not.toThrow();
   });
 });
