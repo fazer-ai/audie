@@ -37,6 +37,8 @@ struct SlotState<E> {
     generation: u64,
     /// Generation a load thread is running for, if any.
     loading: Option<u64>,
+    /// Generation whose load failed and already told the user why.
+    failed: Option<u64>,
     resident: Option<Resident<E>>,
 }
 
@@ -127,6 +129,7 @@ impl<E> EngineSlot<E> {
             state: Mutex::new(SlotState {
                 generation: 0,
                 loading: None,
+                failed: None,
                 resident: None,
             }),
             changed: Condvar::new(),
@@ -274,6 +277,7 @@ impl<E> EngineSlot<E> {
             return None;
         }
         state.loading = Some(generation);
+        state.failed = None;
         Some(generation)
     }
 
@@ -306,6 +310,22 @@ impl<E> EngineSlot<E> {
             engine: Some(engine),
         });
         Ok(())
+    }
+
+    /// The load of `generation` failed and its error was reported to the
+    /// user. A read that waited on it then ends without a second error.
+    /// Call it before the load ends, so a read woken by the end sees it.
+    pub fn mark_failed(&self, generation: u64) {
+        let mut state = self.lock();
+        if state.generation == generation {
+            state.failed = Some(generation);
+        }
+    }
+
+    /// Whether the current generation's last load failed (and said so).
+    pub fn load_failed(&self) -> bool {
+        let state = self.lock();
+        state.failed == Some(state.generation)
     }
 
     /// Ends the load started by `begin_load`, successful or not.
@@ -484,6 +504,45 @@ mod tests {
             Checkout::Busy => panic!("unexpected Busy"),
             Checkout::Stale => panic!("unexpected Stale"),
         }
+    }
+
+    /// A read that waited on a load that failed (and showed its error)
+    /// sees it, so it ends without a second toast. Only that load counts.
+    #[test]
+    fn a_failed_load_is_seen_by_the_read_that_waited_on_it() {
+        let slot = Arc::new(EngineSlot::<Engine>::new());
+        assert!(!slot.load_failed());
+        let ticket = EngineSlot::begin_load_ticket(&slot).unwrap();
+        let reader = {
+            let slot = Arc::clone(&slot);
+            thread::spawn(move || {
+                let waited =
+                    slot.wait_for_load(Duration::from_secs(5), Duration::from_millis(5), || false);
+                (waited, slot.loaded().is_none(), slot.load_failed())
+            })
+        };
+        thread::sleep(Duration::from_millis(20));
+        slot.mark_failed(ticket.generation);
+        drop(ticket);
+        assert_eq!(reader.join().unwrap(), (super::LoadWait::Ready, true, true));
+
+        // The next attempt starts clean.
+        let retry = slot.begin_load().unwrap();
+        assert!(!slot.load_failed());
+        slot.mark_failed(retry);
+        slot.end_load(retry);
+        assert!(slot.load_failed());
+
+        // A switch or unload since: the failure was about another model.
+        slot.invalidate();
+        assert!(!slot.load_failed());
+
+        // A superseded load cannot mark the current generation.
+        let old = slot.begin_load().unwrap();
+        slot.invalidate();
+        slot.mark_failed(old);
+        slot.end_load(old);
+        assert!(!slot.load_failed());
     }
 
     #[test]
