@@ -106,6 +106,6 @@ describe("Intel Mac build", () => {
     expect(build).not.toMatch(/^\s*brew install espeak-ng\s*$/m);
     expect(
       json("src-tauri/tauri.conf.json").bundle.macOS.minimumSystemVersion,
-    ).toBe("13.4");
+    ).toBe("13.3");
   });
 });
