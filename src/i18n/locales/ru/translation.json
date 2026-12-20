@@ -151,7 +151,11 @@
       "title": "Text on screen",
       "wordHighlight": {
         "title": "Highlight the word",
-        "description": "Besides the sentence, highlights the word being read. When the voice does not report each word's timing, the app estimates it and the highlight is softer."
+        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+      },
+      "inPlace": {
+        "title": "Highlight in the original app",
+        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
       },
       "readingWindow": {
         "title": "Reading window",

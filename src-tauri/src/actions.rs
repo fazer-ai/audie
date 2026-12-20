@@ -200,19 +200,38 @@ fn read_selected_text(limit: Option<std::time::Duration>) -> SelectionRead {
         let mut value: Ptr = ptr::null_mut();
         let err = AXUIElementCopyAttributeValue(focused, text_attr, &mut value);
         CFRelease(text_attr);
+        let read = if err != 0 {
+            ax_error_read(err)
+        } else if value.is_null() {
+            SelectionRead::Empty
+        } else {
+            match cf_to_string(value) {
+                Some(text) if !text.trim().is_empty() => SelectionRead::Text(text),
+                Some(_) => SelectionRead::Empty,
+                None => SelectionRead::Unknown,
+            }
+        };
+        let read = match read {
+            SelectionRead::Text(text) => {
+                // Where the selection is, for the highlight drawn over it.
+                crate::in_place::macos::record_clean_read(focused, &text);
+                SelectionRead::Text(text)
+            }
+            // The body of a page in Safari answers the selection only
+            // through WebKit's text markers.
+            other => match crate::in_place::macos::ax::marker_selection(
+                focused,
+                limit.map(|limit| started + limit),
+            ) {
+                Some((text, owner)) => {
+                    crate::in_place::macos::record_clean_read(owner.as_ptr() as Ptr, &text);
+                    SelectionRead::Text(text)
+                }
+                None => other,
+            },
+        };
         CFRelease(focused);
-        if err != 0 {
-            return ax_error_read(err);
-        }
-        if value.is_null() {
-            return SelectionRead::Empty;
-        }
-
-        match cf_to_string(value) {
-            Some(text) if !text.trim().is_empty() => SelectionRead::Text(text),
-            Some(_) => SelectionRead::Empty,
-            None => SelectionRead::Unknown,
-        }
+        read
     }
 }
 
@@ -249,10 +268,13 @@ pub fn selection_for_shortcut(
             read => baseline = read,
         }
     }
-    ShortcutSelection {
-        text: source.clipboard_selection(),
-        baseline,
+    let text = source.clipboard_selection();
+    if let Some(text) = &text {
+        // Where a copied selection is in its app is unknown: the overlay
+        // shows the text.
+        crate::in_place::macos::record_copy(text);
     }
+    ShortcutSelection { text, baseline }
 }
 
 /// How long the Cmd+C fallback waits for the app to put the copied

@@ -151,7 +151,11 @@
       "title": "Texto na tela",
       "wordHighlight": {
         "title": "Destacar a palavra",
-        "description": "Além da frase, destaca a palavra que está sendo lida. Quando a voz não informa o tempo de cada palavra, o app estima e o destaque fica mais suave."
+        "description": "Destaca a palavra que está sendo lida. Quando a voz não informa o tempo de cada palavra, o app estima esse tempo."
+      },
+      "inPlace": {
+        "title": "Destacar no app de origem",
+        "description": "No Mac, destaca a palavra lida direto sobre o texto que você selecionou, no app em que ele está. Quando o app não permite, o texto aparece na sobreposição."
       },
       "readingWindow": {
         "title": "Janela de leitura",

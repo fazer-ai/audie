@@ -2,9 +2,9 @@
    defaults fit a dark surface, like the overlay's. */
 
 /* Text and fill colors change at once, never through a fade: a word that
-   leaves or enters the marker swaps light text on the sentence for dark
-   text on a bright fill, and a fade between them passes through a moment
-   where both have the same brightness. */
+   leaves or enters the marker swaps light text for dark text on a bright
+   fill, and a fade between them passes through a moment where both have
+   the same brightness. */
 .hl-text {
   transition:
     opacity 200ms ease-out,
@@ -16,34 +16,17 @@
   opacity: var(--reading-before-opacity, 0.5);
 }
 
-.hl-sentence {
-  /* No rounded corners: the sentence is cut into runs at the word, and
-     each run would round its own edges. */
-  background: var(--reading-sentence-bg, rgba(255, 255, 255, 0.12));
-}
-
+/* The colors come from the variables HighlightedText sets on its root
+   for the chosen palette color and surface (see
+   src/lib/reading/highlightStyle.ts). The fallbacks are the yellow
+   underline of a dark surface. Every word looks the same, whatever timed
+   it: one strong highlight reads clearer than two strengths of it. */
 .hl-word {
+  color: var(--reading-word-color, #ffffff);
   text-decoration-line: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-}
-
-/* The colors below come from the variables HighlightedText sets on its
-   root for the chosen palette color and surface (see
-   src/lib/reading/highlightStyle.ts). The fallbacks are the brand blue
-   underline of a dark surface. */
-
-/* Timed by the engine: full text color and the color underneath. */
-.hl-word-engine {
-  color: var(--reading-word-color, #ffffff);
-  text-decoration-color: var(--hl-underline, #409cff);
-}
-
-/* Estimated: a fainter underline and no change of color, since the
-   timing is a guess. The variable is already translucent (rgba), so no
-   color-mix() is needed, which the WebKit of macOS 13.0 lacks. */
-.hl-word-estimated {
-  text-decoration-color: var(--hl-underline-estimated, rgba(64, 156, 255, 0.5));
+  text-decoration-color: var(--hl-underline, #ffd60a);
 }
 
 /* Marker: the word sits on a fill, like a highlighter pen. The padding
@@ -56,15 +39,6 @@
   margin: 0 -2px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-
-.hl-style-marker .hl-word-engine {
   background: var(--hl-marker);
   color: var(--hl-marker-text);
-}
-
-/* Estimated: a lighter fill and the surface's own text color. */
-.hl-style-marker .hl-word-estimated {
-  background: var(--hl-marker-estimated);
-  color: var(--hl-marker-estimated-text);
 }

@@ -1353,6 +1353,10 @@ impl ReadHost for AppHandle {
             segment.word_highlight
         );
         let _ = tauri_specta::Event::emit(segment, self);
+        crate::in_place::forward(
+            self,
+            crate::in_place::ReadingEvent::Segment(segment.clone()),
+        );
     }
 
     fn emit_reading_chunk(&self, timeline: &ChunkTimeline) {
@@ -1373,6 +1377,7 @@ impl ReadHost for AppHandle {
             timeline.fallback
         );
         let _ = tauri_specta::Event::emit(timeline, self);
+        crate::in_place::forward(self, crate::in_place::ReadingEvent::Chunk(timeline.clone()));
     }
 
     fn emit_reading_progress(&self, progress: &ReadingProgress) {
@@ -1383,6 +1388,10 @@ impl ReadHost for AppHandle {
             );
         }
         let _ = tauri_specta::Event::emit(progress, self);
+        crate::in_place::forward(
+            self,
+            crate::in_place::ReadingEvent::Progress(progress.clone()),
+        );
     }
 
     fn emit_reading_ended(&self, ended: &ReadingEnded) {
@@ -1391,6 +1400,7 @@ impl ReadHost for AppHandle {
             ended.read_id, ended.reason
         );
         let _ = tauri_specta::Event::emit(ended, self);
+        crate::in_place::forward(self, crate::in_place::ReadingEvent::Ended(ended.clone()));
     }
 
     fn word_highlight(&self) -> bool {

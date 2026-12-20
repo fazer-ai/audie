@@ -190,12 +190,14 @@ pub enum WordHighlightStyle {
 /// The color of the word highlight, from a fixed palette. Each color has
 /// its values per surface in `src/lib/reading/highlightStyle.ts`, chosen
 /// so the text on a marker fill keeps 4.5:1. A free color could not
-/// promise that.
+/// promise that. Yellow, the classic highlighter, is the default: the
+/// text read in place stays selected, and the system selection is blue by
+/// default, so a blue marker would vanish into it. A saved color stays.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum WordHighlightColor {
-    #[default]
     Blue,
+    #[default]
     Yellow,
     Green,
     Pink,
@@ -671,6 +673,15 @@ pub struct AppSettings {
     /// The color of the word highlight.
     #[serde(default)]
     pub word_highlight_color: WordHighlightColor,
+    /// On macOS, draw the highlight over the text in the app it was
+    /// selected from, when that app allows it (see `in_place`). Off, or
+    /// where it cannot be drawn, the overlay shows the text.
+    #[serde(default = "default_in_place_highlight")]
+    pub in_place_highlight: bool,
+}
+
+fn default_in_place_highlight() -> bool {
+    true
 }
 
 fn default_word_highlight() -> bool {
@@ -939,6 +950,7 @@ pub fn get_default_settings() -> AppSettings {
         reading_window_mode: ReadingWindowMode::default(),
         word_highlight_style: WordHighlightStyle::default(),
         word_highlight_color: WordHighlightColor::default(),
+        in_place_highlight: default_in_place_highlight(),
         show_close_button: default_show_close_button(),
     }
 }
@@ -1993,10 +2005,36 @@ mod tests {
     ];
 
     #[test]
-    fn the_highlight_look_defaults_to_a_blue_underline() {
+    fn the_in_place_highlight_defaults_on_and_keeps_an_off_value() {
+        assert!(get_default_settings().in_place_highlight);
+        // A file from before the setting gets it on.
+        let mut stored = stored_defaults();
+        stored.as_object_mut().unwrap().remove("in_place_highlight");
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(!repaired);
+        assert!(settings.in_place_highlight);
+        stored["in_place_highlight"] = serde_json::json!(false);
+        let (settings, _) = parse_settings(&stored);
+        assert!(!settings.in_place_highlight);
+        assert_eq!(
+            merge_into_stored(Some(stored), &settings)["in_place_highlight"],
+            false
+        );
+        // A value of the wrong type resets alone.
+        let mut stored = stored_defaults();
+        stored["in_place_highlight"] = serde_json::json!("no");
+        stored["word_highlight"] = serde_json::json!(false);
+        let (settings, repaired) = parse_settings(&stored);
+        assert!(repaired);
+        assert!(settings.in_place_highlight);
+        assert!(!settings.word_highlight);
+    }
+
+    #[test]
+    fn the_highlight_look_defaults_to_a_yellow_underline() {
         let defaults = get_default_settings();
         assert_eq!(defaults.word_highlight_style, WordHighlightStyle::Underline);
-        assert_eq!(defaults.word_highlight_color, WordHighlightColor::Blue);
+        assert_eq!(defaults.word_highlight_color, WordHighlightColor::Yellow);
         // A file from before these settings gets the same defaults.
         let mut stored = stored_defaults();
         let fields = stored.as_object_mut().unwrap();
@@ -2005,7 +2043,7 @@ mod tests {
         let (settings, repaired) = parse_settings(&stored);
         assert!(!repaired);
         assert_eq!(settings.word_highlight_style, WordHighlightStyle::Underline);
-        assert_eq!(settings.word_highlight_color, WordHighlightColor::Blue);
+        assert_eq!(settings.word_highlight_color, WordHighlightColor::Yellow);
     }
 
     #[test]
@@ -2049,7 +2087,7 @@ mod tests {
         let (settings, repaired) = parse_settings(&stored);
         assert!(repaired);
         assert_eq!(settings.word_highlight_style, WordHighlightStyle::Marker);
-        assert_eq!(settings.word_highlight_color, WordHighlightColor::Blue);
+        assert_eq!(settings.word_highlight_color, WordHighlightColor::Yellow);
         assert!(!settings.word_highlight);
         assert_eq!(settings.tts_speed, 1.5);
     }

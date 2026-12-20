@@ -10,6 +10,11 @@ import { commands, type HistoryEntry, type HistoryTimeline } from "@/bindings";
 import { formatDateTime } from "@/utils/dateFormat";
 import { useOsType } from "@/hooks/useOsType";
 import { useSettings } from "@/hooks/useSettings";
+import { useReadingSurface } from "@/hooks/useReadingSurface";
+import {
+  highlightColorOf,
+  highlightStyleOf,
+} from "@/lib/reading/highlightStyle";
 import { HighlightedText } from "@/components/reading/HighlightedText";
 import { sameReading, type ActiveReading } from "@/lib/reading/timeline";
 import {
@@ -253,17 +258,11 @@ interface HistoryEntryProps {
 
 /**
  * Colors of the lit text on the settings surface, light or dark (the
- * defaults of HighlightedText.css fit the overlay's dark surface). The
- * sentence background is a neutral gray that reads on both themes, and the
- * word keeps the theme's text color.
- *
- * TODO(highlight style): when the word highlight style and color settings
- * land (src/lib/reading/highlightStyle.ts), pass `highlightStyle`,
- * `highlightColor` and `surface` to HighlightedText here, and drop the
- * word color from this object.
+ * defaults of HighlightedText.css fit the overlay's dark surface). An
+ * underlined word keeps the theme's text color. The word's own colors come
+ * from the chosen style and color on the theme's surface.
  */
 const HISTORY_HIGHLIGHT_STYLE = {
-  "--reading-sentence-bg": "rgba(128, 128, 128, 0.2)",
   "--reading-word-color": "var(--color-text)",
   "--reading-before-opacity": "0.6",
 } as React.CSSProperties;
@@ -310,6 +309,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [showCopied, setShowCopied] = useState(false);
   const { getSetting } = useSettings();
   const wordHighlight = getSetting("word_highlight") ?? true;
+  const highlightStyle = highlightStyleOf(getSetting("word_highlight_style"));
+  const highlightColor = highlightColorOf(getSetting("word_highlight_color"));
+  const surface = useReadingSurface();
   const timeline = useHistoryTimeline(entry.file_name);
   const player = useRef<AudioPlayerHandle>(null);
   const [reading, setReading] = useState<ActiveReading | null>(null);
@@ -432,6 +434,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               sentence={reading?.sentence ?? null}
               word={reading?.word ?? null}
               wordHighlight={wordHighlight}
+              highlightStyle={highlightStyle}
+              highlightColor={highlightColor}
+              surface={surface}
               onOffsetClick={handleWordClick}
             />
           </p>

@@ -67,7 +67,9 @@ export function pieceClassName(piece: TextPiece): string {
   const names = ["hl-text"];
   if (piece.before) names.push("hl-before");
   if (piece.sentence) names.push("hl-sentence");
-  if (piece.word) names.push("hl-word", `hl-word-${piece.word}`);
+  // The timing source stays on `data-source`, but every word looks the
+  // same.
+  if (piece.word) names.push("hl-word");
   return names.join(" ");
 }
 
@@ -79,7 +81,7 @@ export interface HighlightedTextProps {
   wordHighlight: boolean;
   /** Underline (the default) or a marker fill behind the word. */
   highlightStyle?: WordHighlightStyle;
-  /** Palette color of the word highlight, the brand blue by default. */
+  /** Palette color of the word highlight, yellow by default. */
   highlightColor?: WordHighlightColor;
   /** The surface the text sits on, dark (the overlay) by default. */
   surface?: ReadingSurface;
@@ -94,10 +96,9 @@ export interface HighlightedTextProps {
  * The display text of a segment with the sentence and word being read lit.
  * Positions are UTF-16 units, which JavaScript slices directly.
  *
- * The sentence and the text around it take their colors from CSS
- * variables each view sets for its surface: `--reading-sentence-bg` (the
- * sentence background) and `--reading-word-color` (text of an underlined
- * word timed by the engine). The word's own colors come from the palette
+ * The sentence has no background of its own: the text before it is
+ * dimmed, and the word is the one highlight. `--reading-word-color`, set
+ * by each view for its surface, is the text of an underlined word. The word's own colors come from the palette
  * entry of `highlightColor` on `surface`, which this component sets as
  * variables on its root (see `highlightVariables`).
  */
