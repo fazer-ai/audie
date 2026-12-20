@@ -300,15 +300,18 @@ impl ChunkTimelineBuilder {
     /// over all the audio delivered.
     pub fn finish(&mut self, samples: Option<&[f32]>) -> ChunkTimeline {
         let len = samples.map_or_else(|| self.delivered_len(), |s| s.len() as u64);
-        let span = samples
-            .and_then(|s| estimate::useful_range(s, self.read_rate))
+        let audible = samples.and_then(|s| estimate::useful_range(s, self.read_rate));
+        let span = audible
+            .clone()
             .map_or(0..len, |r| r.start as u64..r.end as u64);
         if len > 0 && !self.rewritten {
             let weight = estimate::total_weight(&self.weights());
             self.pace.observe(weight, span.end - span.start);
         }
+        // Without an audible stretch, the whole chunk would read as one
+        // silence: the plain estimate stays.
         let silences: Vec<Range<u64>> = match samples {
-            Some(s) if estimate::FIT_PAUSES_TO_SILENCES => {
+            Some(s) if estimate::FIT_PAUSES_TO_SILENCES && audible.is_some() => {
                 estimate::silences(s, self.read_rate, span.start as usize..span.end as usize)
                     .into_iter()
                     .map(|r| r.start as u64..r.end as u64)

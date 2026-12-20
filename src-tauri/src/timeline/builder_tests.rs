@@ -645,6 +645,29 @@ fn the_final_estimate_puts_a_comma_pause_on_the_silence() {
 }
 
 #[test]
+fn a_silent_chunk_keeps_the_plain_estimate() {
+    let display = "Um, dois.";
+    let f = Fixture::new(
+        plan(display, &[display]),
+        vec![as_written(display, Lang::PtBr, 0)],
+    );
+    let mut b = f.builder(24_000);
+    b.on_audio_len(12_000, 24_000);
+    let t = b.finish(Some(&[0.0f32; 12_000]));
+    assert_well_formed(&t);
+    let words = estimate::spoken_words(display, Lang::PtBr);
+    let weights: Vec<(f32, f32)> = words.iter().map(|w| (w.weight, w.pause_after)).collect();
+    let plain = estimate::distribute(&weights, 0..12_000);
+    assert_eq!(
+        times(&t.words),
+        plain
+            .iter()
+            .map(|r| (r.start, Some(r.end)))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn while_streaming_the_estimate_follows_the_read_pace() {
     let display = "Um dois três quatro cinco seis sete oito nove.";
     let f = Fixture::new(

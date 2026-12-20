@@ -445,25 +445,44 @@ pub fn distribute_fitted(
         return plain;
     }
     let scale = span.end.saturating_sub(span.start) as f64 / total;
-    // (last word before the pause, silence)
-    let mut anchors: Vec<(usize, Range<u64>)> = Vec::new();
-    let mut next = 0;
+    // Each pause takes its nearest silence. When two pauses want the same
+    // silence, or would cross, the closer one keeps it.
+    // (last word before the pause, silence index, distance)
+    let mut picks: Vec<(usize, usize, f64)> = Vec::new();
     for (i, (w, p)) in weights.iter().enumerate().take(weights.len() - 1) {
         if *p <= 0.0 {
             continue;
         }
         let centre = plain[i].start as f64 + (*w as f64 + *p as f64 / 2.0) * scale;
-        let best = silences[next..]
+        let best = silences
             .iter()
             .enumerate()
-            .map(|(j, s)| (j + next, ((s.start + s.end) as f64 / 2.0 - centre).abs()))
+            .map(|(j, s)| (j, ((s.start + s.end) as f64 / 2.0 - centre).abs()))
             .filter(|&(_, d)| d <= max_shift as f64)
             .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let Some((j, _)) = best {
-            anchors.push((i, silences[j].clone()));
-            next = j + 1;
+        let Some((j, d)) = best else {
+            continue;
+        };
+        let mut keep = true;
+        while let Some(&(_, last_j, last_d)) = picks.last() {
+            if last_j < j {
+                break;
+            }
+            if d < last_d {
+                picks.pop();
+            } else {
+                keep = false;
+                break;
+            }
+        }
+        if keep {
+            picks.push((i, j, d));
         }
     }
+    let anchors: Vec<(usize, Range<u64>)> = picks
+        .into_iter()
+        .map(|(i, j, _)| (i, silences[j].clone()))
+        .collect();
     if anchors.is_empty() {
         return plain;
     }
@@ -639,6 +658,13 @@ mod tests {
             ),
             plain
         );
+        // Two commas near one silence: the closer one takes it.
+        let three = [(1.0, 1.0), (1.0, 1.0), (1.0, 0.0)];
+        // Centres at 1.5 and 3.5 of 5, over 900: 270 and 630.
+        let fitted = distribute_fitted(&three, 0..900, std::slice::from_ref(&(550..674)), 400);
+        assert_eq!(fitted[0], 0..183);
+        assert_eq!(fitted[1].end, 550);
+        assert_eq!(fitted[2], 674..900);
         // No pause, nothing to fit.
         let flat = [(1.0, 0.0), (1.0, 0.0)];
         assert_eq!(
@@ -748,10 +774,11 @@ mod tests {
         engine_words: &[crate::model_families::EngineWord],
     ) -> Vec<f64> {
         let words = spoken_words(spoken, lang);
-        let span = useful_range(audio, rate).unwrap_or(0..audio.len());
+        let audible = useful_range(audio, rate);
+        let span = audible.clone().unwrap_or(0..audio.len());
         let weights: Vec<(f32, f32)> = words.iter().map(|w| (w.weight, w.pause_after)).collect();
         // The same path as the timeline builder's final estimate.
-        let quiet: Vec<Range<u64>> = if FIT_PAUSES_TO_SILENCES {
+        let quiet: Vec<Range<u64>> = if FIT_PAUSES_TO_SILENCES && audible.is_some() {
             silences(audio, rate, span.clone())
                 .into_iter()
                 .map(|r| r.start as u64..r.end as u64)
@@ -815,13 +842,33 @@ mod tests {
         );
     }
 
+    /// The model folder with the name and size of each file in it.
+    fn model_fingerprint(dir: &std::path::Path) -> String {
+        let mut files: Vec<String> = std::fs::read_dir(dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| {
+                        // Through a symlink to the file it points to.
+                        let size = std::fs::metadata(e.path()).map_or(0, |m| m.len());
+                        format!("{}:{size}", e.file_name().to_string_lossy())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        files.sort();
+        let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+        format!("{} {}", dir.display(), files.join(","))
+    }
+
     fn read_cached(
         base: &std::path::Path,
+        source: &str,
         spoken: &str,
     ) -> Option<(Vec<f32>, u32, Vec<crate::model_families::EngineWord>)> {
         let meta = std::fs::read_to_string(base.with_extension("txt")).ok()?;
         let mut lines = meta.lines();
-        if lines.next()? != spoken {
+        if lines.next()? != source || lines.next()? != spoken {
             return None;
         }
         let rate: u32 = lines.next()?.parse().ok()?;
@@ -844,12 +891,13 @@ mod tests {
 
     fn write_cached(
         base: &std::path::Path,
+        source: &str,
         spoken: &str,
         audio: &[f32],
         rate: u32,
         words: &[crate::model_families::EngineWord],
     ) {
-        let mut meta = format!("{spoken}\n{rate}\n");
+        let mut meta = format!("{source}\n{spoken}\n{rate}\n");
         for w in words {
             let end = w.end.map_or("-".to_string(), |e| e.to_string());
             meta.push_str(&format!(
@@ -911,6 +959,9 @@ mod tests {
             (Lang::EnUs, "en.txt", "af_heart"),
         ] {
             let corpus = std::fs::read_to_string(format!("{corpus_dir}/{file}")).unwrap();
+            // What the cached audio came from: another model or voice
+            // misses the cache.
+            let source = format!("{} {voice}", model_fingerprint(&dir));
             let mut errors_ms: Vec<f64> = Vec::new();
             for (index, line) in corpus
                 .lines()
@@ -926,7 +977,7 @@ mod tests {
                 let cached = cache
                     .as_ref()
                     .map(|c| c.join(format!("{}-{index}", lang.tag())))
-                    .and_then(|base| read_cached(&base, &spoken).map(|hit| (base, hit)));
+                    .and_then(|base| read_cached(&base, &source, &spoken).map(|hit| (base, hit)));
                 let (audio, rate, engine_words) = match cached {
                     Some((_, hit)) => hit,
                     None => {
@@ -952,6 +1003,7 @@ mod tests {
                         if let Some(c) = &cache {
                             write_cached(
                                 &c.join(format!("{}-{index}", lang.tag())),
+                                &source,
                                 &spoken,
                                 &audio,
                                 rate,
