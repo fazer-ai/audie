@@ -227,6 +227,31 @@ jobs:
           Write-Host "Verifying glslc..."
           & (Join-Path $binPath "glslc.exe") --version
 
+      # The windows-11-arm image has no unzip, and setup-vulkan-sdk needs it
+      # on a cache miss (always, in a release, which skips the cache) to
+      # unpack ninja: "unzip: command not found". The system bsdtar reads zip.
+      - name: Provide unzip for setup-vulkan-sdk (Windows ARM64)
+        if: contains(inputs.platform, 'windows') && contains(inputs.target, 'aarch64')
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v unzip >/dev/null; then exit 0; fi
+          dir="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$dir"
+          cat > "$dir/unzip" <<'SH'
+          #!/usr/bin/env bash
+          # Only the form setup-vulkan-sdk uses: unzip -d <dir> <zip>.
+          set -euo pipefail
+          if [ "$#" -ne 3 ] || [ "$1" != "-d" ]; then
+            echo "unzip shim: unsupported arguments: $*" >&2
+            exit 2
+          fi
+          mkdir -p "$2"
+          "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$3")" -C "$(cygpath -w "$2")"
+          SH
+          chmod +x "$dir/unzip"
+          cygpath -w "$dir" >> "$GITHUB_PATH"
+
       - name: Build Vulkan SDK headers and libs (Windows ARM64)
         if: contains(inputs.platform, 'windows') && contains(inputs.target, 'aarch64')
         uses: humbletim/setup-vulkan-sdk@v1.2.1
