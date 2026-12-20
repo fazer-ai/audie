@@ -180,9 +180,13 @@ impl SegmentState {
             return Ok(None);
         };
         let r = surface.bounds(raw)?;
-        Ok(plausible(r, &self.bounds)
-            .ok()
-            .map(|cut| (cut, !cut.same_place(&r))))
+        // Against the visible area itself, not the slack `plausible`
+        // allows around it: a word a point past the edge is cut.
+        let clipped = self
+            .bounds
+            .visible
+            .is_some_and(|v| v.intersection(&r).is_none_or(|i| !i.same_place(&r)));
+        Ok(plausible(r, &self.bounds).ok().map(|cut| (cut, clipped)))
     }
 
     /// Whether the app still holds the selected text at a display range.
@@ -583,7 +587,9 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
                     segment.element_alive = false;
                     return Frame::Fallback;
                 }
-                Err(SurfaceError::Failed) => {}
+                // No answer: the text under the word cannot be vouched for,
+                // so the word is not redrawn over it.
+                Err(SurfaceError::Failed) => read.last_word_text = None,
             }
         }
         match segment.rect_clipped(key.1.clone()) {
@@ -710,6 +716,8 @@ mod tests {
         replaced: Option<String>,
         /// The app gives no font for its text.
         no_font: bool,
+        /// The app does not answer for its text.
+        string_fails: bool,
     }
 
     impl Grid {
@@ -756,6 +764,9 @@ mod tests {
             let s = self.state.lock().unwrap();
             if s.gone {
                 return Err(SurfaceError::Gone);
+            }
+            if s.string_fails {
+                return Err(SurfaceError::Failed);
             }
             let text = s.replaced.clone().unwrap_or_else(|| self.text.clone());
             let idx = Utf16Index::new(&text);
@@ -1012,6 +1023,23 @@ mod tests {
             Some(Paint::Hide)
         );
         assert_eq!(s.c.platform().active.last(), Some(&false));
+    }
+
+    #[test]
+    fn a_recheck_with_no_answer_stops_the_redraw() {
+        let mut s = setup(Recorder::default(), true, None);
+        assert!(matches!(
+            at(&mut s, 50, Duration::ZERO),
+            Some(Paint::Draw { text: Some(_), .. })
+        ));
+        // Paused, the app stops answering for its text but not its bounds:
+        // the word may have changed, so it is not redrawn.
+        s.grid.state.lock().unwrap().string_fails = true;
+        let next = at(&mut s, 50, RECHECK + Duration::from_millis(10));
+        let Some(Paint::Draw { text, .. }) = next else {
+            panic!("drawn: {next:?}");
+        };
+        assert!(text.is_none());
     }
 
     #[test]

@@ -30,7 +30,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSAttributedStringKey, NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 use super::super::geometry::{
-    baseline, font_fit, ink_x, needs_outline, solid_needs_outline, system_weight, Layout, Rect,
+    baseline, font_fit, ink_box, needs_outline, solid_needs_outline, system_weight, Layout, Rect,
     Rgba, ShapeText,
 };
 
@@ -39,9 +39,10 @@ use super::super::geometry::{
 struct Ink {
     text: Retained<NSString>,
     attributes: Retained<NSDictionary<NSAttributedStringKey, AnyObject>>,
-    /// Where the text starts and its baseline, in the view.
-    x: f64,
+    /// The baseline, in the view, which covers the text alone.
     baseline: f64,
+    /// The text's own box in the panel ([`ink_box`]).
+    frame: Rect,
 }
 
 define_class!(
@@ -64,7 +65,7 @@ define_class!(
             let size = self.frame().size;
             // Without `UsesLineFragmentOrigin` the rectangle's origin is
             // the baseline of the one line.
-            let at = NSRect::new(NSPoint::new(ink.x, ink.baseline), size);
+            let at = NSRect::new(NSPoint::new(0.0, ink.baseline), size);
             // SAFETY: the attributes are a font and a color under their
             // AppKit keys.
             unsafe {
@@ -133,7 +134,7 @@ fn ink_for(text: &ShapeText) -> Result<Ink, String> {
     Ok(Ink {
         attributes: attributes(&font, &color),
         text: string,
-        x: ink_x(natural, text.word.w),
+        frame: ink_box(text.word, natural),
         baseline,
     })
 }
@@ -265,7 +266,7 @@ impl Painter {
                     // The opaque marker covers the word's own rectangle and
                     // no more: padded, it would hide the punctuation and the
                     // descenders next to the word.
-                    let frame = strong.as_ref().map_or(s.frame, |(t, _)| t.word);
+                    let frame = strong.as_ref().map_or(s.frame, |(_, ink)| ink.frame);
                     shape.setFrame(ns_rect(frame));
                     shape.setCornerRadius(s.radius);
                     shape.setFillColor(&ns_color(fill));
@@ -276,8 +277,8 @@ impl Painter {
                         })
                     });
                     match strong {
-                        Some((t, ink)) => {
-                            text.setFrame(ns_rect(t.word));
+                        Some((_, ink)) => {
+                            text.setFrame(ns_rect(ink.frame));
                             *text.ivars().borrow_mut() = Some(ink);
                             text.setNeedsDisplay(true);
                             text.setHidden(false);

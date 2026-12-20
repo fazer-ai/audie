@@ -89,19 +89,14 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
 
     await group.getByRole("radio", { name: "Pink" }).click();
     const preview = page.locator(".word-highlight-preview .hl-word");
-    await expect(preview).toHaveCSS(
-      "text-decoration-color",
-      "rgb(255, 110, 180)",
-    );
+    // The default marker takes the chosen color.
+    await expect(preview).toHaveCSS("background-color", "rgb(255, 133, 192)");
     await page.keyboard.press("ArrowRight");
     await expect(group.getByRole("radio", { name: "Orange" })).toBeFocused();
     await expect
       .poll(() => commandArgs(page, "change_word_highlight_color_setting"))
       .toEqual([{ color: "pink" }, { color: "orange" }]);
-    await expect(preview).toHaveCSS(
-      "text-decoration-color",
-      "rgb(255, 159, 10)",
-    );
+    await expect(preview).toHaveCSS("background-color", "rgb(255, 167, 51)");
   });
 
   test("the arrow keys keep moving while a choice is still being saved", async ({

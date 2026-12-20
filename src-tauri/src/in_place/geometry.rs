@@ -251,8 +251,8 @@ const ONE_LINE: f64 = 1.75;
 
 /// Whether the word, set in the app's font (`natural` points wide, its
 /// line `line_height` tall), lands on the app's `target` rectangle: no
-/// wider than it (by a point or 4%), no narrower than WebKit's padding
-/// allows, and one line high. It is then drawn at the font's own size,
+/// wider than it by more than a point (the panel's margin), no narrower
+/// than WebKit's padding allows, and one line high. It is then drawn at the font's own size,
 /// never scaled, and centered in the rectangle ([`ink_x`]).
 pub fn font_fit(natural: f64, line_height: f64, target: Rect) -> bool {
     let finite = [natural, line_height, target.w, target.h];
@@ -260,7 +260,7 @@ pub fn font_fit(natural: f64, line_height: f64, target: Rect) -> bool {
         return false;
     }
     let share = target.w * FIT_SHARE;
-    let wider = natural - target.w <= FIT_POINTS.max(share);
+    let wider = natural - target.w <= FIT_POINTS;
     let narrower = target.w - natural <= FIT_SLACK_POINTS.max(share);
     wider && narrower && target.h <= line_height * ONE_LINE
 }
@@ -269,6 +269,16 @@ pub fn font_fit(natural: f64, line_height: f64, target: Rect) -> bool {
 /// both sides of the glyphs alike (and a text view not at all).
 pub fn ink_x(natural: f64, target_width: f64) -> f64 {
     (target_width - natural) / 2.0
+}
+
+/// What the opaque marker covers: the word's own text, centered in the
+/// app's rectangle, never WebKit's padding around it, which would hide
+/// the punctuation next to the word.
+pub fn ink_box(word: Rect, natural: f64) -> Rect {
+    if natural >= word.w {
+        return word;
+    }
+    Rect::new(word.x + ink_x(natural, word.w), word.y, natural, word.h)
 }
 
 /// The weight of the system font a private name stands for (`.SFNS-Bold`,
@@ -788,8 +798,10 @@ mod tests {
         // not drawn.
         assert!(!font_fit(26.9, 15.9, word(34.0, 16.0)));
         assert!(!font_fit(40.0, 15.0, word(60.0, 15.0)));
-        // Never wider than the rectangle by more than a point.
+        // Never wider than the rectangle by more than a point, long word
+        // or not: the panel has a point of margin.
         assert!(!font_fit(31.5, 15.0, word(30.0, 15.0)));
+        assert!(!font_fit(312.0, 15.0, word(300.0, 15.0)));
         // A word wrapped over two lines.
         assert!(!font_fit(40.0, 15.0, word(40.0, 30.0)));
         assert!(!font_fit(0.0, 15.0, word(40.0, 15.0)));
@@ -800,6 +812,12 @@ mod tests {
     fn the_word_is_centered_in_the_padded_rectangle() {
         assert!((ink_x(52.4, 56.0) - 1.8).abs() < 1e-9);
         assert_eq!(ink_x(40.0, 40.0), 0.0);
+        // The fill covers the text, not the padding.
+        let b = ink_box(Rect::new(100.0, 10.0, 56.0, 16.0), 52.4);
+        assert!((b.x - 101.8).abs() < 1e-9 && (b.w - 52.4).abs() < 1e-9);
+        assert_eq!(b.h, 16.0);
+        let tight = Rect::new(100.0, 10.0, 40.0, 16.0);
+        assert_eq!(ink_box(tight, 40.5), tight);
     }
 
     #[test]
