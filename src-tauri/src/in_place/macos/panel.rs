@@ -30,7 +30,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSAttributedStringKey, NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 use super::super::geometry::{
-    baseline, font_fit, needs_outline, solid_needs_outline, Layout, Rect, Rgba, ShapeText,
+    baseline, font_fit, ink_x, needs_outline, solid_needs_outline, system_weight, Layout, Rect,
+    Rgba, ShapeText,
 };
 
 /// A word set in a font, ready to draw: the string, its attributes and
@@ -38,6 +39,8 @@ use super::super::geometry::{
 struct Ink {
     text: Retained<NSString>,
     attributes: Retained<NSDictionary<NSAttributedStringKey, AnyObject>>,
+    /// Where the text starts and its baseline, in the view.
+    x: f64,
     baseline: f64,
 }
 
@@ -61,7 +64,7 @@ define_class!(
             let size = self.frame().size;
             // Without `UsesLineFragmentOrigin` the rectangle's origin is
             // the baseline of the one line.
-            let at = NSRect::new(NSPoint::new(0.0, ink.baseline), size);
+            let at = NSRect::new(NSPoint::new(ink.x, ink.baseline), size);
             // SAFETY: the attributes are a font and a color under their
             // AppKit keys.
             unsafe {
@@ -85,13 +88,17 @@ impl MarkerText {
     }
 }
 
-/// The font of a word, from its PostScript name. A page set in the system
-/// font reports a private name that `fontWithName` may not know.
+/// The font of a word, from its PostScript name, or `None` when AppKit
+/// would give another one. A page set in the system font reports a
+/// private name (`.SFNS-Regular`) for which `fontWithName` returns Times
+/// New Roman, so it is rebuilt from the system font at its weight. Any
+/// other name must come back as itself, not as a substitute.
 fn ns_font(name: &str, size: f64) -> Option<Retained<NSFont>> {
-    NSFont::fontWithName_size(&NSString::from_str(name), size).or_else(|| {
-        (name.starts_with(".AppleSystemUIFont") || name.starts_with(".SFNS"))
-            .then(|| NSFont::systemFontOfSize(size))
-    })
+    if name.starts_with('.') {
+        return system_weight(name).map(|weight| NSFont::systemFontOfSize_weight(size, weight));
+    }
+    NSFont::fontWithName_size(&NSString::from_str(name), size)
+        .filter(|font| font.fontName().to_string().eq_ignore_ascii_case(name))
 }
 
 fn attributes(
@@ -126,6 +133,7 @@ fn ink_for(text: &ShapeText) -> Result<Ink, String> {
     Ok(Ink {
         attributes: attributes(&font, &color),
         text: string,
+        x: ink_x(natural, text.word.w),
         baseline,
     })
 }

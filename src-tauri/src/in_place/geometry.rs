@@ -240,21 +240,59 @@ pub struct ShapeText {
 /// than the word, and the redrawn word would sit beside the original.
 const FIT_POINTS: f64 = 1.0;
 const FIT_SHARE: f64 = 0.04;
+/// How much wider than the word the app's rectangle may be. WebKit grows
+/// every character's box by a point or two on each side (a 52.4 point
+/// word comes back 56 wide in Safari), and the word is centered in it.
+/// A rectangle that also holds a space is wider still.
+const FIT_SLACK_POINTS: f64 = 4.0;
 /// Taller than this many lines of the font, the rectangle holds a word
 /// wrapped over two lines.
 const ONE_LINE: f64 = 1.75;
 
 /// Whether the word, set in the app's font (`natural` points wide, its
-/// line `line_height` tall), lands on the app's `target` rectangle: about
-/// the same width, and one line high. It is then drawn at the font's own
-/// size, never scaled, so a small mismatch never makes it taller.
+/// line `line_height` tall), lands on the app's `target` rectangle: no
+/// wider than it (by a point or 4%), no narrower than WebKit's padding
+/// allows, and one line high. It is then drawn at the font's own size,
+/// never scaled, and centered in the rectangle ([`ink_x`]).
 pub fn font_fit(natural: f64, line_height: f64, target: Rect) -> bool {
     let finite = [natural, line_height, target.w, target.h];
     if finite.iter().any(|v| !v.is_finite() || *v <= 0.0) {
         return false;
     }
-    let tolerance = FIT_POINTS.max(target.w * FIT_SHARE);
-    (natural - target.w).abs() <= tolerance && target.h <= line_height * ONE_LINE
+    let share = target.w * FIT_SHARE;
+    let wider = natural - target.w <= FIT_POINTS.max(share);
+    let narrower = target.w - natural <= FIT_SLACK_POINTS.max(share);
+    wider && narrower && target.h <= line_height * ONE_LINE
+}
+
+/// Where the word starts in its rectangle: centered, since WebKit pads
+/// both sides of the glyphs alike (and a text view not at all).
+pub fn ink_x(natural: f64, target_width: f64) -> f64 {
+    (target_width - natural) / 2.0
+}
+
+/// The weight of the system font a private name stands for (`.SFNS-Bold`,
+/// `.AppleSystemUIFont`), as `NSFontWeight`. `None` for any other name,
+/// and for a style that is not a plain weight (an italic): AppKit's
+/// `fontWithName` gives Times New Roman for these names, never the font
+/// on screen, so they are rebuilt from the system font or not drawn.
+pub fn system_weight(name: &str) -> Option<f64> {
+    let rest = name
+        .strip_prefix(".SFNS")
+        .or_else(|| name.strip_prefix(".AppleSystemUIFont"))?;
+    let style = rest.strip_prefix('-').unwrap_or(rest);
+    Some(match style {
+        "" | "Regular" => 0.0,
+        "Ultralight" | "UltraLight" => -0.8,
+        "Thin" => -0.6,
+        "Light" => -0.4,
+        "Medium" => 0.23,
+        "Semibold" | "SemiBold" => 0.3,
+        "Bold" => 0.4,
+        "Heavy" => 0.56,
+        "Black" => 0.62,
+        _ => return None,
+    })
 }
 
 /// The baseline of a font in a word's rectangle, from the rectangle's
@@ -742,17 +780,37 @@ mod tests {
         assert!(font_fit(39.2, 15.0, word(40.0, 15.0)));
         // A long word gets 4%.
         assert!(font_fit(193.0, 15.0, word(200.0, 15.0)));
-        // Safari's rectangle with the space before the word (5 points on
-        // a 30 point word), a zoomed view, a missing web font: not drawn.
-        assert!(!font_fit(30.0, 15.0, word(35.0, 15.0)));
+        // Safari pads each side by a point or two (measured: 52.4 in 56,
+        // 26.9 in 30, 27.1 in 29).
+        assert!(font_fit(52.4, 15.9, word(56.0, 16.0)));
+        assert!(font_fit(26.9, 15.9, word(30.0, 16.0)));
+        // The padding and a space too, a zoomed view, a missing web font:
+        // not drawn.
+        assert!(!font_fit(26.9, 15.9, word(34.0, 16.0)));
         assert!(!font_fit(40.0, 15.0, word(60.0, 15.0)));
-        // A short word gets no more than a point: an `i` of 2.7 points in
-        // a 4 point rectangle is another text.
-        assert!(!font_fit(2.7, 15.0, word(4.0, 15.0)));
+        // Never wider than the rectangle by more than a point.
+        assert!(!font_fit(31.5, 15.0, word(30.0, 15.0)));
         // A word wrapped over two lines.
         assert!(!font_fit(40.0, 15.0, word(40.0, 30.0)));
         assert!(!font_fit(0.0, 15.0, word(40.0, 15.0)));
         assert!(!font_fit(f64::NAN, 15.0, word(40.0, 15.0)));
+    }
+
+    #[test]
+    fn the_word_is_centered_in_the_padded_rectangle() {
+        assert!((ink_x(52.4, 56.0) - 1.8).abs() < 1e-9);
+        assert_eq!(ink_x(40.0, 40.0), 0.0);
+    }
+
+    #[test]
+    fn the_system_font_names_map_to_their_weight() {
+        assert_eq!(system_weight(".SFNS-Regular"), Some(0.0));
+        assert_eq!(system_weight(".AppleSystemUIFont"), Some(0.0));
+        assert_eq!(system_weight(".SFNS-Bold"), Some(0.4));
+        assert_eq!(system_weight(".SFNS-Semibold"), Some(0.3));
+        // An italic is not a weight: not drawn.
+        assert_eq!(system_weight(".SFNS-RegularItalic"), None);
+        assert_eq!(system_weight("Helvetica"), None);
     }
 
     #[test]
