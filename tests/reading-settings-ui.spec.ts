@@ -212,7 +212,11 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
   test("screenshots of the settings group", async ({ page }) => {
     test.skip(!shotsDir, "set READING_SHOTS_DIR to save them");
     for (const [name, settings, scheme] of [
-      ["settings-underline-yellow-light", {}, "light"],
+      [
+        "settings-underline-yellow-light",
+        { word_highlight_style: "underline" },
+        "light",
+      ],
       [
         "settings-marker-yellow-dark",
         { word_highlight_style: "marker", word_highlight_color: "yellow" },

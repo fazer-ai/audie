@@ -232,10 +232,13 @@ struct ReadState {
     active: Option<bool>,
     last_word: Option<(u32, Range<u32>)>,
     last_word_rect: Option<Rect>,
-    /// The current word's text and font, asked once per word.
+    /// The current word's text and font, asked when the word changes and
+    /// again at each recheck, so a new font on the same word shows.
     last_word_text: Option<WordText>,
     /// When the app's text under the current word was last checked.
     word_checked_at: Option<Instant>,
+    /// The last recheck got no answer: the redraw stops until one comes.
+    word_unanswered: bool,
     last_window: Option<Rect>,
     settle_until: Option<Instant>,
     hidden_since: Option<Instant>,
@@ -312,6 +315,7 @@ impl<P: Platform> Controller<P> {
                 last_word_rect: None,
                 last_word_text: None,
                 word_checked_at: None,
+                word_unanswered: false,
                 last_window: None,
                 settle_until: None,
                 hidden_since: None,
@@ -562,22 +566,24 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
         let key = (chunk.segment, word.text_start..word.text_end);
         let changed = read.last_word.as_ref() != Some(&key);
         let recheck = !changed
-            && read.last_word_text.is_some()
+            && (read.last_word_text.is_some() || read.word_unanswered)
             && read
                 .word_checked_at
                 .is_none_or(|at| now.saturating_duration_since(at) >= RECHECK);
         if changed || recheck {
             if changed {
                 read.last_word_text = None;
+                read.word_unanswered = false;
             }
             read.word_checked_at = Some(now);
             match segment.check(key.1.clone()) {
                 // The font only serves the marker: an underline draws no
                 // text, and the query costs a slow app a few round trips.
-                Ok(Some(app_text)) if changed && look.style == WordHighlightStyle::Marker => {
+                Ok(Some(app_text)) if look.style == WordHighlightStyle::Marker => {
+                    read.word_unanswered = false;
                     read.last_word_text = segment.word_text(key.1.clone(), app_text);
                 }
-                Ok(Some(_)) => {}
+                Ok(Some(_)) => read.word_unanswered = false,
                 Ok(None) => {
                     log::debug!("In-place highlight: the app's text changed under a word");
                     segment.verified = false;
@@ -588,8 +594,11 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
                     return Frame::Fallback;
                 }
                 // No answer: the text under the word cannot be vouched for,
-                // so the word is not redrawn over it.
-                Err(SurfaceError::Failed) => read.last_word_text = None,
+                // so the word is not redrawn over it until one comes.
+                Err(SurfaceError::Failed) => {
+                    read.last_word_text = None;
+                    read.word_unanswered = true;
+                }
             }
         }
         match segment.rect_clipped(key.1.clone()) {
@@ -621,6 +630,7 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
         read.last_word = None;
         read.last_word_rect = None;
         read.last_word_text = None;
+        read.word_unanswered = false;
     }
 
     if read.settle_until.is_some_and(|until| now < until) {
@@ -1035,6 +1045,34 @@ mod tests {
         // Paused, the app stops answering for its text but not its bounds:
         // the word may have changed, so it is not redrawn.
         s.grid.state.lock().unwrap().string_fails = true;
+        let next = at(&mut s, 50, RECHECK + Duration::from_millis(10));
+        let Some(Paint::Draw { text, .. }) = next else {
+            panic!("drawn: {next:?}");
+        };
+        assert!(text.is_none());
+        // The app answers again: the next recheck brings the redraw back,
+        // and still catches an edit after that.
+        s.grid.state.lock().unwrap().string_fails = false;
+        assert!(matches!(
+            at(&mut s, 50, RECHECK * 2 + Duration::from_millis(20)),
+            Some(Paint::Draw { text: Some(_), .. })
+        ));
+        s.grid.state.lock().unwrap().replaced = Some(TEXT.replacen("Um", "Xy", 1));
+        assert_eq!(
+            at(&mut s, 50, RECHECK * 3 + Duration::from_millis(30)),
+            Some(Paint::Hide)
+        );
+    }
+
+    #[test]
+    fn a_new_font_on_a_paused_word_shows_at_the_recheck() {
+        let mut s = setup(Recorder::default(), true, None);
+        assert!(matches!(
+            at(&mut s, 50, Duration::ZERO),
+            Some(Paint::Draw { text: Some(_), .. })
+        ));
+        // Paused, the user sets the word in a font the app cannot name.
+        s.grid.state.lock().unwrap().no_font = true;
         let next = at(&mut s, 50, RECHECK + Duration::from_millis(10));
         let Some(Paint::Draw { text, .. }) = next else {
             panic!("drawn: {next:?}");
