@@ -290,7 +290,7 @@ impl ChunkTimelineBuilder {
     /// reported them, an estimate otherwise. Each call is a new revision.
     pub fn snapshot(&mut self) -> ChunkTimeline {
         let span = 0..self.delivered_len().max(self.expected_len());
-        let timeline = self.build(span, None);
+        let timeline = self.build(span, None, &[]);
         self.revision += 1;
         timeline
     }
@@ -300,14 +300,26 @@ impl ChunkTimelineBuilder {
     /// over all the audio delivered.
     pub fn finish(&mut self, samples: Option<&[f32]>) -> ChunkTimeline {
         let len = samples.map_or_else(|| self.delivered_len(), |s| s.len() as u64);
-        let span = samples
-            .and_then(|s| estimate::useful_range(s, self.read_rate))
+        let audible = samples.and_then(|s| estimate::useful_range(s, self.read_rate));
+        let span = audible
+            .clone()
             .map_or(0..len, |r| r.start as u64..r.end as u64);
         if len > 0 && !self.rewritten {
             let weight = estimate::total_weight(&self.weights());
             self.pace.observe(weight, span.end - span.start);
         }
-        let timeline = self.build(span, Some(len));
+        // Without an audible stretch, the whole chunk would read as one
+        // silence: the plain estimate stays.
+        let silences: Vec<Range<u64>> = match samples {
+            Some(s) if estimate::FIT_PAUSES_TO_SILENCES && audible.is_some() => {
+                estimate::silences(s, self.read_rate, span.start as usize..span.end as usize)
+                    .into_iter()
+                    .map(|r| r.start as u64..r.end as u64)
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let timeline = self.build(span, Some(len), &silences);
         self.revision += 1;
         timeline
     }
@@ -507,9 +519,11 @@ impl ChunkTimelineBuilder {
         Some(blocks)
     }
 
-    /// The estimate, spread over `span`.
-    fn estimated_blocks(&self, span: Range<u64>) -> Vec<Block> {
-        let times = estimate::distribute(&self.weights(), span);
+    /// The estimate, spread over `span`, its pauses on `silences` when the
+    /// audio is known.
+    fn estimated_blocks(&self, span: Range<u64>, silences: &[Range<u64>]) -> Vec<Block> {
+        let max_shift = estimate::SILENCE_MAX_SHIFT_MS as u64 * self.read_rate as u64 / 1000;
+        let times = estimate::distribute_fitted(&self.weights(), span, silences, max_shift);
         self.words
             .iter()
             .zip(times)
@@ -521,7 +535,7 @@ impl ChunkTimelineBuilder {
             .collect()
     }
 
-    fn build(&self, span: Range<u64>, len: Option<u64>) -> ChunkTimeline {
+    fn build(&self, span: Range<u64>, len: Option<u64>, silences: &[Range<u64>]) -> ChunkTimeline {
         let fallback = if self.rewritten {
             Some(FallbackReason::LlmRewrite)
         } else if self.words.is_empty() {
@@ -536,7 +550,10 @@ impl ChunkTimelineBuilder {
             None => {
                 let (blocks, source) = match self.engine_blocks(len.is_some()) {
                     Some(blocks) => (blocks, TimingSource::Engine),
-                    None => (self.estimated_blocks(span), TimingSource::Estimated),
+                    None => (
+                        self.estimated_blocks(span, silences),
+                        TimingSource::Estimated,
+                    ),
                 };
                 let blocks = merge_blocks(blocks);
                 let sentences = self.sentences_of(&blocks, source);

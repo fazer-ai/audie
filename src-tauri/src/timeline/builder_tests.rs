@@ -166,10 +166,11 @@ fn words_spoken_for_one_display_stretch_become_one_block() {
     assert_well_formed(&t);
     assert_eq!(t.fallback, None);
     assert_eq!(f.texts(&t.words), ["Em", "2026", "vamos"]);
-    // Em (1), the six words of 2026 (1+1+1+2+1+1) and vamos (2), over 10000.
+    // Em (1.6), the six words of 2026 (2.2+1.9+1.3+3.5+1.3+2.2) and vamos
+    // (3.5), syllables plus letters, over 10000.
     assert_eq!(
         times(&t.words),
-        [(0, Some(1000)), (1000, Some(8000)), (8000, Some(10_000))]
+        [(0, Some(914)), (914, Some(8000)), (8000, Some(10_000))]
     );
     assert!(t
         .words
@@ -233,12 +234,21 @@ fn llm_rewrite_keeps_sentences_without_words() {
             "Segunda frase bem mais longa que a outra."
         ]
     );
-    // Proportional to the weight of the original text: 7 and 13 syllables.
+    // Proportional to the weight of the original text of each sentence.
+    let weight = |text: &str| {
+        let words = estimate::spoken_words(text, Lang::PtBr);
+        let w: Vec<(f32, f32)> = words.iter().map(|w| (w.weight, w.pause_after)).collect();
+        estimate::total_weight(&w)
+    };
+    let (a, b2) = (
+        weight("Primeira frase curta."),
+        weight("Segunda frase bem mais longa que a outra."),
+    );
     let first = t.sentences[0].end.unwrap();
     assert_eq!(t.sentences[0].start, 0);
     assert_eq!(t.sentences[1].end, Some(48_000));
     assert!(
-        (first as f64 - 48_000.0 * 7.0 / 20.0).abs() < 2.0,
+        (first as f64 - 48_000.0 * a / (a + b2)).abs() < 2.0,
         "{first}"
     );
     assert!(t
@@ -612,6 +622,52 @@ fn a_run_without_map_is_one_block() {
 }
 
 #[test]
+fn the_final_estimate_puts_a_comma_pause_on_the_silence() {
+    let display = "Um, dois três.";
+    let f = Fixture::new(
+        plan(display, &[display]),
+        vec![as_written(display, Lang::PtBr, 0)],
+    );
+    let mut b = f.builder(24_000);
+    b.on_audio_len(24_000, 24_000);
+    // A second of voice with a silence from 250 to 400 ms, where the
+    // weights put the comma's pause.
+    let mut samples = vec![0.2f32; 24_000];
+    samples[6000..9600].fill(0.0);
+    let t = b.finish(Some(&samples));
+    assert_well_formed(&t);
+    assert_eq!(f.texts(&t.words), ["Um", "dois", "três"]);
+    if estimate::FIT_PAUSES_TO_SILENCES {
+        assert_eq!(t.words[0].end, Some(6000));
+        assert_eq!(t.words[1].start, 9600);
+    }
+    assert_eq!(t.words[2].end, Some(24_000));
+}
+
+#[test]
+fn a_silent_chunk_keeps_the_plain_estimate() {
+    let display = "Um, dois.";
+    let f = Fixture::new(
+        plan(display, &[display]),
+        vec![as_written(display, Lang::PtBr, 0)],
+    );
+    let mut b = f.builder(24_000);
+    b.on_audio_len(12_000, 24_000);
+    let t = b.finish(Some(&[0.0f32; 12_000]));
+    assert_well_formed(&t);
+    let words = estimate::spoken_words(display, Lang::PtBr);
+    let weights: Vec<(f32, f32)> = words.iter().map(|w| (w.weight, w.pause_after)).collect();
+    let plain = estimate::distribute(&weights, 0..12_000);
+    assert_eq!(
+        times(&t.words),
+        plain
+            .iter()
+            .map(|r| (r.start, Some(r.end)))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn while_streaming_the_estimate_follows_the_read_pace() {
     let display = "Um dois três quatro cinco seis sete oito nove.";
     let f = Fixture::new(
@@ -621,8 +677,12 @@ fn while_streaming_the_estimate_follows_the_read_pace() {
     let mut b = f.builder(24_000);
     b.on_audio_len(2400, 24_000);
     let first = b.snapshot();
-    // 14 syllables at 4.5 per second, longer than the audio so far.
-    assert_eq!(first.words.last().unwrap().end, Some(74_667));
+    // The text's weight at the initial pace, longer than the audio so far.
+    let words = estimate::spoken_words(display, Lang::PtBr);
+    let weights: Vec<(f32, f32)> = words.iter().map(|w| (w.weight, w.pause_after)).collect();
+    let expected = ReadPace::new(1.0, 24_000).expected_samples(estimate::total_weight(&weights));
+    assert!(expected > 2400);
+    assert_eq!(first.words.last().unwrap().end, Some(expected));
     assert_eq!(first.end, None);
     assert_eq!(first.revision, 0);
     b.on_audio_len(45_600, 24_000);
