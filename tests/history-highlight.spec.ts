@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockTauri, invokeCalls, defaultSettings } from "./tauri-mock";
+import { PALETTE, hexToRgb } from "../src/lib/reading/highlightStyle";
 
 const RATE = 24000;
 const AUDIO_PATH = "/history-highlight-test.wav";
@@ -253,6 +254,63 @@ test.describe("History highlight (mocked Tauri backend)", () => {
     await page.getByRole("button", { name: "Pause" }).click();
     await expect(litWord(page)).toHaveText("frase.");
     await expect(litSentence(page)).toHaveText(["Uma ", "frase."]);
+  });
+
+  test("the word takes the chosen style and color, on the theme's surface", async ({
+    page,
+  }) => {
+    const rgb = (hex: string) => `rgb(${hexToRgb(hex).join(", ")})`;
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openHistory(page, {
+      get_app_settings: {
+        ...defaultSettings,
+        word_highlight_style: "marker",
+        word_highlight_color: "green",
+      },
+    });
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect.poll(() => audioTime(page)).toBeGreaterThan(0);
+    await moveAudio(page, 0.2);
+    await expect(litWord(page)).toHaveText("Uma");
+    // A green marker with its text color, as on the dark surface.
+    const dark = PALETTE.green.dark;
+    await expect(litWord(page)).toHaveCSS("background-color", rgb(dark.marker));
+    await expect(litWord(page)).toHaveCSS("color", rgb(dark.markerText));
+    await expect(litWord(page)).toHaveCSS("text-decoration-line", "none");
+
+    // The system theme turns light: the same choice on the light surface.
+    await page.emulateMedia({ colorScheme: "light" });
+    const light = PALETTE.green.light;
+    await expect(litWord(page)).toHaveCSS(
+      "background-color",
+      rgb(light.marker),
+    );
+    await expect(litWord(page)).toHaveCSS("color", rgb(light.markerText));
+  });
+
+  test("an underline takes the chosen color", async ({ page }) => {
+    const rgb = (hex: string) => `rgb(${hexToRgb(hex).join(", ")})`;
+    await page.emulateMedia({ colorScheme: "light" });
+    await openHistory(page, {
+      get_app_settings: {
+        ...defaultSettings,
+        word_highlight_style: "underline",
+        word_highlight_color: "purple",
+      },
+    });
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect.poll(() => audioTime(page)).toBeGreaterThan(0);
+    await moveAudio(page, 0.6);
+    await expect(litWord(page)).toHaveText("frase.");
+    await expect(litWord(page)).toHaveCSS("text-decoration-line", "underline");
+    await expect(litWord(page)).toHaveCSS(
+      "text-decoration-color",
+      rgb(PALETTE.purple.light.underline),
+    );
+    await expect(litWord(page)).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
   });
 
   test("with word highlighting off, only the sentence is lit", async ({
