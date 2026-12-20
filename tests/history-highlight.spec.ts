@@ -195,11 +195,11 @@ test.describe("History highlight (mocked Tauri backend)", () => {
     await moveAudio(page, 1.6);
     await expect(litWord(page)).toHaveText("frase.");
     await expect(litWord(page)).toHaveAttribute("data-source", "estimated");
-    // An estimated word looks like any other: the chosen color (yellow by
-    // default) on the light theme, and no sentence shading.
+    // An estimated word looks like any other: the chosen color (a yellow
+    // marker by default) on the light theme.
     await expect(litWord(page)).toHaveCSS(
-      "text-decoration-color",
-      "rgb(166, 124, 0)",
+      "background-color",
+      `rgb(${hexToRgb(PALETTE.yellow.light.marker).join(", ")})`,
     );
     await expect(litSentence(page).first()).toHaveCSS(
       "background-color",

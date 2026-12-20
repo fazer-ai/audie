@@ -51,19 +51,24 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
     const group = page.getByRole("radiogroup", { name: "Highlight style" });
     const underline = group.getByRole("radio", { name: "Underline" });
     const marker = group.getByRole("radio", { name: "Highlighter" });
-    await expect(underline).toHaveAttribute("aria-checked", "true");
-    const preview = page.locator(".word-highlight-preview .hl-root");
-    await expect(preview).toHaveClass(/hl-style-underline/);
-
-    await marker.click();
-    await expect
-      .poll(() => commandArgs(page, "change_word_highlight_style_setting"))
-      .toEqual([{ style: "marker" }]);
+    // The marker is the default.
     await expect(marker).toHaveAttribute("aria-checked", "true");
+    const preview = page.locator(".word-highlight-preview .hl-root");
     await expect(preview).toHaveClass(/hl-style-marker/);
     await expect(preview.locator(".hl-word")).toHaveCSS(
       "background-color",
       "rgb(255, 214, 10)",
+    );
+
+    await underline.click();
+    await expect
+      .poll(() => commandArgs(page, "change_word_highlight_style_setting"))
+      .toEqual([{ style: "underline" }]);
+    await expect(underline).toHaveAttribute("aria-checked", "true");
+    await expect(preview).toHaveClass(/hl-style-underline/);
+    await expect(preview.locator(".hl-word")).toHaveCSS(
+      "text-decoration-line",
+      "underline",
     );
   });
 
@@ -84,19 +89,14 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
 
     await group.getByRole("radio", { name: "Pink" }).click();
     const preview = page.locator(".word-highlight-preview .hl-word");
-    await expect(preview).toHaveCSS(
-      "text-decoration-color",
-      "rgb(255, 110, 180)",
-    );
+    // The default marker takes the chosen color.
+    await expect(preview).toHaveCSS("background-color", "rgb(255, 133, 192)");
     await page.keyboard.press("ArrowRight");
     await expect(group.getByRole("radio", { name: "Orange" })).toBeFocused();
     await expect
       .poll(() => commandArgs(page, "change_word_highlight_color_setting"))
       .toEqual([{ color: "pink" }, { color: "orange" }]);
-    await expect(preview).toHaveCSS(
-      "text-decoration-color",
-      "rgb(255, 159, 10)",
-    );
+    await expect(preview).toHaveCSS("background-color", "rgb(255, 167, 51)");
   });
 
   test("the arrow keys keep moving while a choice is still being saved", async ({
@@ -212,7 +212,11 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
   test("screenshots of the settings group", async ({ page }) => {
     test.skip(!shotsDir, "set READING_SHOTS_DIR to save them");
     for (const [name, settings, scheme] of [
-      ["settings-underline-yellow-light", {}, "light"],
+      [
+        "settings-underline-yellow-light",
+        { word_highlight_style: "underline" },
+        "light",
+      ],
       [
         "settings-marker-yellow-dark",
         { word_highlight_style: "marker", word_highlight_color: "yellow" },

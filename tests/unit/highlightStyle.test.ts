@@ -104,6 +104,13 @@ describe("highlight drawn in place over another app's text", () => {
         expect(colors.outlineWidth * 2).toBeLessThanOrEqual(2);
       });
 
+      test(`${color} in a ${surface} app: the word redrawn on the solid marker keeps 7:1`, () => {
+        // The strong marker covers the word and the selection under it, and
+        // the panel draws the word again on it in `ink`.
+        expect(contrast(colors.ink, colors.solid)).toBeGreaterThan(7);
+        expect(colors.solid).toBe(PALETTE[color].dark.marker);
+      });
+
       test(`${color} in a ${surface} app: fillRgba is the fill at its alpha`, () => {
         const match = colors.fillRgba.match(
           /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/,
@@ -136,8 +143,9 @@ describe("highlight style mapping", () => {
 
   test("an unknown stored value falls back to the default", () => {
     expect(highlightStyleOf("marker")).toBe("marker");
-    expect(highlightStyleOf("glow")).toBe("underline");
-    expect(highlightStyleOf(undefined)).toBe("underline");
+    expect(highlightStyleOf("underline")).toBe("underline");
+    expect(highlightStyleOf("glow")).toBe("marker");
+    expect(highlightStyleOf(undefined)).toBe("marker");
     expect(highlightColorOf("pink")).toBe("pink");
     expect(highlightColorOf("blue")).toBe("blue");
     expect(highlightColorOf("#ff00ff")).toBe("yellow");
@@ -191,7 +199,7 @@ describe("highlight style mapping", () => {
     );
   });
 
-  test("without style props, HighlightedText is a yellow underline on dark", () => {
+  test("without style props, HighlightedText is a yellow marker on dark", () => {
     const html = renderToStaticMarkup(
       createElement(HighlightedText, {
         text: "Uma frase.",
@@ -200,8 +208,8 @@ describe("highlight style mapping", () => {
         wordHighlight: true,
       }),
     );
-    expect(html).toContain('class="hl-root hl-style-underline"');
-    expect(html).toContain(`--hl-underline:${PALETTE.yellow.dark.underline}`);
+    expect(html).toContain('class="hl-root hl-style-marker"');
+    expect(html).toContain(`--hl-marker:${PALETTE.yellow.dark.marker}`);
   });
 
   test("the lit text CSS does not depend on color-mix()", () => {

@@ -1400,7 +1400,8 @@ export type Voice = { id: string; name?: string; language?: string }
 export type WordHighlightColor = "blue" | "yellow" | "green" | "pink" | "orange" | "purple"
 /**
  * How the word being read is lit: underlined, or filled like a
- * highlighter pen.
+ * highlighter pen. The pen is the default, yellow: one strong highlight
+ * (Gabriel's decision, 20/12/2026).
  */
 export type WordHighlightStyle = "underline" | "marker"
 

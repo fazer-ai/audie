@@ -24,6 +24,8 @@ pub struct InPlaceColors {
     pub outline_inner: String,
     pub outline_outer: String,
     pub outline_width: f64,
+    pub solid: String,
+    pub ink: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -93,6 +95,8 @@ impl InPlaceColors {
                     outer: rgba(&self.outline_outer, 1.0),
                     width: self.outline_width,
                 },
+                solid: rgba(&self.solid, 1.0),
+                ink: rgba(&self.ink, 1.0),
             },
             WordHighlightStyle::Underline => WordMark::Bar {
                 color: rgba(&self.underline, 1.0),
@@ -136,10 +140,19 @@ mod tests {
     #[test]
     fn the_marker_carries_its_outline_and_the_underline_is_opaque() {
         let c = colors(WordHighlightColor::Green, Surface::Light);
-        let WordMark::Fill { color, outline } = c.word(WordHighlightStyle::Marker) else {
+        let WordMark::Fill {
+            color,
+            outline,
+            solid,
+            ink,
+        } = c.word(WordHighlightStyle::Marker)
+        else {
             panic!("marker is a fill");
         };
         assert_eq!(color.a, c.fill_alpha);
+        // The strong marker: the vivid marker opaque, near black ink.
+        assert_eq!(solid, rgba("#4cd964", 1.0));
+        assert_eq!(ink, rgba("#111114", 1.0));
         assert_eq!(outline.inner, rgba("#1d1d1f", 1.0));
         assert_eq!(outline.outer, rgba("#ffffff", 1.0));
         assert_eq!(outline.width, 1.0);

@@ -147,12 +147,13 @@ impl Default for KeyboardImplementation {
 }
 
 /// How the word being read is lit: underlined, or filled like a
-/// highlighter pen.
+/// highlighter pen. The pen is the default, yellow: one strong highlight
+/// (Gabriel's decision, 20/12/2026).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum WordHighlightStyle {
-    #[default]
     Underline,
+    #[default]
     Marker,
 }
 
@@ -1970,9 +1971,9 @@ mod tests {
     }
 
     #[test]
-    fn the_highlight_look_defaults_to_a_yellow_underline() {
+    fn the_highlight_look_defaults_to_a_yellow_marker() {
         let defaults = get_default_settings();
-        assert_eq!(defaults.word_highlight_style, WordHighlightStyle::Underline);
+        assert_eq!(defaults.word_highlight_style, WordHighlightStyle::Marker);
         assert_eq!(defaults.word_highlight_color, WordHighlightColor::Yellow);
         // A file from before these settings gets the same defaults.
         let mut stored = stored_defaults();
@@ -1981,7 +1982,7 @@ mod tests {
         fields.remove("word_highlight_color");
         let (settings, repaired) = parse_settings(&stored);
         assert!(!repaired);
-        assert_eq!(settings.word_highlight_style, WordHighlightStyle::Underline);
+        assert_eq!(settings.word_highlight_style, WordHighlightStyle::Marker);
         assert_eq!(settings.word_highlight_color, WordHighlightColor::Yellow);
     }
 
@@ -2015,7 +2016,7 @@ mod tests {
         stored["word_highlight_color"] = serde_json::json!("pink");
         let (settings, repaired) = parse_settings(&stored);
         assert!(repaired);
-        assert_eq!(settings.word_highlight_style, WordHighlightStyle::Underline);
+        assert_eq!(settings.word_highlight_style, WordHighlightStyle::Marker);
         assert_eq!(settings.word_highlight_color, WordHighlightColor::Pink);
         assert!(!settings.word_highlight);
         assert_eq!(settings.tts_speed, 1.5);

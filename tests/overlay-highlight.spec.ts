@@ -262,8 +262,9 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     const word = page.locator(".hl-word");
     await expect(word).toHaveText("palavra");
     await expect(word).toHaveAttribute("data-source", "engine");
-    await expect(word).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
+    // The default look: a yellow marker with dark text on it.
+    await expect(word).toHaveCSS("color", "rgb(17, 17, 20)");
+    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
     await shot(page, "2-palavra-motor");
   });
 
@@ -276,8 +277,9 @@ test.describe("Speaking overlay with reading events (mocked Tauri backend)", () 
     const word = page.locator(".hl-word");
     await expect(word).toHaveText("palavra");
     await expect(word).toHaveAttribute("data-source", "estimated");
-    await expect(word).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
+    // The default look: a yellow marker with dark text on it.
+    await expect(word).toHaveCSS("color", "rgb(17, 17, 20)");
+    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
     await shot(page, "3-palavra-estimada");
   });
 

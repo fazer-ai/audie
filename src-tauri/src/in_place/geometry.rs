@@ -198,6 +198,119 @@ pub struct Shape {
     /// Drawn around the shape when its color is close in hue to the
     /// system selection color, which the panel reads at draw time.
     pub outline: Option<Outline>,
+    /// The strong marker: the word drawn again on an opaque fill. The
+    /// panel draws it only when the word, set in its font, lands on the
+    /// app's rectangle ([`font_fit`]), and keeps the translucent `color`
+    /// otherwise.
+    pub text: Option<ShapeText>,
+}
+
+/// The font the app sets a word in, as Accessibility describes it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WordFont {
+    /// PostScript name (`AXFontName`).
+    pub name: String,
+    /// Points (`AXFontSize`).
+    pub size: f64,
+}
+
+/// The word under the highlight, as the app has it, and its font.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WordText {
+    pub text: String,
+    pub font: WordFont,
+}
+
+/// The word to draw on the opaque marker.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShapeText {
+    pub text: String,
+    pub font: WordFont,
+    /// The word's own rectangle (no padding), in the panel's coordinates.
+    pub word: Rect,
+    /// The marker's fill under the text, opaque.
+    pub solid: Rgba,
+    pub ink: Rgba,
+}
+
+/// How far the word set in the app's font may differ in width from the
+/// app's rectangle, in points and as a share of the width, and still be
+/// drawn over it. Past this the font is not the one on screen (a zoom, a
+/// web font the system lacks, letter spacing) or the rectangle holds more
+/// than the word, and the redrawn word would sit beside the original.
+const FIT_POINTS: f64 = 1.0;
+const FIT_SHARE: f64 = 0.04;
+/// How much wider than the word the app's rectangle may be. WebKit grows
+/// every character's box by a point or two on each side (a 52.4 point
+/// word comes back 56 wide in Safari), and the word is centered in it.
+/// A rectangle that also holds a space is wider still.
+const FIT_SLACK_POINTS: f64 = 4.0;
+/// Taller than this many lines of the font, the rectangle holds a word
+/// wrapped over two lines.
+const ONE_LINE: f64 = 1.75;
+
+/// Whether the word, set in the app's font (`natural` points wide, its
+/// line `line_height` tall), lands on the app's `target` rectangle: no
+/// wider than it by more than a point (the panel's margin), no narrower
+/// than WebKit's padding allows, and one line high. It is then drawn at the font's own size,
+/// never scaled, and centered in the rectangle ([`ink_x`]).
+pub fn font_fit(natural: f64, line_height: f64, target: Rect) -> bool {
+    let finite = [natural, line_height, target.w, target.h];
+    if finite.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+        return false;
+    }
+    let share = target.w * FIT_SHARE;
+    let wider = natural - target.w <= FIT_POINTS;
+    let narrower = target.w - natural <= FIT_SLACK_POINTS.max(share);
+    wider && narrower && target.h <= line_height * ONE_LINE
+}
+
+/// Where the word starts in its rectangle: centered, since WebKit pads
+/// both sides of the glyphs alike (and a text view not at all).
+pub fn ink_x(natural: f64, target_width: f64) -> f64 {
+    (target_width - natural) / 2.0
+}
+
+/// What the opaque marker covers: the word's own text, centered in the
+/// app's rectangle, never WebKit's padding around it, which would hide
+/// the punctuation next to the word.
+pub fn ink_box(word: Rect, natural: f64) -> Rect {
+    if natural >= word.w {
+        return word;
+    }
+    Rect::new(word.x + ink_x(natural, word.w), word.y, natural, word.h)
+}
+
+/// The weight of the system font a private name stands for (`.SFNS-Bold`,
+/// `.AppleSystemUIFont`), as `NSFontWeight`. `None` for any other name,
+/// and for a style that is not a plain weight (an italic): AppKit's
+/// `fontWithName` gives Times New Roman for these names, never the font
+/// on screen, so they are rebuilt from the system font or not drawn.
+pub fn system_weight(name: &str) -> Option<f64> {
+    let rest = name
+        .strip_prefix(".SFNS")
+        .or_else(|| name.strip_prefix(".AppleSystemUIFont"))?;
+    let style = rest.strip_prefix('-').unwrap_or(rest);
+    Some(match style {
+        "" | "Regular" => 0.0,
+        "Ultralight" | "UltraLight" => -0.8,
+        "Thin" => -0.6,
+        "Light" => -0.4,
+        "Medium" => 0.23,
+        "Semibold" | "SemiBold" => 0.3,
+        "Bold" => 0.4,
+        "Heavy" => 0.56,
+        "Black" => 0.62,
+        _ => return None,
+    })
+}
+
+/// The baseline of a font in a word's rectangle, from the rectangle's
+/// bottom, y up: the text's box (`ascender` over the baseline, `descender`
+/// under it, both positive) centered in the rectangle, which is how the
+/// line box of a page and of a text view split their spacing.
+pub fn baseline(rect_height: f64, ascender: f64, descender: f64) -> f64 {
+    (rect_height - (ascender + descender)) / 2.0 + descender
 }
 
 /// A two tone outline: `inner` on the shape's edge, `outer` around it,
@@ -282,6 +395,14 @@ impl Rgba {
 /// selection reads as a smudge of it.
 const MIN_FILL_CONTRAST: f64 = 1.5;
 
+/// Whether an opaque marker needs the outline: only over a selection of a
+/// close hue (a blue marker on the blue selection). Any other color of the
+/// palette, opaque, is plainly not the selection, even where its
+/// brightness is close (the vivid yellow next to the light blue).
+pub fn solid_needs_outline(solid: Rgba, selection: Rgba) -> bool {
+    near_in_hue(solid, selection)
+}
+
 /// Whether a translucent `fill` over a selected text of `selection` needs
 /// an outline to read: its hue is close to the selection's, or, laid over
 /// the selection, it barely changes its brightness. The system color is
@@ -322,9 +443,16 @@ pub struct Layout {
 /// How the word is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WordMark {
-    /// A translucent rounded fill over the word, with the outline it takes
-    /// over a selection of a close hue.
-    Fill { color: Rgba, outline: Outline },
+    /// A rounded fill over the word, with the outline it takes over a
+    /// selection of a close hue. `solid` and `ink` are the strong marker,
+    /// drawn when the word's font is known; `color` is the translucent
+    /// fill otherwise.
+    Fill {
+        color: Rgba,
+        outline: Outline,
+        solid: Rgba,
+        ink: Rgba,
+    },
     /// A bar under the word.
     Bar { color: Rgba, thickness: f64 },
 }
@@ -343,26 +471,56 @@ pub fn layout(
     sentence: &[Rect],
     sentence_fill: Option<Rgba>,
     word: Option<(Rect, WordMark)>,
+    text: Option<WordText>,
     main_height: f64,
 ) -> Option<Layout> {
-    let mut shapes_ax: Vec<(Rect, Rgba, f64, Option<Outline>)> = Vec::new();
+    // Each shape with, for the strong marker, the word's own rectangle.
+    type Ax = (Rect, Rgba, f64, Option<Outline>, Option<(Rect, ShapeText)>);
+    let mut shapes_ax: Vec<Ax> = Vec::new();
     match word {
-        Some((w, WordMark::Fill { color, outline })) => shapes_ax.push((
+        Some((
+            w,
+            WordMark::Fill {
+                color,
+                outline,
+                solid,
+                ink,
+            },
+        )) => shapes_ax.push((
             w.outset(LINE_PAD.0, LINE_PAD.1),
             color,
             RADIUS,
             Some(outline),
+            text.map(|t| {
+                (
+                    w,
+                    ShapeText {
+                        text: t.text,
+                        font: t.font,
+                        word: w,
+                        solid,
+                        ink,
+                    },
+                )
+            }),
         )),
         Some((w, WordMark::Bar { color, thickness })) => shapes_ax.push((
             Rect::new(w.x, w.max_y() - 1.0, w.w, thickness),
             color,
             thickness / 2.0,
             None,
+            None,
         )),
         None => {
             if let Some(fill) = sentence_fill {
                 for line in sentence {
-                    shapes_ax.push((line.outset(LINE_PAD.0, LINE_PAD.1), fill, RADIUS, None));
+                    shapes_ax.push((
+                        line.outset(LINE_PAD.0, LINE_PAD.1),
+                        fill,
+                        RADIUS,
+                        None,
+                        None,
+                    ));
                 }
             }
         }
@@ -370,15 +528,20 @@ pub fn layout(
     let first = shapes_ax.first()?.0;
     let bounds = shapes_ax
         .iter()
-        .fold(first, |acc, (r, _, _, _)| acc.union(r))
+        .fold(first, |acc, s| acc.union(&s.0))
         .outset(1.0, 1.0);
+    let local = |r: Rect| Rect::new(r.x - bounds.x, bounds.max_y() - r.max_y(), r.w, r.h);
     let shapes = shapes_ax
         .into_iter()
-        .map(|(r, color, radius, outline)| Shape {
-            frame: Rect::new(r.x - bounds.x, bounds.max_y() - r.max_y(), r.w, r.h),
+        .map(|(r, color, radius, outline, text)| Shape {
+            frame: local(r),
             color,
             radius,
             outline,
+            text: text.map(|(w, t)| ShapeText {
+                word: local(w),
+                ..t
+            }),
         })
         .collect();
     Some(Layout {
@@ -549,11 +712,14 @@ mod tests {
         let mark = WordMark::Fill {
             color: fill,
             outline: OUTLINE,
+            solid: SOLID,
+            ink: INK,
         };
         let layout = layout(
             &lines,
             Some(TINT),
             Some((Rect::new(150.0, 100.0, 40.0, 14.0), mark)),
+            None,
             1000.0,
         )
         .unwrap();
@@ -565,6 +731,125 @@ mod tests {
         assert_eq!(layout.shapes[0].frame, Rect::new(1.0, 1.0, 44.0, 16.0));
         assert_eq!(layout.shapes[0].color, fill);
         assert_eq!(layout.shapes[0].outline, Some(OUTLINE));
+        // No font from the app: nothing to redraw, the translucent fill.
+        assert_eq!(layout.shapes[0].text, None);
+    }
+
+    const SOLID: Rgba = Rgba {
+        r: 1.0,
+        g: 0.84,
+        b: 0.04,
+        a: 1.0,
+    };
+
+    const INK: Rgba = Rgba {
+        r: 0.07,
+        g: 0.07,
+        b: 0.08,
+        a: 1.0,
+    };
+
+    #[test]
+    fn the_strong_marker_carries_the_word_at_its_own_place_in_the_panel() {
+        let mark = WordMark::Fill {
+            color: Rgba { a: 0.4, ..SOLID },
+            outline: OUTLINE,
+            solid: SOLID,
+            ink: INK,
+        };
+        let font = WordFont {
+            name: "Helvetica".into(),
+            size: 12.0,
+        };
+        let layout = layout(
+            &[],
+            None,
+            Some((Rect::new(150.0, 100.0, 40.0, 14.0), mark)),
+            Some(WordText {
+                text: "lugar".into(),
+                font: font.clone(),
+            }),
+            1000.0,
+        )
+        .unwrap();
+        let text = layout.shapes[0].text.clone().unwrap();
+        assert_eq!(text.text, "lugar");
+        assert_eq!(text.font, font);
+        assert_eq!((text.solid, text.ink), (SOLID, INK));
+        // The fill is padded by 2 and 1, the word inside it is not: 3
+        // points in from the panel's left, 2 up from its bottom.
+        assert_eq!(layout.shapes[0].frame, Rect::new(1.0, 1.0, 44.0, 16.0));
+        assert_eq!(text.word, Rect::new(3.0, 2.0, 40.0, 14.0));
+    }
+
+    #[test]
+    fn the_word_is_redrawn_only_when_its_font_lands_on_the_rectangle() {
+        let word = |w: f64, h: f64| Rect::new(0.0, 0.0, w, h);
+        // Same width, or off by rounding: drawn.
+        assert!(font_fit(40.0, 15.0, word(40.0, 15.0)));
+        assert!(font_fit(39.2, 15.0, word(40.0, 15.0)));
+        // A long word gets 4%.
+        assert!(font_fit(193.0, 15.0, word(200.0, 15.0)));
+        // Safari pads each side by a point or two (measured: 52.4 in 56,
+        // 26.9 in 30, 27.1 in 29).
+        assert!(font_fit(52.4, 15.9, word(56.0, 16.0)));
+        assert!(font_fit(26.9, 15.9, word(30.0, 16.0)));
+        // The padding and a space too, a zoomed view, a missing web font:
+        // not drawn.
+        assert!(!font_fit(26.9, 15.9, word(34.0, 16.0)));
+        assert!(!font_fit(40.0, 15.0, word(60.0, 15.0)));
+        // Never wider than the rectangle by more than a point, long word
+        // or not: the panel has a point of margin.
+        assert!(!font_fit(31.5, 15.0, word(30.0, 15.0)));
+        assert!(!font_fit(312.0, 15.0, word(300.0, 15.0)));
+        // A word wrapped over two lines.
+        assert!(!font_fit(40.0, 15.0, word(40.0, 30.0)));
+        assert!(!font_fit(0.0, 15.0, word(40.0, 15.0)));
+        assert!(!font_fit(f64::NAN, 15.0, word(40.0, 15.0)));
+    }
+
+    #[test]
+    fn the_word_is_centered_in_the_padded_rectangle() {
+        assert!((ink_x(52.4, 56.0) - 1.8).abs() < 1e-9);
+        assert_eq!(ink_x(40.0, 40.0), 0.0);
+        // The fill covers the text, not the padding.
+        let b = ink_box(Rect::new(100.0, 10.0, 56.0, 16.0), 52.4);
+        assert!((b.x - 101.8).abs() < 1e-9 && (b.w - 52.4).abs() < 1e-9);
+        assert_eq!(b.h, 16.0);
+        let tight = Rect::new(100.0, 10.0, 40.0, 16.0);
+        assert_eq!(ink_box(tight, 40.5), tight);
+    }
+
+    #[test]
+    fn the_system_font_names_map_to_their_weight() {
+        assert_eq!(system_weight(".SFNS-Regular"), Some(0.0));
+        assert_eq!(system_weight(".AppleSystemUIFont"), Some(0.0));
+        assert_eq!(system_weight(".SFNS-Bold"), Some(0.4));
+        assert_eq!(system_weight(".SFNS-Semibold"), Some(0.3));
+        // An italic is not a weight: not drawn.
+        assert_eq!(system_weight(".SFNS-RegularItalic"), None);
+        assert_eq!(system_weight("Helvetica"), None);
+    }
+
+    #[test]
+    fn the_baseline_centers_the_text_box_in_the_rectangle() {
+        // Helvetica 12: ascender 9.2, descender 2.8, in a 15 point line.
+        let b = baseline(15.0, 9.2, 2.8);
+        assert!((b - 4.3).abs() < 1e-9);
+        // A rectangle exactly the text box: the baseline is the descender.
+        assert!((baseline(12.0, 9.2, 2.8) - 2.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_solid_marker_is_outlined_only_over_a_selection_of_its_hue() {
+        let rgb = |r: f64, g: f64, b: f64| Rgba { r, g, b, a: 1.0 };
+        let light_selection = rgb(0.70, 0.84, 1.0);
+        let dark_selection = rgb(0.25, 0.39, 0.55);
+        // Opaque yellow plainly is not the selection, light or dark.
+        assert!(!solid_needs_outline(SOLID, light_selection));
+        assert!(!solid_needs_outline(SOLID, dark_selection));
+        // A blue marker on the blue selection still gets the ring.
+        assert!(solid_needs_outline(rgb(0.35, 0.66, 1.0), light_selection));
     }
 
     #[test]
@@ -573,13 +858,13 @@ mod tests {
             Rect::new(100.0, 100.0, 200.0, 14.0),
             Rect::new(100.0, 114.0, 120.0, 14.0),
         ];
-        let only_lines = layout(&lines, Some(TINT), None, 1000.0).unwrap();
+        let only_lines = layout(&lines, Some(TINT), None, None, 1000.0).unwrap();
         assert_eq!(only_lines.shapes.len(), 2);
         assert!(only_lines
             .shapes
             .iter()
             .all(|s| s.color == TINT && s.outline.is_none()));
-        assert!(layout(&lines, None, None, 1000.0).is_none());
+        assert!(layout(&lines, None, None, None, 1000.0).is_none());
     }
 
     #[test]
@@ -631,6 +916,7 @@ mod tests {
                     thickness: 3.0,
                 },
             )),
+            None,
             1000.0,
         )
         .unwrap();
@@ -642,7 +928,7 @@ mod tests {
     #[test]
     fn nothing_to_draw_is_no_layout() {
         assert_eq!(
-            layout(&[Rect::new(0.0, 0.0, 9.0, 9.0)], None, None, 900.0),
+            layout(&[Rect::new(0.0, 0.0, 9.0, 9.0)], None, None, None, 900.0),
             None
         );
     }
