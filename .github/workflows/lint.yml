@@ -28,5 +28,8 @@ jobs:
           fi
           echo "Versions consistent: $PKG_VERSION"
 
+      - name: Check Tauri npm and Rust versions match
+        run: bun run check:tauri-versions
+
       - name: Run ESLint
         run: bun run lint
