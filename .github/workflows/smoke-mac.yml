@@ -148,7 +148,7 @@ jobs:
           # A build without the headless mode would open its window and never
           # return: give up after two minutes.
           perl -e 'alarm shift; exec @ARGV' 120 \
-            "$EXE" --smoke-synthesize --model "$MODEL" --out "$OUT"
+            "$EXE" --smoke-synthesize --require-timings --model "$MODEL" --out "$OUT"
           test -s "$OUT"
           afinfo "$OUT"
 
