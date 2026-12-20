@@ -235,6 +235,8 @@ export interface MachoTools {
   loadCommands: (file: string) => string;
   /** `lipo -archs` of a file. */
   archs: (file: string) => string;
+  /** `nm -u` of a file: the symbols it imports. */
+  imports: (file: string) => string;
 }
 
 const machoTools: MachoTools = {
@@ -242,6 +244,7 @@ const machoTools: MachoTools = {
   libraries: (file) => toolOutput(["otool", "-arch", "all", "-L", file]),
   loadCommands: (file) => toolOutput(["otool", "-arch", "all", "-l", file]),
   archs: (file) => toolOutput(["lipo", "-archs", file]).trim(),
+  imports: (file) => toolOutput(["nm", "-u", "-arch", "all", file]),
 };
 
 /** Every library the executables load through @rpath (the Intel build's
@@ -249,7 +252,7 @@ const machoTools: MachoTools = {
  *  looks for it: a missing one stops the app at launch. */
 export function checkRpathLibraries(
   app: string,
-  tools: MachoTools = machoTools,
+  tools: Pick<MachoTools, "libraries" | "loadCommands" | "archs"> = machoTools,
 ) {
   const macos = join(app, "Contents", "MacOS");
   for (const exe of readdirSync(macos)) {
@@ -339,14 +342,56 @@ function machoFiles(dir: string): string[] {
     });
 }
 
+/** libc++ symbols that the system's libc++.1.dylib only has from some
+ *  macOS on, from the availability markup in the SDK's
+ *  `c++/v1/__configuration/availability.h`. A binary built for an older
+ *  macOS can still import one when a static library it links (ONNX Runtime)
+ *  was built for a newer one, and dyld then stops the app at launch with
+ *  "Symbol not found" on the macOS versions in between. */
+const LIBCXX_SINCE: { symbol: RegExp; macos: string; what: string }[] = [
+  // LLVM 14: std::to_chars for float, double and long double.
+  {
+    symbol: /^__ZNSt3__18to_charsEPcS0_[def]/,
+    macos: "13.3",
+    what: "floating point std::to_chars",
+  },
+  // LLVM 15.
+  {
+    symbol: /^__ZNSt3__122__libcpp_verbose_abortEPKcz$/,
+    macos: "13.3",
+    what: "std::__libcpp_verbose_abort",
+  },
+  // LLVM 16.
+  { symbol: /^__ZNSt3__13pmr/, macos: "14.0", what: "std::pmr" },
+];
+
+/** The newest macOS whose libc++ an `nm -u` listing needs, and why. */
+export function libcxxMinos(
+  imports: string,
+): { macos: string; what: string } | null {
+  let newest: { macos: string; what: string } | null = null;
+  for (const line of imports.split("\n")) {
+    const symbol = line.trim();
+    for (const entry of LIBCXX_SINCE) {
+      if (
+        entry.symbol.test(symbol) &&
+        (newest === null || compareMacos(entry.macos, newest.macos) > 0)
+      )
+        newest = { macos: entry.macos, what: entry.what };
+    }
+  }
+  return newest;
+}
+
 /** No binary in the app (its executables, Contents/Frameworks, the
- *  espeak-ng it runs) needs a newer macOS than LSMinimumSystemVersion: one
+ *  espeak-ng it runs) needs a newer macOS than LSMinimumSystemVersion,
+ *  neither by its own minimum nor by the libc++ symbols it imports: one
  *  that does fails to load on the macOS versions in between. */
 export function checkMinimumMacos(
   app: string,
   tools: { minimum: (app: string) => string } & Pick<
     MachoTools,
-    "loadCommands"
+    "loadCommands" | "imports"
   > = {
     minimum: (a) =>
       toolOutput([
@@ -357,6 +402,7 @@ export function checkMinimumMacos(
         join(a, "Contents", "Info.plist"),
       ]).trim(),
     loadCommands: machoTools.loadCommands,
+    imports: machoTools.imports,
   },
 ) {
   const promised = tools.minimum(app);
@@ -366,6 +412,11 @@ export function checkMinimumMacos(
     if (minos === null) problems.push(`${basename(file)} has no minimum macOS`);
     else if (compareMacos(minos, promised) > 0)
       problems.push(`${basename(file)} needs macOS ${minos}`);
+    const libcxx = libcxxMinos(tools.imports(file));
+    if (libcxx && compareMacos(libcxx.macos, promised) > 0)
+      problems.push(
+        `${basename(file)} imports ${libcxx.what}, which needs macOS ${libcxx.macos}`,
+      );
   }
   check(
     problems.length === 0,
