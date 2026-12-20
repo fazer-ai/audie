@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Impostazioni...",
     "checkUpdates": "Verifica aggiornamenti...",
-    "readingWindow": "Finestra di lettura",
     "copyLastText": "Copia l'ultima trascrizione",
     "unloadModel": "Scarica modello",
     "quit": "Esci"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Evidenzia nell'app di origine",
         "description": "Sul Mac, evidenzia la parola letta direttamente sul testo che hai selezionato, nell'app in cui si trova. Quando l'app non lo consente, il testo compare nella sovrimpressione."
-      },
-      "readingWindow": {
-        "title": "Finestra di lettura",
-        "description": "Mostra tutto il testo, segue la lettura e ti permette di fare clic su una parola per leggere da lì. Non toglie mai il focus all'app in cui hai selezionato il testo.",
-        "options": {
-          "manual": "Solo quando la apro",
-          "keepOpen": "Tienila aperta tra una lettura e l'altra",
-          "autoLong": "Si apre da sola con i testi lunghi"
-        },
-        "autoLongUnavailable": "Su Windows, la finestra si apre solo quando la richiedi."
       },
       "highlightStyle": {
         "title": "Stile dell'evidenziazione",
@@ -748,14 +737,6 @@
     "processing": "Elaborazione...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Apri la finestra di lettura"
-  },
-  "readingWindow": {
-    "title": "Lettura",
-    "close": "Chiudi",
-    "hint": "Fai clic su una parola per leggere da lì.",
-    "idle": "Nessuna lettura in corso.",
-    "upNext": "Prossimo"
+    "continuing": "Up next: selected text"
   }
 }

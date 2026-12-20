@@ -10,14 +10,6 @@ use tauri::tray::TrayIcon;
 use tauri::{AppHandle, Manager, Runtime, Theme};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
-/// Whether the menu shows the "Reading window" item. Off until the reading
-/// window exists (it has no action before that), so no build shows an item
-/// that does nothing.
-pub const READING_WINDOW_ITEM: bool = false;
-
-/// Menu id of the "Reading window" item.
-pub const READING_WINDOW_ITEM_ID: &str = "reading_window";
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum AppTheme {
     Dark,
@@ -124,29 +116,19 @@ pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
         None::<&str>,
     )
     .expect("failed to create unload model item");
-    let reading_window_i = MenuItem::with_id(
-        app,
-        READING_WINDOW_ITEM_ID,
-        &strings.reading_window,
-        true,
-        None::<&str>,
-    )
-    .expect("failed to create reading window item");
     let quit_i = MenuItem::with_id(app, "quit", &strings.quit, true, quit_accelerator)
         .expect("failed to create quit item");
     let separator = || PredefinedMenuItem::separator(app).expect("failed to create separator");
 
     let (separator_1, separator_2, separator_3) = (separator(), separator(), separator());
-    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![&version_i, &separator_1];
-    if READING_WINDOW_ITEM {
-        items.push(&reading_window_i);
-    }
-    items.extend([
-        &copy_last_text_i as &dyn tauri::menu::IsMenuItem<tauri::Wry>,
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
+        &version_i,
+        &separator_1,
+        &copy_last_text_i,
         &unload_model_i,
         &separator_2,
         &settings_i,
-    ]);
+    ];
     // Off when a build ships without in-app updates (see `updates`).
     if crate::updates::available() {
         items.push(&check_updates_i);

@@ -2,7 +2,6 @@
   "tray": {
     "settings": "设置...",
     "checkUpdates": "检查更新...",
-    "readingWindow": "阅读窗口",
     "copyLastText": "复制最新转录",
     "unloadModel": "卸载模型",
     "quit": "退出"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "在原应用中高亮",
         "description": "在 Mac 上，直接在你选中的文字上、在其所在的应用中高亮正在朗读的词。如果该应用不支持，文字会改为显示在悬浮窗中。"
-      },
-      "readingWindow": {
-        "title": "阅读窗口",
-        "description": "显示完整文字并跟随朗读，点击某个词即可从那里开始朗读。它绝不会抢走你选中文字的应用的焦点。",
-        "options": {
-          "manual": "仅在我打开时",
-          "keepOpen": "在两次朗读之间保持打开",
-          "autoLong": "长文本时自动打开"
-        },
-        "autoLongUnavailable": "在 Windows 上，窗口只在你要求时打开。"
       },
       "highlightStyle": {
         "title": "高亮样式",
@@ -748,14 +737,6 @@
     "processing": "处理中...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "打开阅读窗口"
-  },
-  "readingWindow": {
-    "title": "朗读",
-    "close": "关闭",
-    "hint": "点击某个词，从那里开始朗读。",
-    "idle": "当前没有正在朗读的内容。",
-    "upNext": "接下来"
+    "continuing": "Up next: selected text"
   }
 }

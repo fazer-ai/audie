@@ -2,7 +2,6 @@
   "tray": {
     "settings": "설정...",
     "checkUpdates": "업데이트 확인...",
-    "readingWindow": "읽기 창",
     "copyLastText": "마지막 녹음 내용 복사",
     "unloadModel": "모델 언로드",
     "quit": "종료"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "원래 앱에서 강조",
         "description": "Mac에서 선택한 텍스트 바로 위, 그 텍스트가 있는 앱 안에서 읽고 있는 단어를 강조합니다. 해당 앱이 허용하지 않으면 텍스트가 대신 오버레이에 표시됩니다."
-      },
-      "readingWindow": {
-        "title": "읽기 창",
-        "description": "텍스트 전체를 보여 주고 읽는 위치를 따라가며, 단어를 클릭하면 거기서부터 읽습니다. 텍스트를 선택한 앱의 포커스를 가져오지 않습니다.",
-        "options": {
-          "manual": "직접 열 때만",
-          "keepOpen": "읽기 사이에도 열어 두기",
-          "autoLong": "긴 텍스트에서 자동으로 열기"
-        },
-        "autoLongUnavailable": "Windows에서는 요청할 때만 창이 열립니다."
       },
       "highlightStyle": {
         "title": "강조 스타일",
@@ -748,14 +737,6 @@
     "processing": "처리 중...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "읽기 창 열기"
-  },
-  "readingWindow": {
-    "title": "읽기",
-    "close": "닫기",
-    "hint": "단어를 클릭하면 거기서부터 읽습니다.",
-    "idle": "읽고 있는 내용이 없습니다.",
-    "upNext": "다음"
+    "continuing": "Up next: selected text"
   }
 }

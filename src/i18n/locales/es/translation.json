@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Configuración...",
     "checkUpdates": "Buscar actualizaciones...",
-    "readingWindow": "Ventana de lectura",
     "copyLastText": "Copiar Último Texto",
     "unloadModel": "Descargar modelo",
     "quit": "Salir"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Resaltar en la app de origen",
         "description": "En el Mac, resalta la palabra leída justo sobre el texto que seleccionaste, en la app donde está. Cuando esa app no lo permite, el texto aparece en la superposición."
-      },
-      "readingWindow": {
-        "title": "Ventana de lectura",
-        "description": "Muestra el texto completo, sigue la lectura y te deja hacer clic en una palabra para leer desde ahí. Nunca le quita el foco a la app en la que seleccionaste el texto.",
-        "options": {
-          "manual": "Solo cuando la abra",
-          "keepOpen": "Mantenerla abierta entre lecturas",
-          "autoLong": "Abrirse sola con textos largos"
-        },
-        "autoLongUnavailable": "En Windows, la ventana se abre solo cuando la pides."
       },
       "highlightStyle": {
         "title": "Estilo del resaltado",
@@ -748,14 +737,6 @@
     "processing": "Procesando...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Abrir ventana de lectura"
-  },
-  "readingWindow": {
-    "title": "Lectura",
-    "close": "Cerrar",
-    "hint": "Haz clic en una palabra para leer desde ahí.",
-    "idle": "No se está leyendo nada.",
-    "upNext": "A continuación"
+    "continuing": "Up next: selected text"
   }
 }

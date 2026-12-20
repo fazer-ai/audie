@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Configurações...",
     "checkUpdates": "Verificar atualizações...",
-    "readingWindow": "Janela de leitura",
     "copyLastText": "Copiar último texto",
     "unloadModel": "Descarregar modelo",
     "quit": "Sair"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Destacar no app de origem",
         "description": "No Mac, destaca a palavra lida direto sobre o texto que você selecionou, no app em que ele está. Quando o app não permite, o texto aparece na sobreposição."
-      },
-      "readingWindow": {
-        "title": "Janela de leitura",
-        "description": "Mostra o texto inteiro, acompanha a leitura e deixa você clicar numa palavra para ler a partir dela. A janela nunca tira o foco do app em que você selecionou o texto.",
-        "options": {
-          "manual": "Só quando eu abrir",
-          "keepOpen": "Continuar aberta entre leituras",
-          "autoLong": "Abrir sozinha em textos longos"
-        },
-        "autoLongUnavailable": "No Windows, a janela abre só quando você pede."
       },
       "highlightStyle": {
         "title": "Estilo do destaque",
@@ -748,14 +737,6 @@
     "processing": "Processando...",
     "reading": "Lendo:",
     "close": "Fechar",
-    "continuing": "A seguir: texto selecionado",
-    "openReadingWindow": "Abrir janela de leitura"
-  },
-  "readingWindow": {
-    "title": "Leitura",
-    "close": "Fechar",
-    "hint": "Clique numa palavra para ler a partir dela.",
-    "idle": "Nada sendo lido agora.",
-    "upNext": "A seguir"
+    "continuing": "A seguir: texto selecionado"
   }
 }

@@ -9,7 +9,6 @@ import { VolumeSlider } from "../VolumeSlider";
 import { ReadingLanguages } from "../ReadingLanguages";
 import { ShowCloseButton } from "../ShowCloseButton";
 import { WordHighlight } from "../WordHighlight";
-import { ReadingWindowMode } from "../ReadingWindowMode";
 import { WordHighlightLook } from "../WordHighlightLook";
 import { InPlaceHighlight } from "../InPlaceHighlight";
 
@@ -32,7 +31,6 @@ export const GeneralSettings: React.FC = () => {
         <WordHighlight descriptionMode="tooltip" grouped={true} />
         <WordHighlightLook grouped={true} />
         <InPlaceHighlight descriptionMode="tooltip" grouped={true} />
-        <ReadingWindowMode descriptionMode="tooltip" grouped={true} />
       </SettingsGroup>
       <SettingsGroup title={t("settings.sound.title")}>
         <OutputDeviceSelector descriptionMode="tooltip" grouped={true} />

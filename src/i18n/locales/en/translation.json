@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Settings...",
     "checkUpdates": "Check for Updates...",
-    "readingWindow": "Reading window",
     "copyLastText": "Copy Last Text",
     "unloadModel": "Unload Model",
     "quit": "Quit"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Highlight in the original app",
         "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
-      },
-      "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
-        "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
-        },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
       },
       "highlightStyle": {
         "title": "Highlight style",
@@ -748,14 +737,6 @@
     "processing": "Processing...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
-  },
-  "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "continuing": "Up next: selected text"
   }
 }

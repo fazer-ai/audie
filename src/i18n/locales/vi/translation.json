@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Cài đặt...",
     "checkUpdates": "Kiểm tra cập nhật...",
-    "readingWindow": "Cửa sổ đọc",
     "copyLastText": "Sao chép văn bản mới nhất",
     "unloadModel": "Dỡ mô hình",
     "quit": "Thoát"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Làm nổi bật trong ứng dụng gốc",
         "description": "Trên Mac, làm nổi bật từ đang đọc ngay trên văn bản bạn đã chọn, trong ứng dụng chứa văn bản đó. Khi ứng dụng đó không cho phép, văn bản sẽ hiện trong lớp phủ."
-      },
-      "readingWindow": {
-        "title": "Cửa sổ đọc",
-        "description": "Hiển thị toàn bộ văn bản, theo dõi việc đọc và cho phép bạn nhấp vào một từ để đọc từ đó. Cửa sổ không bao giờ lấy tiêu điểm khỏi ứng dụng nơi bạn đã chọn văn bản.",
-        "options": {
-          "manual": "Chỉ khi tôi mở",
-          "keepOpen": "Giữ mở giữa các lần đọc",
-          "autoLong": "Tự mở với văn bản dài"
-        },
-        "autoLongUnavailable": "Trên Windows, cửa sổ chỉ mở khi bạn yêu cầu."
       },
       "highlightStyle": {
         "title": "Kiểu làm nổi bật",
@@ -748,14 +737,6 @@
     "processing": "Đang xử lý...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Mở cửa sổ đọc"
-  },
-  "readingWindow": {
-    "title": "Đang đọc",
-    "close": "Đóng",
-    "hint": "Nhấp vào một từ để đọc từ đó.",
-    "idle": "Không có gì đang được đọc.",
-    "upNext": "Tiếp theo"
+    "continuing": "Up next: selected text"
   }
 }

@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Ayarlar...",
     "checkUpdates": "Güncellemeleri Kontrol Et...",
-    "readingWindow": "Okuma penceresi",
     "copyLastText": "Son transkripti kopyala",
     "unloadModel": "Modeli boşalt",
     "quit": "Çıkış"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Kaynak uygulamada vurgula",
         "description": "Mac'te okunan kelimeyi seçtiğiniz metnin tam üstünde, metnin bulunduğu uygulamada vurgular. O uygulama buna izin vermediğinde metin bunun yerine overlay'de görünür."
-      },
-      "readingWindow": {
-        "title": "Okuma penceresi",
-        "description": "Metnin tamamını gösterir, okumayı takip eder ve oradan okumak için bir kelimeye tıklamanızı sağlar. Metni seçtiğiniz uygulamanın odağını asla almaz.",
-        "options": {
-          "manual": "Yalnızca ben açtığımda",
-          "keepOpen": "Okumalar arasında açık tut",
-          "autoLong": "Uzun metinlerde kendiliğinden aç"
-        },
-        "autoLongUnavailable": "Windows'ta pencere yalnızca siz istediğinizde açılır."
       },
       "highlightStyle": {
         "title": "Vurgu stili",
@@ -748,14 +737,6 @@
     "processing": "İşleniyor...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Okuma penceresini aç"
-  },
-  "readingWindow": {
-    "title": "Okuma",
-    "close": "Kapat",
-    "hint": "Oradan okumak için bir kelimeye tıklayın.",
-    "idle": "Şu anda hiçbir şey okunmuyor.",
-    "upNext": "Sıradaki"
+    "continuing": "Up next: selected text"
   }
 }

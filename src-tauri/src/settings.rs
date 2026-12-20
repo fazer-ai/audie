@@ -146,37 +146,6 @@ impl Default for KeyboardImplementation {
     }
 }
 
-/// When the reading window opens: only when asked for, kept open between
-/// reads once opened, or by itself for a long text. `AutoLong` is not
-/// offered on Windows.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
-#[serde(rename_all = "snake_case")]
-pub enum ReadingWindowMode {
-    #[default]
-    Manual,
-    KeepOpen,
-    AutoLong,
-}
-
-impl ReadingWindowMode {
-    /// Whether this platform offers `mode`. Windows has no clean selection
-    /// read, so the window never opens by itself there.
-    pub fn is_supported(self) -> bool {
-        !(cfg!(target_os = "windows") && self == ReadingWindowMode::AutoLong)
-    }
-
-    /// Parse a UI value, refusing an unknown mode and one this platform
-    /// does not offer.
-    pub fn from_setting_value(value: &str) -> Result<Self, String> {
-        let mode: Self = serde_json::from_value(Value::String(value.to_string()))
-            .map_err(|_| format!("Invalid reading window mode: {value}"))?;
-        if !mode.is_supported() {
-            return Err(format!("Reading window mode {value} is not available here"));
-        }
-        Ok(mode)
-    }
-}
-
 /// How the word being read is lit: underlined, or filled like a
 /// highlighter pen.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
@@ -664,9 +633,6 @@ pub struct AppSettings {
     /// times the words either way, so the history has them.
     #[serde(default = "default_word_highlight")]
     pub word_highlight: bool,
-    /// When the reading window opens.
-    #[serde(default)]
-    pub reading_window_mode: ReadingWindowMode,
     /// How the word being read is lit.
     #[serde(default)]
     pub word_highlight_style: WordHighlightStyle,
@@ -947,7 +913,6 @@ pub fn get_default_settings() -> AppSettings {
         llm_preprocess: LlmPreprocessSettings::default(),
         preprocess_cache_enabled: default_preprocess_cache_enabled(),
         word_highlight: default_word_highlight(),
-        reading_window_mode: ReadingWindowMode::default(),
         word_highlight_style: WordHighlightStyle::default(),
         word_highlight_color: WordHighlightColor::default(),
         in_place_highlight: default_in_place_highlight(),
@@ -964,6 +929,11 @@ const LEGACY_BINDING_IDS: [&str; 1] = ["transcribe"];
 /// alias. The saved file drops them, because the old and the new name
 /// together are a duplicate field.
 const LEGACY_FIELD_NAMES: [&str; 2] = ["pt_br_normalizer_enabled", "recording_retention_period"];
+
+/// Fields of settings that no longer exist. They load as unknown fields,
+/// and the saved file drops them. `reading_window_mode` belonged to the
+/// reading window, which did not ship.
+const REMOVED_FIELD_NAMES: [&str; 1] = ["reading_window_mode"];
 
 /// Parses stored settings. If the whole object doesn't parse, keeps every
 /// field that does and uses the default for each field that doesn't.
@@ -1045,8 +1015,8 @@ fn merge_into_stored(stored: Option<Value>, settings: &AppSettings) -> Value {
         Some(Value::Object(map)) => map,
         _ => Map::new(),
     };
-    for legacy in LEGACY_FIELD_NAMES {
-        merged.remove(legacy);
+    for legacy in LEGACY_FIELD_NAMES.iter().chain(&REMOVED_FIELD_NAMES) {
+        merged.remove(*legacy);
     }
     let mut bindings = merged
         .remove("bindings")
@@ -1923,76 +1893,45 @@ mod tests {
     }
 
     #[test]
-    fn reading_settings_default_to_word_highlight_on_and_manual_window() {
-        let defaults = get_default_settings();
-        assert!(defaults.word_highlight);
-        assert_eq!(defaults.reading_window_mode, ReadingWindowMode::Manual);
-        // A file from before these settings gets the same defaults.
+    fn reading_settings_default_to_word_highlight_on() {
+        assert!(get_default_settings().word_highlight);
+        // A file from before the setting gets the same default.
         let mut stored = stored_defaults();
-        let fields = stored.as_object_mut().unwrap();
-        fields.remove("word_highlight");
-        fields.remove("reading_window_mode");
+        stored.as_object_mut().unwrap().remove("word_highlight");
         let (settings, repaired) = parse_settings(&stored);
         assert!(!repaired);
         assert!(settings.word_highlight);
-        assert_eq!(settings.reading_window_mode, ReadingWindowMode::Manual);
     }
 
     #[test]
-    fn reading_settings_round_trip_with_their_wire_names() {
-        for (mode, wire) in [
-            (ReadingWindowMode::Manual, "manual"),
-            (ReadingWindowMode::KeepOpen, "keep_open"),
-            (ReadingWindowMode::AutoLong, "auto_long"),
-        ] {
+    fn a_file_with_the_removed_reading_window_mode_still_loads() {
+        for wire in ["manual", "keep_open", "auto_long", "always"] {
             let mut stored = stored_defaults();
+            stored["tts_speed"] = serde_json::json!(1.5);
             stored["word_highlight"] = serde_json::json!(false);
+            stored["word_highlight_style"] = serde_json::json!("marker");
             stored["reading_window_mode"] = serde_json::json!(wire);
             let (settings, repaired) = parse_settings(&stored);
-            assert!(!repaired);
+            assert!(!repaired, "{wire} reset a field");
+            assert_eq!(settings.tts_speed, 1.5);
             assert!(!settings.word_highlight);
-            assert_eq!(settings.reading_window_mode, mode);
+            assert_eq!(settings.word_highlight_style, WordHighlightStyle::Marker);
             let saved = merge_into_stored(Some(stored), &settings);
-            assert_eq!(saved["reading_window_mode"], wire);
+            assert!(saved.get("reading_window_mode").is_none());
             assert_eq!(saved["word_highlight"], false);
+            assert_eq!(saved["word_highlight_style"], "marker");
         }
     }
 
     #[test]
-    fn an_invalid_reading_setting_resets_alone() {
+    fn an_invalid_word_highlight_resets_alone() {
         let mut stored = stored_defaults();
         stored["tts_speed"] = serde_json::json!(1.5);
-        stored["word_highlight"] = serde_json::json!(false);
-        stored["reading_window_mode"] = serde_json::json!("always");
-        let (settings, repaired) = parse_settings(&stored);
-        assert!(repaired);
-        assert_eq!(settings.reading_window_mode, ReadingWindowMode::Manual);
-        assert!(!settings.word_highlight);
-        assert_eq!(settings.tts_speed, 1.5);
-
-        stored["reading_window_mode"] = serde_json::json!("keep_open");
         stored["word_highlight"] = serde_json::json!("yes");
         let (settings, repaired) = parse_settings(&stored);
         assert!(repaired);
         assert!(settings.word_highlight);
-        assert_eq!(settings.reading_window_mode, ReadingWindowMode::KeepOpen);
         assert_eq!(settings.tts_speed, 1.5);
-    }
-
-    #[test]
-    fn the_reading_window_mode_command_value_is_checked() {
-        assert_eq!(
-            ReadingWindowMode::from_setting_value("keep_open").unwrap(),
-            ReadingWindowMode::KeepOpen
-        );
-        assert!(ReadingWindowMode::from_setting_value("keepOpen").is_err());
-        assert!(ReadingWindowMode::from_setting_value("").is_err());
-        let auto_long = ReadingWindowMode::from_setting_value("auto_long");
-        if cfg!(target_os = "windows") {
-            assert!(auto_long.is_err());
-        } else {
-            assert_eq!(auto_long.unwrap(), ReadingWindowMode::AutoLong);
-        }
     }
 
     const HIGHLIGHT_COLORS: [(WordHighlightColor, &str); 6] = [
