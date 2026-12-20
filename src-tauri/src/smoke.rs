@@ -172,9 +172,16 @@ pub fn check_words(words: &[EngineWord], text: &str, samples: usize) -> Result<(
         return Err("no word timings".into());
     }
     let mut last_start = 0;
+    let mut last_text_end = 0;
     for word in words {
         if word.text.start >= word.text.end || word.text.end > text.len() {
             return Err(format!("word {:?} outside the text", word.text));
+        }
+        if word.text.start < last_text_end {
+            return Err(format!(
+                "word {:?} goes back in the text, the one before it ends at {last_text_end}",
+                word.text
+            ));
         }
         if word.start < last_start {
             return Err(format!(
@@ -190,6 +197,7 @@ pub fn check_words(words: &[EngineWord], text: &str, samples: usize) -> Result<(
             ));
         }
         last_start = word.start;
+        last_text_end = word.text.end;
     }
     Ok(())
 }
@@ -386,6 +394,10 @@ mod tests {
         assert!(check_words(&[word(3..3, 0, None)], text, 24_000).is_err());
         let backwards = [word(0..5, 9_000, None), word(6..8, 100, None)];
         assert!(check_words(&backwards, text, 24_000).is_err());
+        let back_in_text = [word(6..8, 0, None), word(0..5, 9_000, None)];
+        assert!(check_words(&back_in_text, text, 24_000).is_err());
+        let overlapping = [word(0..5, 0, None), word(3..8, 9_000, None)];
+        assert!(check_words(&overlapping, text, 24_000).is_err());
         assert!(check_words(&[word(0..5, 0, Some(30_000))], text, 24_000).is_err());
         assert!(check_words(&[word(0..5, 500, Some(100))], text, 24_000).is_err());
     }

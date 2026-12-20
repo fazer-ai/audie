@@ -20,6 +20,11 @@ on:
         description: "Build Test run whose Windows artifacts to test. Leave both empty to build the dispatched commit."
         required: false
         type: string
+      audio-only:
+        description: "Skip the word timing check. Only for builds up to 0.2.0, whose headless mode does not know --require-timings."
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -75,6 +80,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       RUN_ID: ${{ inputs.run-id }}
+      AUDIO_ONLY: ${{ inputs.audio-only }}
       # The Kokoro model the smoke test reads with, pinned by SHA-256.
       KOKORO_ONNX_SHA256: f3a290d384fbb27966d462905c71a46cef9e5fd00516b40df32a0b4afe77ac96
       KOKORO_VOICES_SHA256: bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
@@ -180,6 +186,10 @@ jobs:
       - name: Read a sentence with the installed app
         run: |
           set -euo pipefail
+          # Builds after 0.2.0 must report word timings. audio-only skips the
+          # check for older builds, whose headless mode refuses the flag.
+          timings=(--require-timings)
+          if [ "$AUDIO_ONLY" = true ]; then timings=(); fi
           OUT="$RUNNER_TEMP/smoke.wav"
           # Only the two checked files, nothing else the model directory
           # may have picked up.
@@ -190,7 +200,7 @@ jobs:
           # A build without the headless mode would open its window and never
           # return: give up after three minutes. The exit code says whether
           # the audio and the word timings passed the app's own checks.
-          timeout 180 "$(cygpath -u "$EXE")" --smoke-synthesize --require-timings \
+          timeout 180 "$(cygpath -u "$EXE")" --smoke-synthesize ${timings[@]+"${timings[@]}"} \
             --model "$(cygpath -w "$MODEL")" --out "$(cygpath -w "$OUT")"
           test -s "$OUT"
           python - "$OUT" <<'PY'
