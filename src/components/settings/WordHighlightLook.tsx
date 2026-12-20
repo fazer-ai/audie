@@ -107,15 +107,43 @@ function RadioRow<T extends string>({
   );
 }
 
-/** Word ranges of `text`, in UTF-16 units. */
-function wordRanges(text: string): { start: number; end: number }[] {
+/** Word ranges of `text`, in UTF-16 units: the runs between spaces, or,
+ *  in a text written without spaces (Japanese, Chinese), the words
+ *  `Intl.Segmenter` finds, so the preview still moves word by word. */
+export function wordRanges(
+  text: string,
+  locale?: string,
+): { start: number; end: number }[] {
   const ranges = [];
   const re = /\S+/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(text))) {
     ranges.push({ start: match.index, end: match.index + match[0].length });
   }
-  return ranges;
+  // ES2022 Intl, which the TypeScript lib here does not declare.
+  const Segmenter = (
+    Intl as unknown as {
+      Segmenter?: new (
+        locale: string | undefined,
+        options: { granularity: "word" },
+      ) => {
+        segment(text: string): Iterable<{
+          segment: string;
+          index: number;
+          isWordLike?: boolean;
+        }>;
+      };
+    }
+  ).Segmenter;
+  if (ranges.length > 1 || !Segmenter) return ranges;
+  const words = [];
+  for (const part of new Segmenter(locale, { granularity: "word" }).segment(
+    text,
+  )) {
+    if (part.isWordLike)
+      words.push({ start: part.index, end: part.index + part.segment.length });
+  }
+  return words.length > 1 ? words : ranges;
 }
 
 /**
@@ -124,7 +152,7 @@ function wordRanges(text: string): { start: number; end: number }[] {
  */
 export const WordHighlightLook: React.FC<WordHighlightLookProps> = React.memo(
   ({ grouped = false }) => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     // The buttons stay enabled while a choice is saved: disabling the one
     // that just took focus from an arrow key would drop the focus.
     const { getSetting, updateSetting } = useSettings();
@@ -138,7 +166,10 @@ export const WordHighlightLook: React.FC<WordHighlightLookProps> = React.memo(
       : "";
 
     const sample = t("settings.reading.highlightPreview.sample");
-    const words = useMemo(() => wordRanges(sample), [sample]);
+    const words = useMemo(
+      () => wordRanges(sample, i18n.language),
+      [sample, i18n.language],
+    );
     const [step, setStep] = useState(0);
     // The preview only moves while someone can see it: the settings window
     // stays mounted when it hides to the tray.
