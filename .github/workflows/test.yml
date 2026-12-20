@@ -26,6 +26,23 @@ jobs:
         working-directory: src-tauri
         run: cargo test -p tts-rs --features kokoro --locked
 
+  # Compiles the Windows-only code (the overlay's Win32 calls), which the
+  # Linux job never builds, with the Rust the release build uses.
+  windows-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@1.99.1
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Check the Windows build
+        working-directory: src-tauri
+        run: cargo check --workspace --all-targets --locked
+
   # Security advisories, licenses and crate sources, configured in
   # src-tauri/deny.toml.
   cargo-deny:
