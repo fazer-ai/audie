@@ -367,8 +367,13 @@ pub fn silences(samples: &[f32], rate: u32, span: Range<usize>) -> Vec<Range<usi
     let end = span.end.min(samples.len());
     let mut out = Vec::new();
     let mut quiet_from: Option<usize> = None;
-    for i in span.start..=end {
-        let quiet = i < end && samples[i].abs() <= VOICE_THRESHOLD;
+    let start = span.start.min(end);
+    // One more step past the end closes a run that reaches it.
+    let quiet_at = samples[start..end]
+        .iter()
+        .map(|s| s.abs() <= VOICE_THRESHOLD)
+        .chain(std::iter::once(false));
+    for (i, quiet) in (start..).zip(quiet_at) {
         match (quiet, quiet_from) {
             (true, None) => quiet_from = Some(i),
             (false, Some(from)) => {
