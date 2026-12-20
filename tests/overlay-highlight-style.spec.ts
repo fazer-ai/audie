@@ -181,35 +181,37 @@ test.describe("Overlay highlight style (mocked Tauri backend)", () => {
     await mockEvents(page, {});
     await startRead(page);
     const word = page.locator(".hl-word");
-    // Yellow by default, and no sentence shading under the word.
-    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
-    await expect(word).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    // A yellow marker by default.
+    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
+    await expect(word).toHaveCSS("text-decoration-line", "none");
 
     await emit(page, "settings-changed", {
       setting: "word_highlight_color",
       value: "green",
     });
-    await expect(word).toHaveCSS("text-decoration-color", "rgb(48, 209, 88)");
+    await expect(word).toHaveCSS("background-color", "rgb(76, 217, 100)");
 
     await emit(page, "settings-changed", {
       setting: "word_highlight_style",
-      value: "marker",
+      value: "underline",
     });
-    await expect(word).toHaveCSS("background-color", "rgb(76, 217, 100)");
-    await expect(word).toHaveCSS("text-decoration-line", "none");
+    await expect(word).toHaveCSS("text-decoration-line", "underline");
+    await expect(word).toHaveCSS("text-decoration-color", "rgb(48, 209, 88)");
+    // No sentence shading under the word.
+    await expect(word).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
     // An unknown value falls back to the default, never to no color.
     await emit(page, "settings-changed", {
       setting: "word_highlight_color",
       value: "#ff00ff",
     });
-    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
+    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
     // Other settings leave the look alone.
     await emit(page, "settings-changed", {
       setting: "debug_mode",
       value: true,
     });
-    await expect(word).toHaveCSS("background-color", "rgb(255, 214, 10)");
+    await expect(word).toHaveCSS("text-decoration-color", "rgb(255, 214, 10)");
   });
 
   test("screenshots of each style in several colors", async ({ page }) => {

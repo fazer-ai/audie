@@ -21,7 +21,11 @@ export const HIGHLIGHT_COLORS: readonly WordHighlightColor[] = [
   "purple",
 ];
 
-export const DEFAULT_HIGHLIGHT_STYLE: WordHighlightStyle = "underline";
+/**
+ * The marker: a yellow highlighter, the one strong highlight (Gabriel's
+ * decision, 20/12/2026). A saved style stays as it is.
+ */
+export const DEFAULT_HIGHLIGHT_STYLE: WordHighlightStyle = "marker";
 /**
  * Yellow, the classic highlighter: the source text stays selected while
  * it is read in place, and the system selection is blue by default, so a

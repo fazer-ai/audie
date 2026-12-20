@@ -51,19 +51,24 @@ test.describe("Word highlight look (mocked Tauri backend)", () => {
     const group = page.getByRole("radiogroup", { name: "Highlight style" });
     const underline = group.getByRole("radio", { name: "Underline" });
     const marker = group.getByRole("radio", { name: "Highlighter" });
-    await expect(underline).toHaveAttribute("aria-checked", "true");
-    const preview = page.locator(".word-highlight-preview .hl-root");
-    await expect(preview).toHaveClass(/hl-style-underline/);
-
-    await marker.click();
-    await expect
-      .poll(() => commandArgs(page, "change_word_highlight_style_setting"))
-      .toEqual([{ style: "marker" }]);
+    // The marker is the default.
     await expect(marker).toHaveAttribute("aria-checked", "true");
+    const preview = page.locator(".word-highlight-preview .hl-root");
     await expect(preview).toHaveClass(/hl-style-marker/);
     await expect(preview.locator(".hl-word")).toHaveCSS(
       "background-color",
       "rgb(255, 214, 10)",
+    );
+
+    await underline.click();
+    await expect
+      .poll(() => commandArgs(page, "change_word_highlight_style_setting"))
+      .toEqual([{ style: "underline" }]);
+    await expect(underline).toHaveAttribute("aria-checked", "true");
+    await expect(preview).toHaveClass(/hl-style-underline/);
+    await expect(preview.locator(".hl-word")).toHaveCSS(
+      "text-decoration-line",
+      "underline",
     );
   });
 
