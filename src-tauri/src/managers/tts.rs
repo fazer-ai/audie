@@ -1305,7 +1305,7 @@ trait ReadHost: Send + Sync {
     fn emit_reading_chunk(&self, timeline: &ChunkTimeline);
     fn emit_reading_progress(&self, progress: &ReadingProgress);
     fn emit_reading_ended(&self, ended: &ReadingEnded);
-    /// Whether the overlay and the reading window light up the word read.
+    /// Whether the overlay and the in-place highlight light up the word read.
     fn word_highlight(&self) -> bool;
     /// `true`: a continuation was found ("Up next"), `false`: it started
     /// playing, or was given up.

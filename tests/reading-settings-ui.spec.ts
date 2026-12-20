@@ -27,50 +27,15 @@ test.describe("Text on screen settings (mocked Tauri backend)", () => {
       .toEqual([{ enabled: false }]);
   });
 
-  test("the reading window menu shows the stored mode and sends the chosen one", async ({
-    page,
-  }) => {
-    await mockTauri(page, {
-      get_app_settings: {
-        ...defaultSettings,
-        reading_window_mode: "keep_open",
-      },
-    });
-    await openGeneral(page);
-
-    const button = page.locator("#reading-window-mode");
-    await expect(button).toHaveText("Keep it open between reads");
-    await button.click();
-    await page
-      .getByRole("button", { name: "Open by itself for long texts" })
-      .click();
-
-    await expect
-      .poll(() => commandArgs(page, "change_reading_window_mode_setting"))
-      .toEqual([{ mode: "auto_long" }]);
-  });
-
-  test("on Windows, opening by itself for long texts cannot be chosen", async ({
-    page,
-  }) => {
+  test("the group has no reading window setting", async ({ page }) => {
     await mockTauri(page);
-    await page.addInitScript(() => {
-      (window as any).__TAURI_OS_PLUGIN_INTERNALS__.os_type = "windows";
-      (window as any).__TAURI_OS_PLUGIN_INTERNALS__.platform = "windows";
-    });
     await openGeneral(page);
 
-    await page.locator("#reading-window-mode").click();
     await expect(
-      page.getByRole("button", { name: "Open by itself for long texts" }),
-    ).toBeDisabled();
-    await page
-      .getByRole("button", { name: "Keep it open between reads" })
-      .click();
-
-    await expect
-      .poll(() => commandArgs(page, "change_reading_window_mode_setting"))
-      .toEqual([{ mode: "keep_open" }]);
+      page.getByRole("checkbox", { name: "Highlight the word" }),
+    ).toBeVisible();
+    await expect(page.getByText("Reading window")).toHaveCount(0);
+    await expect(page.locator("#reading-window-mode")).toHaveCount(0);
   });
 });
 

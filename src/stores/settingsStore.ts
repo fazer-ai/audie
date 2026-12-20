@@ -105,8 +105,6 @@ const settingUpdaters: {
     commands.changeShowCloseButtonSetting(value as boolean),
   word_highlight: (value) =>
     commands.changeWordHighlightSetting(value as boolean),
-  reading_window_mode: (value) =>
-    commands.changeReadingWindowModeSetting(value as string),
   word_highlight_style: (value) =>
     commands.changeWordHighlightStyleSetting(value as string),
   word_highlight_color: (value) =>

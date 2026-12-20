@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Ustawienia...",
     "checkUpdates": "Sprawdź aktualizacje...",
-    "readingWindow": "Okno czytania",
     "copyLastText": "Kopiuj ostatnią transkrypcję",
     "unloadModel": "Zwolnij model",
     "quit": "Zamknij"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Podświetlaj w aplikacji źródłowej",
         "description": "Na Macu podświetla czytane słowo bezpośrednio na zaznaczonym tekście, w aplikacji, w której się znajduje. Gdy ta aplikacja na to nie pozwala, tekst pojawia się w nakładce."
-      },
-      "readingWindow": {
-        "title": "Okno czytania",
-        "description": "Pokazuje cały tekst, podąża za czytaniem i pozwala kliknąć słowo, aby czytać od niego. Nigdy nie odbiera fokusu aplikacji, w której zaznaczyłeś tekst.",
-        "options": {
-          "manual": "Tylko gdy je otworzę",
-          "keepOpen": "Zostaw otwarte między czytaniami",
-          "autoLong": "Otwieraj samo przy długich tekstach"
-        },
-        "autoLongUnavailable": "W systemie Windows okno otwiera się tylko na Twoje żądanie."
       },
       "highlightStyle": {
         "title": "Styl podświetlenia",
@@ -748,14 +737,6 @@
     "processing": "Przetwarzanie...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Otwórz okno czytania"
-  },
-  "readingWindow": {
-    "title": "Czytanie",
-    "close": "Zamknij",
-    "hint": "Kliknij słowo, aby czytać od niego.",
-    "idle": "Nic nie jest teraz czytane.",
-    "upNext": "Następne"
+    "continuing": "Up next: selected text"
   }
 }

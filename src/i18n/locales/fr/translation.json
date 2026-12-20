@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Paramètres...",
     "checkUpdates": "Rechercher des mises à jour...",
-    "readingWindow": "Fenêtre de lecture",
     "copyLastText": "Copier le dernier texte",
     "unloadModel": "Décharger le modèle",
     "quit": "Quitter"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Surligner dans l'app d'origine",
         "description": "Sur Mac, surligne le mot lu directement sur le texte que vous avez sélectionné, dans l'app où il se trouve. Quand cette app ne le permet pas, le texte s'affiche dans la superposition."
-      },
-      "readingWindow": {
-        "title": "Fenêtre de lecture",
-        "description": "Affiche tout le texte, suit la lecture et vous permet de cliquer sur un mot pour lire à partir de là. Elle ne prend jamais le focus de l'app où vous avez sélectionné le texte.",
-        "options": {
-          "manual": "Seulement quand je l'ouvre",
-          "keepOpen": "La garder ouverte entre les lectures",
-          "autoLong": "S'ouvrir d'elle-même pour les textes longs"
-        },
-        "autoLongUnavailable": "Sous Windows, la fenêtre s'ouvre seulement quand vous la demandez."
       },
       "highlightStyle": {
         "title": "Style du surlignage",
@@ -748,14 +737,6 @@
     "processing": "Traitement...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Ouvrir la fenêtre de lecture"
-  },
-  "readingWindow": {
-    "title": "Lecture",
-    "close": "Fermer",
-    "hint": "Cliquez sur un mot pour lire à partir de là.",
-    "idle": "Rien n'est en cours de lecture.",
-    "upNext": "À suivre"
+    "continuing": "Up next: selected text"
   }
 }

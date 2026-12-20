@@ -45,7 +45,6 @@ export const defaultSettings = {
   tts_speed: 1.0,
   update_checks_enabled: true,
   word_highlight: true,
-  reading_window_mode: "manual",
   word_highlight_style: "underline",
   word_highlight_color: "yellow",
 };

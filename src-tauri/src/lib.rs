@@ -380,7 +380,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
         shortcut::change_tts_continue_with_selection_setting,
         shortcut::change_text_normalizer_setting,
         shortcut::change_word_highlight_setting,
-        shortcut::change_reading_window_mode_setting,
         shortcut::change_word_highlight_style_setting,
         shortcut::change_word_highlight_color_setting,
         shortcut::change_in_place_highlight_setting,

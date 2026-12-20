@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Nastavení...",
     "checkUpdates": "Zkontrolovat aktualizace...",
-    "readingWindow": "Okno čtení",
     "copyLastText": "Zkopírovat poslední přepis",
     "unloadModel": "Uvolnit model",
     "quit": "Ukončit"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "Zvýrazňovat v původní aplikaci",
         "description": "Na Macu zvýrazní čtené slovo přímo na textu, který jste vybrali, v aplikaci, kde se nachází. Když to aplikace nedovolí, text se místo toho zobrazí v překryvu."
-      },
-      "readingWindow": {
-        "title": "Okno čtení",
-        "description": "Zobrazí celý text, sleduje čtení a umožní vám kliknout na slovo a číst od něj. Nikdy nebere fokus aplikaci, ve které jste text vybrali.",
-        "options": {
-          "manual": "Jen když ho otevřu",
-          "keepOpen": "Nechat otevřené mezi čteními",
-          "autoLong": "Otevřít samo u dlouhých textů"
-        },
-        "autoLongUnavailable": "Ve Windows se okno otevře jen na vaše vyžádání."
       },
       "highlightStyle": {
         "title": "Styl zvýraznění",
@@ -748,14 +737,6 @@
     "processing": "Zpracovávám...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Otevřít okno čtení"
-  },
-  "readingWindow": {
-    "title": "Čtení",
-    "close": "Zavřít",
-    "hint": "Klikněte na slovo a čtěte od něj.",
-    "idle": "Nic se nečte.",
-    "upNext": "Další"
+    "continuing": "Up next: selected text"
   }
 }

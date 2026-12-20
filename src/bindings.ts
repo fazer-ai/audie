@@ -247,17 +247,6 @@ async changeWordHighlightSetting(enabled: boolean) : Promise<Result<null, string
 }
 },
 /**
- * Refuses an unknown mode and `auto_long` on Windows.
- */
-async changeReadingWindowModeSetting(mode: string) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("change_reading_window_mode_setting", { mode }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
  * Refuses an unknown style. Tells the open views, so the overlay changes
  * the look of a read in progress.
  */
@@ -1052,10 +1041,6 @@ preprocess_cache_enabled?: boolean;
  */
 word_highlight?: boolean; 
 /**
- * When the reading window opens.
- */
-reading_window_mode?: ReadingWindowMode; 
-/**
  * How the word being read is lit.
  */
 word_highlight_style?: WordHighlightStyle; 
@@ -1308,12 +1293,6 @@ display_text: string;
  * word on a restart.
  */
 spoken_from: number; word_highlight: boolean }
-/**
- * When the reading window opens: only when asked for, kept open between
- * reads once opened, or by itself for a long text. `AutoLong` is not
- * offered on Windows.
- */
-export type ReadingWindowMode = "manual" | "keep_open" | "auto_long"
 /**
  * What the settings screen sends to save or test a config.
  */

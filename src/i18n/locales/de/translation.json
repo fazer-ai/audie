@@ -2,7 +2,6 @@
   "tray": {
     "settings": "Einstellungen...",
     "checkUpdates": "Nach Updates suchen...",
-    "readingWindow": "Lesefenster",
     "copyLastText": "Letzte Transkription kopieren",
     "unloadModel": "Modell entladen",
     "quit": "Beenden"
@@ -156,16 +155,6 @@
       "inPlace": {
         "title": "In der Ursprungs-App hervorheben",
         "description": "Hebt auf dem Mac das gelesene Wort direkt über dem markierten Text hervor, in der App, in der er steht. Wenn die App das nicht zulässt, erscheint der Text stattdessen im Overlay."
-      },
-      "readingWindow": {
-        "title": "Lesefenster",
-        "description": "Zeigt den ganzen Text, folgt dem Vorlesen und lässt dich auf ein Wort klicken, um ab dort zu lesen. Es nimmt der App, in der du den Text markiert hast, nie den Fokus.",
-        "options": {
-          "manual": "Nur wenn ich es öffne",
-          "keepOpen": "Zwischen zwei Lesevorgängen geöffnet lassen",
-          "autoLong": "Bei langen Texten von selbst öffnen"
-        },
-        "autoLongUnavailable": "Unter Windows öffnet sich das Fenster nur, wenn du es aufrufst."
       },
       "highlightStyle": {
         "title": "Stil der Hervorhebung",
@@ -748,14 +737,6 @@
     "processing": "Verarbeite...",
     "reading": "Reading:",
     "close": "Close",
-    "continuing": "Up next: selected text",
-    "openReadingWindow": "Lesefenster öffnen"
-  },
-  "readingWindow": {
-    "title": "Vorlesen",
-    "close": "Schließen",
-    "hint": "Klicke auf ein Wort, um ab dort zu lesen.",
-    "idle": "Gerade wird nichts gelesen.",
-    "upNext": "Als Nächstes"
+    "continuing": "Up next: selected text"
   }
 }
