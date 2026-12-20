@@ -38,6 +38,10 @@ pub const LETTER_WEIGHT: f32 = 0.3;
 /// Weight of each `.`, `/`, `:`, `@` or `_` inside a word, which the engine
 /// reads aloud ("fazer.ai", "GPU/CPU", an address).
 pub const INNER_SYMBOL_WEIGHT: f32 = 3.0;
+/// Weight of an ideogram, a kana or a Devanagari syllable, which have no
+/// letters to add: a Latin syllable with its letters weighs about this
+/// much, so these scripts keep the starting pace the spec gave them.
+pub const NON_LATIN_SYLLABLE_WEIGHT: f32 = 1.8;
 /// Whether the final estimate moves the punctuation pauses onto the silences
 /// of the audio.
 pub const FIT_PAUSES_TO_SILENCES: bool = true;
@@ -200,8 +204,10 @@ pub fn word_weight(word: &str, lang: Lang) -> f32 {
         .chars()
         .filter(|c| c.is_alphabetic() && !is_cjk(*c) && !(0x0900..=0x097F).contains(&(*c as u32)))
         .count();
+    let non_latin = word.chars().filter(|c| is_cjk(*c)).count() + devanagari_syllables(word);
     syllables
         + latin_letters as f32 * LETTER_WEIGHT
+        + non_latin as f32 * (NON_LATIN_SYLLABLE_WEIGHT - 1.0)
         + inner_symbols(word) as f32 * INNER_SYMBOL_WEIGHT
 }
 
@@ -354,25 +360,20 @@ pub fn useful_range(samples: &[f32], rate: u32) -> Option<Range<usize>> {
     Some(start..end)
 }
 
-/// The silences of at least [`SILENCE_MIN_MS`] inside `span`, in blocks of
-/// 1 ms where no sample passes [`VOICE_THRESHOLD`].
+/// The silences of at least [`SILENCE_MIN_MS`] inside `span`: runs of
+/// samples none of which passes [`VOICE_THRESHOLD`].
 pub fn silences(samples: &[f32], rate: u32, span: Range<usize>) -> Vec<Range<usize>> {
-    let block = (rate as usize / 1000).max(1);
-    let need = SILENCE_MIN_MS as usize;
-    let first = span.start / block;
-    let last = span.end.min(samples.len()) / block;
+    let need = (SILENCE_MIN_MS as usize * rate as usize / 1000).max(1);
+    let end = span.end.min(samples.len());
     let mut out = Vec::new();
     let mut quiet_from: Option<usize> = None;
-    for i in first..=last {
-        let quiet = i < last
-            && samples[i * block..((i + 1) * block).min(samples.len())]
-                .iter()
-                .all(|s| s.abs() <= VOICE_THRESHOLD);
+    for i in span.start..=end {
+        let quiet = i < end && samples[i].abs() <= VOICE_THRESHOLD;
         match (quiet, quiet_from) {
             (true, None) => quiet_from = Some(i),
             (false, Some(from)) => {
                 if i - from >= need {
-                    out.push(from * block..i * block);
+                    out.push(from..i);
                 }
                 quiet_from = None;
             }
@@ -608,8 +609,10 @@ mod tests {
         assert_eq!(inner_symbols("GPU/CPU"), 1);
         assert_eq!(inner_symbols("Dr."), 0);
         assert_eq!(inner_symbols("http://127.0.0.1:8765/v1"), 8);
-        // Ideograms weigh their syllables only.
-        assert_eq!(word_weight("今", Lang::Ja), 1.0);
+        // Ideograms and Devanagari syllables have no letters: each weighs
+        // about what a Latin syllable with its letters does.
+        assert_eq!(word_weight("今", Lang::Ja), NON_LATIN_SYLLABLE_WEIGHT);
+        assert!((word_weight("नमस्ते", Lang::Hi) - 3.0 * NON_LATIN_SYLLABLE_WEIGHT).abs() < 1e-5);
         // A word with nothing to say weighs nothing.
         assert_eq!(word_weight("—", Lang::PtBr), 0.0);
     }
@@ -627,6 +630,13 @@ mod tests {
         assert_eq!(found, vec![ms(100)..ms(250)]);
         // Outside the span nothing counts.
         assert!(silences(&audio, rate, ms(260)..audio.len()).is_empty());
+        // Measured in samples: exactly 120 ms off any 1 ms boundary counts,
+        // one sample less does not.
+        let mut odd = vec![0.2f32; 10_000];
+        odd[1001..1001 + 2880].fill(0.0);
+        assert_eq!(silences(&odd, rate, 0..odd.len()), vec![1001..3881]);
+        odd[1001] = 0.2;
+        assert!(silences(&odd, rate, 0..odd.len()).is_empty());
     }
 
     #[test]
@@ -871,20 +881,26 @@ mod tests {
         if lines.next()? != source || lines.next()? != spoken {
             return None;
         }
-        let rate: u32 = lines.next()?.parse().ok()?;
+        // A damaged or incomplete entry is a miss.
+        let (rate, len) = lines.next()?.split_once(' ')?;
+        let (rate, len): (u32, usize) = (rate.parse().ok()?, len.parse().ok()?);
         let words = lines
             .map(|l| {
                 let f: Vec<&str> = l.split(' ').collect();
-                crate::model_families::EngineWord {
-                    text: f[0].parse().unwrap()..f[1].parse().unwrap(),
-                    start: f[2].parse().unwrap(),
-                    end: f[3].parse().ok(),
-                    sample_rate: f[4].parse().unwrap(),
-                }
+                let field = |i: usize| f.get(i).and_then(|v| v.parse::<u64>().ok());
+                Some(crate::model_families::EngineWord {
+                    text: field(0)? as usize..field(1)? as usize,
+                    start: field(2)?,
+                    end: field(3),
+                    sample_rate: field(4)? as u32,
+                })
             })
-            .collect();
+            .collect::<Option<Vec<_>>>()?;
         let bytes = std::fs::read(base.with_extension("f32")).ok()?;
-        let (chunks, _) = bytes.as_chunks::<4>();
+        let (chunks, rest) = bytes.as_chunks::<4>();
+        if !rest.is_empty() || chunks.len() != len {
+            return None;
+        }
         let audio = chunks.iter().map(|b| f32::from_le_bytes(*b)).collect();
         Some((audio, rate, words))
     }
@@ -897,7 +913,7 @@ mod tests {
         rate: u32,
         words: &[crate::model_families::EngineWord],
     ) {
-        let mut meta = format!("{source}\n{spoken}\n{rate}\n");
+        let mut meta = format!("{source}\n{spoken}\n{rate} {}\n", audio.len());
         for w in words {
             let end = w.end.map_or("-".to_string(), |e| e.to_string());
             meta.push_str(&format!(
@@ -905,9 +921,11 @@ mod tests {
                 w.text.start, w.text.end, w.start, w.sample_rate
             ));
         }
-        std::fs::write(base.with_extension("txt"), meta).unwrap();
+        // The audio first: the words file names its length and marks the
+        // entry complete.
         let bytes: Vec<u8> = audio.iter().flat_map(|s| s.to_le_bytes()).collect();
         std::fs::write(base.with_extension("f32"), bytes).unwrap();
+        std::fs::write(base.with_extension("txt"), meta).unwrap();
     }
 
     /// Calibration of the estimate against Kokoro's own word timings, on the
