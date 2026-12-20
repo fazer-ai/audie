@@ -1,15 +1,23 @@
 //! Headless synthesis for the release smoke test: the packaged executable
 //! reads one sentence with Kokoro and the eSpeak NG it ships, and writes the
 //! audio to a WAV, with no window and no settings. CI runs it from a mounted
-//! DMG on the oldest macOS and on Intel (.github/workflows/smoke-mac.yml).
+//! DMG on the oldest macOS and on Intel (.github/workflows/smoke-mac.yml),
+//! and from a silent NSIS install on Windows x64 and ARM64
+//! (.github/workflows/smoke-windows.yml).
 //!
 //! usage: <exe> --smoke-synthesize --model <kokoro dir> --out <wav>
-//!          [--voice <voice>] [--text <text>]
+//!          [--voice <voice>] [--text <text>] [--require-timings]
+//!
+//! Word timings, when the model reports them, must cover the text in order
+//! and inside the audio. --require-timings also fails a model that reports
+//! none.
 //!
 //! Without --voice it reads with pf_dora when the model has it (Kokoro), or
 //! with the model's first voice (Canora).
 
 use std::path::{Path, PathBuf};
+
+use crate::model_families::EngineWord;
 
 pub const FLAG: &str = "--smoke-synthesize";
 pub const DEFAULT_VOICE: &str = "pf_dora";
@@ -21,6 +29,7 @@ pub struct SmokeArgs {
     pub out: PathBuf,
     pub voice: Option<String>,
     pub text: String,
+    pub require_timings: bool,
 }
 
 pub fn requested(args: &[String]) -> bool {
@@ -32,8 +41,13 @@ pub fn parse(args: &[String]) -> Result<SmokeArgs, String> {
     let mut out = None;
     let mut voice = None;
     let mut text = DEFAULT_TEXT.to_string();
+    let mut require_timings = false;
     let mut rest = args.iter().skip(2);
     while let Some(flag) = rest.next() {
+        if flag == "--require-timings" {
+            require_timings = true;
+            continue;
+        }
         let value = rest
             .next()
             .ok_or_else(|| format!("{flag} needs a value"))?
@@ -51,6 +65,7 @@ pub fn parse(args: &[String]) -> Result<SmokeArgs, String> {
         out: out.ok_or("--out is required")?,
         voice,
         text,
+        require_timings,
     })
 }
 
@@ -150,9 +165,69 @@ pub fn choose_voice(requested: Option<&str>, listed: &[String]) -> Result<String
     }
 }
 
-/// Reads `args.text` with Kokoro and writes a 16-bit WAV.
-pub fn run(args: &SmokeArgs) -> Result<(usize, u32), String> {
-    use crate::model_families::{kokoro::Kokoro, LoadContext, ModelFamily};
+/// The words an engine reported for `text` make a timeline a highlight can
+/// follow: at least one, in order, inside the text, and inside the audio.
+pub fn check_words(words: &[EngineWord], text: &str, samples: usize) -> Result<(), String> {
+    if words.is_empty() {
+        return Err("no word timings".into());
+    }
+    let mut last_start = 0;
+    let mut last_text_end = 0;
+    for word in words {
+        // text.get also refuses a range that splits a character.
+        if word.text.start >= word.text.end || text.get(word.text.clone()).is_none() {
+            return Err(format!("word {:?} outside the text", word.text));
+        }
+        if word.text.start < last_text_end {
+            return Err(format!(
+                "word {:?} goes back in the text, the one before it ends at {last_text_end}",
+                word.text
+            ));
+        }
+        if word.start < last_start {
+            return Err(format!(
+                "word {:?} starts before the one before it",
+                word.text
+            ));
+        }
+        let end = word.end.unwrap_or(word.start);
+        if end < word.start || end > samples as u64 {
+            return Err(format!(
+                "word {:?} at {}..{} outside the {samples} samples",
+                word.text, word.start, end
+            ));
+        }
+        last_start = word.start;
+        last_text_end = word.text.end;
+    }
+    // Several words all at one instant cannot follow the speech: a model
+    // whose durations collapsed to zero puts every word at the start.
+    let first = words[0].start;
+    let reaches = words
+        .iter()
+        .map(|w| w.end.unwrap_or(w.start))
+        .max()
+        .unwrap_or(first);
+    if words.len() > 1 && reaches <= first {
+        return Err(format!("all {} words at sample {first}", words.len()));
+    }
+    Ok(())
+}
+
+/// What one smoke synthesis produced.
+pub struct Synthesized {
+    pub samples: usize,
+    pub sample_rate: u32,
+    pub words: usize,
+}
+
+/// Reads `args.text` with Kokoro, the way a read does (with word timings
+/// when the model reports them), and writes a 16-bit WAV.
+pub fn run(args: &SmokeArgs) -> Result<Synthesized, String> {
+    use crate::model_families::{
+        kokoro::Kokoro, LoadContext, ModelFamily, StreamControl, SynthesisRequest,
+        WordTimingSupport,
+    };
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (espeak_bin, espeak_data) = bundled_espeak(&exe);
     if espeak_bin.is_none() {
@@ -167,8 +242,37 @@ pub fn run(args: &SmokeArgs) -> Result<(usize, u32), String> {
     };
     let mut engine = Kokoro.load(&ctx)?;
     let voice = choose_voice(args.voice.as_deref(), &engine.list_voices())?;
-    let result = engine.synthesize(&args.text, &voice, 1.0)?;
+    let timed = engine.word_timing() != WordTimingSupport::None;
+    if args.require_timings && !timed {
+        return Err("the model reports no word timings".into());
+    }
+    let mut samples = Vec::new();
+    let mut rate = 0;
+    let mut words = Vec::new();
+    engine.synthesize_timed(
+        &SynthesisRequest {
+            text: &args.text,
+            voice: &voice,
+            lang: None,
+            speed: 1.0,
+        },
+        &mut |chunk, chunk_rate| {
+            rate = chunk_rate;
+            samples.extend(chunk);
+        },
+        &mut |word| words.push(word),
+        &StreamControl::unbounded(),
+    )?;
+    let result = tts_rs::SynthesisResult {
+        samples,
+        sample_rate: rate,
+    };
     check_audio(&result.samples, result.sample_rate)?;
+    // A model that reports word timings must report them here: the
+    // highlight follows them.
+    if timed {
+        check_words(&words, &args.text, result.samples.len())?;
+    }
     let spec = hound::WavSpec {
         channels: 1,
         sample_rate: result.sample_rate,
@@ -181,7 +285,11 @@ pub fn run(args: &SmokeArgs) -> Result<(usize, u32), String> {
         writer.write_sample(v).map_err(|e| e.to_string())?;
     }
     writer.finalize().map_err(|e| e.to_string())?;
-    Ok((result.samples.len(), result.sample_rate))
+    Ok(Synthesized {
+        samples: result.samples.len(),
+        sample_rate: result.sample_rate,
+        words: words.len(),
+    })
 }
 
 /// Runs the smoke synthesis when the first argument asks for it, and gives
@@ -193,9 +301,12 @@ pub fn from_env() -> Option<i32> {
     }
     let outcome = parse(&args).and_then(|parsed| run(&parsed).map(|r| (parsed, r)));
     Some(match outcome {
-        Ok((parsed, (samples, rate))) => {
+        Ok((parsed, done)) => {
             println!(
-                "smoke: {samples} samples at {rate} Hz in {}",
+                "smoke: {} samples at {} Hz, {} timed words, in {}",
+                done.samples,
+                done.sample_rate,
+                done.words,
                 parsed.out.display()
             );
             0
@@ -249,6 +360,19 @@ mod tests {
         let defaults = parse(&args(&["app", FLAG, "--model", "/m", "--out", "/o.wav"])).unwrap();
         assert_eq!(defaults.voice, None);
         assert_eq!(defaults.text, DEFAULT_TEXT);
+        assert!(!defaults.require_timings);
+        let strict = parse(&args(&[
+            "app",
+            FLAG,
+            "--require-timings",
+            "--model",
+            "/m",
+            "--out",
+            "/o.wav",
+        ]))
+        .unwrap();
+        assert!(strict.require_timings);
+        assert_eq!(strict.model, Path::new("/m"));
         assert!(parse(&args(&["app", FLAG, "--out", "/o.wav"])).is_err());
         assert!(parse(&args(&["app", FLAG, "--model", "/m"])).is_err());
         assert!(parse(&args(&["app", FLAG, "--model"])).is_err());
@@ -260,6 +384,42 @@ mod tests {
 
     /// Without --voice the smoke test reads with pf_dora when the model has
     /// it (Kokoro), or with the model's first voice (Canora has its own).
+    fn word(text: std::ops::Range<usize>, start: u64, end: Option<u64>) -> EngineWord {
+        EngineWord {
+            text,
+            start,
+            end,
+            sample_rate: 24_000,
+        }
+    }
+
+    #[test]
+    fn word_timings_must_cover_the_text_in_order_inside_the_audio() {
+        let text = "Teste de leitura.";
+        let good = [word(0..5, 0, Some(9_000)), word(6..8, 9_000, None)];
+        assert!(check_words(&good, text, 24_000).is_ok());
+        assert_eq!(
+            check_words(&[], text, 24_000).unwrap_err(),
+            "no word timings"
+        );
+        assert!(check_words(&[word(0..40, 0, None)], text, 24_000).is_err());
+        assert!(check_words(&[word(3..3, 0, None)], text, 24_000).is_err());
+        let backwards = [word(0..5, 9_000, None), word(6..8, 100, None)];
+        assert!(check_words(&backwards, text, 24_000).is_err());
+        let back_in_text = [word(6..8, 0, None), word(0..5, 9_000, None)];
+        assert!(check_words(&back_in_text, text, 24_000).is_err());
+        let overlapping = [word(0..5, 0, None), word(3..8, 9_000, None)];
+        assert!(check_words(&overlapping, text, 24_000).is_err());
+        // "Á" is two bytes: 0..1 splits it.
+        assert!(check_words(&[word(0..1, 0, None)], "Água", 24_000).is_err());
+        assert!(check_words(&[word(0..5, 0, None)], "Água", 24_000).is_ok());
+        let collapsed = [word(0..5, 0, Some(0)), word(6..8, 0, Some(0))];
+        assert!(check_words(&collapsed, text, 24_000).is_err());
+        assert!(check_words(&[word(0..5, 0, None)], text, 24_000).is_ok());
+        assert!(check_words(&[word(0..5, 0, Some(30_000))], text, 24_000).is_err());
+        assert!(check_words(&[word(0..5, 500, Some(100))], text, 24_000).is_err());
+    }
+
     #[test]
     fn without_a_voice_it_reads_with_one_the_model_has() {
         let kokoro = args(&["af_heart", "pf_dora", "pm_alex"]);
