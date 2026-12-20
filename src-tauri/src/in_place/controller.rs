@@ -85,9 +85,11 @@ pub enum Paint {
     Draw {
         /// One rectangle per line of the sentence, AX coordinates.
         sentence: Vec<Rect>,
-        /// The fill of the sentence's lines, drawn only when `word` is
-        /// `None`: with a word, the word is the one highlight.
-        tint: Rgba,
+        /// The fill of the sentence's lines, only when no word is wanted
+        /// (word highlight off, or a chunk rewritten by the LLM): with
+        /// words, the word is the one highlight, and a gap between two
+        /// words draws nothing.
+        tint: Option<Rgba>,
         word: Option<(Rect, WordMark)>,
         /// The panel is ordered right above this window.
         window_id: u32,
@@ -554,12 +556,35 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
     }
     read.settle_until = None;
 
+    let colors = palette::colors(look.color, look.surface);
+    let window_id = segment.surface.as_ref().map_or(0, |s| s.window_id());
     let key = (chunk.segment, sentence_range.clone());
-    if read.sentence_lines.as_ref().map(|(k, _)| k) != Some(&key) {
+    let fresh = read.sentence_lines.as_ref().map(|(k, _)| k) == Some(&key);
+    if !fresh {
         // After a move the visible area changed too.
         if let Some(surface) = &segment.surface {
             segment.bounds = surface.bounds_context();
         }
+    }
+
+    // With a word, the word is the one highlight: the sentence is neither
+    // drawn nor measured (one query per word of it would hold the worker on
+    // a slow app). Between two timed words (a pause, punctuation) nothing
+    // is drawn, rather than the sentence flashing in.
+    if word_wanted {
+        if word.is_some() && word_rect.is_none() {
+            return Frame::Hidden;
+        }
+        read.sentence_lines = Some((key, Vec::new()));
+        return Frame::Draw(Paint::Draw {
+            sentence: Vec::new(),
+            tint: None,
+            word: word_rect.map(|(r, _source)| (r, colors.word(look.style))),
+            window_id,
+        });
+    }
+
+    if !fresh {
         let Some(text) = &segment.text else {
             return Frame::Fallback;
         };
@@ -581,15 +606,13 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
         .as_ref()
         .map(|(_, l)| l.clone())
         .unwrap_or_default();
-    if lines.is_empty() || (word.is_some() && word_rect.is_none()) {
+    if lines.is_empty() {
         return Frame::Hidden;
     }
-    let colors = palette::colors(look.color, look.surface);
-    let window_id = segment.surface.as_ref().map_or(0, |s| s.window_id());
     Frame::Draw(Paint::Draw {
         sentence: lines,
-        tint: colors.sentence(),
-        word: word_rect.map(|(r, _source)| (r, colors.word(look.style))),
+        tint: Some(colors.sentence()),
+        word: None,
         window_id,
     })
 }
@@ -830,15 +853,15 @@ mod tests {
     }
 
     #[test]
-    fn a_word_is_drawn_over_its_place_with_the_sentence_split_per_line() {
+    fn a_word_is_drawn_over_its_place_alone() {
         let mut s = setup(Recorder::default(), true, None);
         assert_eq!(s.c.platform().active, vec![true]);
         let paint = at(&mut s, 150, Duration::ZERO);
         let Some(Paint::Draw {
             sentence,
+            tint,
             word,
             window_id,
-            ..
         }) = paint
         else {
             panic!("drawn: {paint:?}");
@@ -846,21 +869,31 @@ mod tests {
         // "dois" at units 3..7 of the first line.
         assert_eq!(word.unwrap().0, Rect::new(130.0, 100.0, 40.0, 16.0));
         assert_eq!(window_id, 42);
-        // The sentence crosses the line break: two rectangles, not one.
-        assert_eq!(sentence.len(), 2);
-        assert_eq!(sentence[0].y, 100.0);
-        assert_eq!(sentence[1].y, 120.0);
+        // The word is the one highlight: the sentence is not measured.
+        assert!(sentence.is_empty());
+        assert!(tint.is_none());
         assert!(matches!(word.unwrap().1, WordMark::Fill { .. }));
     }
 
     #[test]
-    fn word_highlight_off_draws_only_the_sentence() {
+    fn word_highlight_off_draws_only_the_sentence_split_per_line() {
         let mut s = setup(Recorder::default(), false, None);
         let paint = at(&mut s, 150, Duration::ZERO);
-        assert!(
-            matches!(paint, Some(Paint::Draw { word: None, .. })),
-            "{paint:?}"
-        );
+        let Some(Paint::Draw {
+            sentence,
+            tint,
+            word,
+            ..
+        }) = paint
+        else {
+            panic!("drawn: {paint:?}");
+        };
+        assert!(word.is_none());
+        assert!(tint.is_some());
+        // The sentence crosses the line break: two rectangles, not one.
+        assert_eq!(sentence.len(), 2);
+        assert_eq!(sentence[0].y, 100.0);
+        assert_eq!(sentence[1].y, 120.0);
     }
 
     #[test]

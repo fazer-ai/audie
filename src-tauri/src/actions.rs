@@ -219,7 +219,10 @@ fn read_selected_text(limit: Option<std::time::Duration>) -> SelectionRead {
             }
             // The body of a page in Safari answers the selection only
             // through WebKit's text markers.
-            other => match crate::in_place::macos::ax::marker_selection(focused) {
+            other => match crate::in_place::macos::ax::marker_selection(
+                focused,
+                limit.map(|limit| started + limit),
+            ) {
                 Some((text, owner)) => {
                     crate::in_place::macos::record_clean_read(owner.as_ptr() as Ptr, &text);
                     SelectionRead::Text(text)

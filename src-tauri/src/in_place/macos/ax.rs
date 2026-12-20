@@ -143,7 +143,9 @@ unsafe impl Sync for Cf {}
 impl Cf {
     /// Takes a +1 reference (a Copy or Create result). `None` for null.
     fn owned(ptr: CFTypeRef) -> Option<Cf> {
-        (!ptr.is_null()).then_some(Cf(ptr))
+        // Lazily: a wrapper built for a null pointer and dropped would
+        // release null, which crashes.
+        (!ptr.is_null()).then(|| Cf(ptr))
     }
 
     /// Retains a borrowed reference.
@@ -161,7 +163,11 @@ impl Cf {
 
 impl Drop for Cf {
     fn drop(&mut self) {
-        unsafe { CFRelease(self.0) };
+        // `CFRelease(NULL)` crashes: never release a null reference, however
+        // the wrapper came to hold one.
+        if !self.0.is_null() {
+            unsafe { CFRelease(self.0) };
+        }
     }
 }
 
@@ -424,9 +430,25 @@ pub unsafe fn anchor(element: *mut c_void, text: &str) -> Option<Anchor> {
 ///
 /// # Safety
 /// `element` is a live `AXUIElementRef` (borrowed).
-pub unsafe fn marker_selection(element: *mut c_void) -> Option<(String, Cf)> {
+/// Every call gets what is left before `deadline`, when there is one (a
+/// continuation bounds the whole selection read), and the walk stops there.
+pub unsafe fn marker_selection(
+    element: *mut c_void,
+    deadline: Option<std::time::Instant>,
+) -> Option<(String, Cf)> {
     let mut current = Cf::retain(element)?;
+    // What is left of the budget, in seconds, or `None` once it is spent.
+    let left = || match deadline {
+        None => Some(CAPTURE_TIMEOUT_SECS),
+        Some(at) => {
+            let secs = at
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs_f32();
+            (secs > 0.001).then(|| secs.min(CAPTURE_TIMEOUT_SECS))
+        }
+    };
     for _ in 0..4 {
+        AXUIElementSetMessagingTimeout(current.0, left()?);
         if let Ok(markers) = attr(current.0, "AXSelectedTextMarkerRange") {
             if let Some(text) = param(current.0, "AXStringForTextMarkerRange", &markers)
                 .ok()
@@ -436,9 +458,8 @@ pub unsafe fn marker_selection(element: *mut c_void) -> Option<(String, Cf)> {
                 return Some((text, current));
             }
         }
-        let parent = attr(current.0, "AXParent").ok()?;
-        AXUIElementSetMessagingTimeout(parent.0, CAPTURE_TIMEOUT_SECS);
-        current = parent;
+        AXUIElementSetMessagingTimeout(current.0, left()?);
+        current = attr(current.0, "AXParent").ok()?;
     }
     None
 }

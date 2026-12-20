@@ -7,7 +7,7 @@ mod panel;
 
 use std::collections::VecDeque;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
@@ -35,9 +35,34 @@ enum CaptureKind {
     Copy,
 }
 
+/// Where a selection is, filled once its anchor is found. The anchor is
+/// looked up on a thread of its own, so the selection read, which a
+/// continuation bounds to a few hundred milliseconds, never waits for it.
+type Slot = Arc<(Mutex<Option<CaptureKind>>, Condvar)>;
+
 struct CaptureRecord {
     raw: String,
-    kind: CaptureKind,
+    kind: Slot,
+}
+
+/// How long a segment waits for an anchor still being looked up. The
+/// lookup takes a few milliseconds, the segment arrives with the first
+/// audio, well after it.
+const ANCHOR_WAIT: Duration = Duration::from_millis(500);
+
+fn filled(kind: CaptureKind) -> Slot {
+    Arc::new((Mutex::new(Some(kind)), Condvar::new()))
+}
+
+/// The kind of a record, waiting up to `ANCHOR_WAIT` for a pending one. An
+/// anchor that does not come in time counts as no path.
+fn settle(slot: &Slot) -> CaptureKind {
+    let (lock, ready) = &**slot;
+    let guard = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let (mut guard, _) = ready
+        .wait_timeout_while(guard, ANCHOR_WAIT, |kind| kind.is_none())
+        .unwrap_or_else(|p| p.into_inner());
+    guard.take().unwrap_or(CaptureKind::NoPath)
 }
 
 static CAPTURES: Mutex<VecDeque<CaptureRecord>> = Mutex::new(VecDeque::new());
@@ -56,30 +81,47 @@ fn remember(record: CaptureRecord) {
 /// # Safety
 /// `element` is a live `AXUIElementRef` (borrowed).
 pub unsafe fn record_clean_read(element: *mut std::ffi::c_void, text: &str) {
-    let kind = match ax::anchor(element, text) {
-        Some(anchor) => {
-            log::debug!(
-                "In-place anchor: pid {} window {} {:?} at {}",
-                anchor.pid,
-                anchor.window_id,
-                anchor.path,
-                anchor.start
-            );
-            CaptureKind::Anchored(anchor)
-        }
-        None => CaptureKind::NoPath,
+    let Some(element) = ax::Cf::retain(element) else {
+        return;
     };
+    let slot: Slot = Arc::new((Mutex::new(None), Condvar::new()));
     remember(CaptureRecord {
         raw: text.to_string(),
-        kind,
+        kind: slot.clone(),
     });
+    let text = text.to_string();
+    let spawned = std::thread::Builder::new()
+        .name("in-place-anchor".into())
+        .spawn(move || {
+            // SAFETY: `element` is retained by the wrapper for as long as
+            // the lookup runs.
+            let kind = match unsafe { ax::anchor(element.as_ptr(), &text) } {
+                Some(anchor) => {
+                    log::debug!(
+                        "In-place anchor: pid {} window {} {:?} at {}",
+                        anchor.pid,
+                        anchor.window_id,
+                        anchor.path,
+                        anchor.start
+                    );
+                    CaptureKind::Anchored(anchor)
+                }
+                None => CaptureKind::NoPath,
+            };
+            let (lock, ready) = &*slot;
+            *lock.lock().unwrap_or_else(|p| p.into_inner()) = Some(kind);
+            ready.notify_all();
+        });
+    if let Err(err) = spawned {
+        log::warn!("In-place anchor lookup did not start: {err}");
+    }
 }
 
 /// The selection `text` came from the synthetic copy.
 pub fn record_copy(text: &str) {
     remember(CaptureRecord {
         raw: text.to_string(),
-        kind: CaptureKind::Copy,
+        kind: filled(CaptureKind::Copy),
     });
 }
 
@@ -106,7 +148,7 @@ impl Platform for MacPlatform {
                 surface: None,
             };
         };
-        match record.kind {
+        match settle(&record.kind) {
             CaptureKind::Anchored(anchor) => Opened {
                 capture: Capture::Anchored,
                 raw: Some(record.raw),
@@ -147,7 +189,7 @@ impl Platform for MacPlatform {
                 tint,
                 word,
                 window_id,
-            } => layout(&sentence, Some(tint), word, ax::main_height()).map(|l| (l, window_id)),
+            } => layout(&sentence, tint, word, ax::main_height()).map(|l| (l, window_id)),
         };
         let _ = self.app.run_on_main_thread(move || {
             if let Some(mtm) = objc2::MainThreadMarker::new() {
