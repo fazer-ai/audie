@@ -162,6 +162,12 @@ impl SegmentState {
 
     /// The rectangle of a display range, checked, or why not.
     fn rect(&self, display: Range<u32>) -> Result<Option<Rect>, SurfaceError> {
+        Ok(self.rect_clipped(display)?.map(|(r, _)| r))
+    }
+
+    /// The rectangle of a display range, checked, and whether the visible
+    /// area cut it (a line half scrolled out of view).
+    fn rect_clipped(&self, display: Range<u32>) -> Result<Option<(Rect, bool)>, SurfaceError> {
         let (Some(text), Some(surface)) = (&self.text, &self.surface) else {
             return Ok(None);
         };
@@ -169,7 +175,9 @@ impl SegmentState {
             return Ok(None);
         };
         let r = surface.bounds(raw)?;
-        Ok(plausible(r, &self.bounds).ok())
+        Ok(plausible(r, &self.bounds)
+            .ok()
+            .map(|cut| (cut, !cut.same_place(&r))))
     }
 
     /// Whether the app still holds the selected text at a display range.
@@ -537,15 +545,19 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
     // asked where it is at every tick, which is how a scroll shows (its
     // rectangle moves while it stays the same word).
     let mut word_rect = None;
+    let mut clipped = false;
     if let Some(word) = &word {
         let key = (chunk.segment, word.text_start..word.text_end);
         let changed = read.last_word.as_ref() != Some(&key);
         if changed {
             read.last_word_text = None;
             match segment.check(key.1.clone()) {
-                Ok(Some(app_text)) => {
+                // The font only serves the marker: an underline draws no
+                // text, and the query costs a slow app a few round trips.
+                Ok(Some(app_text)) if look.style == WordHighlightStyle::Marker => {
                     read.last_word_text = segment.word_text(key.1.clone(), app_text);
                 }
+                Ok(Some(_)) => {}
                 Ok(None) => {
                     log::debug!("In-place highlight: the app's text changed under a word");
                     segment.verified = false;
@@ -558,8 +570,13 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
                 Err(SurfaceError::Failed) => {}
             }
         }
-        match segment.rect(key.1.clone()) {
-            Ok(rect) => {
+        match segment.rect_clipped(key.1.clone()) {
+            Ok(found) => {
+                // A word cut by the visible area keeps the translucent
+                // marker: its text, centered in what is left of it, would
+                // sit off the original.
+                clipped = found.is_some_and(|(_, c)| c);
+                let rect = found.map(|(r, _)| r);
                 if !changed {
                     if let (Some(old), Some(new)) = (read.last_word_rect, rect) {
                         if !old.same_place(&new) {
@@ -613,7 +630,7 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
             sentence: Vec::new(),
             tint: None,
             word: word_rect.map(|(r, _source)| (r, colors.word(look.style))),
-            text: read.last_word_text.clone(),
+            text: read.last_word_text.clone().filter(|_| !clipped),
             window_id,
         });
     }
@@ -956,6 +973,45 @@ mod tests {
         let Some(Paint::Draw { text, .. }) = next else {
             panic!("drawn: {next:?}");
         };
+        assert!(text.is_none());
+    }
+
+    #[test]
+    fn an_underline_asks_for_no_font() {
+        let recorder = Recorder {
+            look: Some(Look {
+                enabled: true,
+                style: WordHighlightStyle::Underline,
+                color: WordHighlightColor::Yellow,
+                surface: Surface::Light,
+            }),
+            ..Default::default()
+        };
+        let mut s = setup(recorder, true, None);
+        let paint = at(&mut s, 150, Duration::ZERO);
+        let Some(Paint::Draw { word, text, .. }) = paint else {
+            panic!("drawn: {paint:?}");
+        };
+        assert!(matches!(word.unwrap().1, WordMark::Bar { .. }));
+        assert!(text.is_none());
+    }
+
+    #[test]
+    fn a_word_half_scrolled_out_keeps_the_translucent_marker() {
+        let mut s = setup(Recorder::default(), true, None);
+        assert!(matches!(
+            at(&mut s, 50, Duration::ZERO),
+            Some(Paint::Draw { text: Some(_), .. })
+        ));
+        // "Um" scrolls 5 points up, past the top of the visible area.
+        s.grid.state.lock().unwrap().offset_y = 5.0;
+        at(&mut s, 60, Duration::from_millis(30));
+        let paint = at(&mut s, 70, Duration::from_millis(400));
+        let Some(Paint::Draw { word, text, .. }) = paint else {
+            panic!("drawn: {paint:?}");
+        };
+        // Cut at the visible area, 2 points of slack above it.
+        assert_eq!(word.unwrap().0.h, 13.0);
         assert!(text.is_none());
     }
 

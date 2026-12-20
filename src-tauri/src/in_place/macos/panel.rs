@@ -114,10 +114,11 @@ fn ink_for(text: &ShapeText) -> Result<Ink, String> {
     let color = ns_color(text.ink);
     // SAFETY: the attributes are a font and a color under their keys.
     let natural = unsafe { string.sizeWithAttributes(Some(&attributes(&font, &color))) }.width;
+    // Never the word itself in the log: it is the user's text.
     let scale = font_fit(natural, text.word.w).ok_or_else(|| {
         format!(
-            "{:?} {} {} is {natural:.1} wide, the app's word {:.1}",
-            text.text, text.font.name, text.font.size, text.word.w
+            "{} {} sets the word {natural:.1} wide, the app's word is {:.1}",
+            text.font.name, text.font.size, text.word.w
         )
     })?;
     let font = if (scale - 1.0).abs() > f64::EPSILON {
@@ -249,7 +250,7 @@ impl Painter {
                         let landed = result.is_ok();
                         if self.last_ink.as_ref() != Some(&((*t).clone(), landed)) {
                             match result {
-                                Ok(_) => log::debug!("In-place marker: {:?} redrawn", t.text),
+                                Ok(_) => log::debug!("In-place marker: the word redrawn"),
                                 Err(why) => log::debug!("In-place marker: translucent, {why}"),
                             }
                             self.last_ink = Some(((*t).clone(), landed));
