@@ -238,18 +238,23 @@ pub struct ShapeText {
 /// drawn over it. Past this the font is not the one on screen (a zoom, a
 /// web font the system lacks, letter spacing) or the rectangle holds more
 /// than the word, and the redrawn word would sit beside the original.
-const FIT_POINTS: f64 = 1.5;
-const FIT_SHARE: f64 = 0.06;
+const FIT_POINTS: f64 = 1.0;
+const FIT_SHARE: f64 = 0.04;
+/// Taller than this many lines of the font, the rectangle holds a word
+/// wrapped over two lines.
+const ONE_LINE: f64 = 1.75;
 
-/// The scale that makes a word `natural` points wide in its font fill the
-/// app's `target` width exactly, or `None` when the two are too far apart
-/// to be the same text.
-pub fn font_fit(natural: f64, target: f64) -> Option<f64> {
-    if !(natural.is_finite() && target.is_finite()) || natural <= 0.0 || target <= 0.0 {
-        return None;
+/// Whether the word, set in the app's font (`natural` points wide, its
+/// line `line_height` tall), lands on the app's `target` rectangle: about
+/// the same width, and one line high. It is then drawn at the font's own
+/// size, never scaled, so a small mismatch never makes it taller.
+pub fn font_fit(natural: f64, line_height: f64, target: Rect) -> bool {
+    let finite = [natural, line_height, target.w, target.h];
+    if finite.iter().any(|v| !v.is_finite() || *v <= 0.0) {
+        return false;
     }
-    let tolerance = FIT_POINTS.max(target * FIT_SHARE);
-    ((natural - target).abs() <= tolerance).then(|| target / natural)
+    let tolerance = FIT_POINTS.max(target.w * FIT_SHARE);
+    (natural - target.w).abs() <= tolerance && target.h <= line_height * ONE_LINE
 }
 
 /// The baseline of a font in a word's rectangle, from the rectangle's
@@ -731,19 +736,23 @@ mod tests {
 
     #[test]
     fn the_word_is_redrawn_only_when_its_font_lands_on_the_rectangle() {
-        // Same width: drawn as is.
-        assert_eq!(font_fit(40.0, 40.0), Some(1.0));
-        // Rounding, a point or so: stretched to the exact width.
-        let scale = font_fit(39.0, 40.0).unwrap();
-        assert!((39.0 * scale - 40.0).abs() < 1e-9);
-        // A long word gets 6%.
-        assert!(font_fit(188.0, 200.0).is_some());
+        let word = |w: f64, h: f64| Rect::new(0.0, 0.0, w, h);
+        // Same width, or off by rounding: drawn.
+        assert!(font_fit(40.0, 15.0, word(40.0, 15.0)));
+        assert!(font_fit(39.2, 15.0, word(40.0, 15.0)));
+        // A long word gets 4%.
+        assert!(font_fit(193.0, 15.0, word(200.0, 15.0)));
         // Safari's rectangle with the space before the word (5 points on
         // a 30 point word), a zoomed view, a missing web font: not drawn.
-        assert_eq!(font_fit(30.0, 35.0), None);
-        assert_eq!(font_fit(40.0, 60.0), None);
-        assert_eq!(font_fit(0.0, 40.0), None);
-        assert_eq!(font_fit(f64::NAN, 40.0), None);
+        assert!(!font_fit(30.0, 15.0, word(35.0, 15.0)));
+        assert!(!font_fit(40.0, 15.0, word(60.0, 15.0)));
+        // A short word gets no more than a point: an `i` of 2.7 points in
+        // a 4 point rectangle is another text.
+        assert!(!font_fit(2.7, 15.0, word(4.0, 15.0)));
+        // A word wrapped over two lines.
+        assert!(!font_fit(40.0, 15.0, word(40.0, 30.0)));
+        assert!(!font_fit(0.0, 15.0, word(40.0, 15.0)));
+        assert!(!font_fit(f64::NAN, 15.0, word(40.0, 15.0)));
     }
 
     #[test]

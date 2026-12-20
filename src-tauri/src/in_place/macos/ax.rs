@@ -122,11 +122,12 @@ extern "C" {
     fn CFDictionaryGetTypeID() -> usize;
     fn CFAttributedStringGetTypeID() -> usize;
     fn CFAttributedStringGetLength(s: CFTypeRef) -> isize;
-    fn CFAttributedStringGetAttribute(
+    fn CFAttributedStringGetAttributeAndLongestEffectiveRange(
         s: CFTypeRef,
         location: isize,
         name: CFTypeRef,
-        effective: *mut CFRange,
+        in_range: CFRange,
+        longest: *mut CFRange,
     ) -> CFTypeRef;
     fn CFPreferencesCopyAppValue(key: CFTypeRef, app: CFTypeRef) -> CFTypeRef;
 }
@@ -402,7 +403,16 @@ fn font_of(value: &Cf) -> Option<WordFont> {
         // inside the word does not change its font.
         let key = cf_string("AXFont");
         let mut run = CFRange::default();
-        let font = CFAttributedStringGetAttribute(value.0, 0, key.0, &mut run);
+        let font = CFAttributedStringGetAttributeAndLongestEffectiveRange(
+            value.0,
+            0,
+            key.0,
+            CFRange {
+                location: 0,
+                length: len,
+            },
+            &mut run,
+        );
         if run.location != 0 || run.length < len {
             return None;
         }

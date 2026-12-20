@@ -105,8 +105,8 @@ fn attributes(
     NSDictionary::from_slices(&keys, &values)
 }
 
-/// The word set in the app's font, stretched to the app's width, or `None`
-/// (with the widths, for the log) when it would not land on the original.
+/// The word set in the app's font, or why it would not land on the
+/// original (the sizes, for the log).
 fn ink_for(text: &ShapeText) -> Result<Ink, String> {
     let font = ns_font(&text.font.name, text.font.size)
         .ok_or_else(|| format!("no font {:?}", text.font.name))?;
@@ -114,18 +114,14 @@ fn ink_for(text: &ShapeText) -> Result<Ink, String> {
     let color = ns_color(text.ink);
     // SAFETY: the attributes are a font and a color under their keys.
     let natural = unsafe { string.sizeWithAttributes(Some(&attributes(&font, &color))) }.width;
+    let line_height = font.ascender() - font.descender() + font.leading();
     // Never the word itself in the log: it is the user's text.
-    let scale = font_fit(natural, text.word.w).ok_or_else(|| {
-        format!(
-            "{} {} sets the word {natural:.1} wide, the app's word is {:.1}",
-            text.font.name, text.font.size, text.word.w
-        )
-    })?;
-    let font = if (scale - 1.0).abs() > f64::EPSILON {
-        ns_font(&text.font.name, text.font.size * scale).unwrap_or(font)
-    } else {
-        font
-    };
+    if !font_fit(natural, line_height, text.word) {
+        return Err(format!(
+            "{} {} sets the word {natural:.1} by {line_height:.1}, the app's is {:.1} by {:.1}",
+            text.font.name, text.font.size, text.word.w, text.word.h
+        ));
+    }
     let baseline = baseline(text.word.h, font.ascender(), -font.descender());
     Ok(Ink {
         attributes: attributes(&font, &color),

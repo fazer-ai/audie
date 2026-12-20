@@ -32,6 +32,11 @@ pub const HIDDEN_FALLBACK: Duration = Duration::from_millis(1000);
 /// this much (as `src/lib/reading/clock.ts` does).
 const MAX_EXTRAPOLATION: Duration = Duration::from_millis(250);
 
+/// While the strong marker redraws a word (paused on it, or a long word),
+/// the app's text under it is checked again this often: an edit there
+/// would otherwise stay hidden under the redrawn original.
+pub const RECHECK: Duration = Duration::from_millis(500);
+
 /// What a query to the source app can fail with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceError {
@@ -225,6 +230,8 @@ struct ReadState {
     last_word_rect: Option<Rect>,
     /// The current word's text and font, asked once per word.
     last_word_text: Option<WordText>,
+    /// When the app's text under the current word was last checked.
+    word_checked_at: Option<Instant>,
     last_window: Option<Rect>,
     settle_until: Option<Instant>,
     hidden_since: Option<Instant>,
@@ -300,6 +307,7 @@ impl<P: Platform> Controller<P> {
                 last_word: None,
                 last_word_rect: None,
                 last_word_text: None,
+                word_checked_at: None,
                 last_window: None,
                 settle_until: None,
                 hidden_since: None,
@@ -549,12 +557,20 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
     if let Some(word) = &word {
         let key = (chunk.segment, word.text_start..word.text_end);
         let changed = read.last_word.as_ref() != Some(&key);
-        if changed {
-            read.last_word_text = None;
+        let recheck = !changed
+            && read.last_word_text.is_some()
+            && read
+                .word_checked_at
+                .is_none_or(|at| now.saturating_duration_since(at) >= RECHECK);
+        if changed || recheck {
+            if changed {
+                read.last_word_text = None;
+            }
+            read.word_checked_at = Some(now);
             match segment.check(key.1.clone()) {
                 // The font only serves the marker: an underline draws no
                 // text, and the query costs a slow app a few round trips.
-                Ok(Some(app_text)) if look.style == WordHighlightStyle::Marker => {
+                Ok(Some(app_text)) if changed && look.style == WordHighlightStyle::Marker => {
                     read.last_word_text = segment.word_text(key.1.clone(), app_text);
                 }
                 Ok(Some(_)) => {}
@@ -974,6 +990,28 @@ mod tests {
             panic!("drawn: {next:?}");
         };
         assert!(text.is_none());
+    }
+
+    #[test]
+    fn an_edit_under_a_paused_word_is_caught_by_the_recheck() {
+        let mut s = setup(Recorder::default(), true, None);
+        assert!(matches!(
+            at(&mut s, 50, Duration::ZERO),
+            Some(Paint::Draw { text: Some(_), .. })
+        ));
+        // Paused on "Um", the user types over it with a word as wide.
+        s.grid.state.lock().unwrap().replaced = Some(TEXT.replacen("Um", "Xy", 1));
+        // Before the recheck the redrawn word stays.
+        assert!(matches!(
+            at(&mut s, 50, Duration::from_millis(100)),
+            Some(Paint::Draw { .. })
+        ));
+        // After it, the text goes back to the overlay.
+        assert_eq!(
+            at(&mut s, 50, RECHECK + Duration::from_millis(10)),
+            Some(Paint::Hide)
+        );
+        assert_eq!(s.c.platform().active.last(), Some(&false));
     }
 
     #[test]
