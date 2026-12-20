@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Cài đặt...",
     "checkUpdates": "Kiểm tra cập nhật...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Cửa sổ đọc",
     "copyLastText": "Sao chép văn bản mới nhất",
     "unloadModel": "Dỡ mô hình",
     "quit": "Thoát"
@@ -80,7 +80,7 @@
     "extractingMultiple": "Đang giải nén {{count}} mô hình...",
     "extractingGeneric": "Đang giải nén...",
     "downloading": "Đang tải xuống {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Đang tải phiên bản mới trong nền: {{percentage}}%",
     "downloadingMultiple": "Đang tải xuống {{count}} mô hình...",
     "modelReady": "Mô Hình Sẵn Sàng",
     "loading": "Đang tải {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Văn bản trên màn hình",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Làm nổi bật từ",
+        "description": "Làm nổi bật từ đang được đọc. Khi giọng đọc không cho biết thời điểm của từng từ, ứng dụng sẽ ước tính."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Làm nổi bật trong ứng dụng gốc",
+        "description": "Trên Mac, làm nổi bật từ đang đọc ngay trên văn bản bạn đã chọn, trong ứng dụng chứa văn bản đó. Khi ứng dụng đó không cho phép, văn bản sẽ hiện trong lớp phủ."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Cửa sổ đọc",
+        "description": "Hiển thị toàn bộ văn bản, theo dõi việc đọc và cho phép bạn nhấp vào một từ để đọc từ đó. Cửa sổ không bao giờ lấy tiêu điểm khỏi ứng dụng nơi bạn đã chọn văn bản.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Chỉ khi tôi mở",
+          "keepOpen": "Giữ mở giữa các lần đọc",
+          "autoLong": "Tự mở với văn bản dài"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "Trên Windows, cửa sổ chỉ mở khi bạn yêu cầu."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Kiểu làm nổi bật",
+        "description": "Cách từ đang đọc hiển thị: gạch chân, hoặc trên nền màu như bút dạ quang.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Gạch chân",
+          "marker": "Bút dạ quang"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Màu làm nổi bật",
+        "description": "Các màu được chọn để văn bản vẫn dễ đọc trên cả nền tối lẫn nền sáng.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "Xanh dương",
+          "yellow": "Vàng",
+          "green": "Xanh lá",
+          "pink": "Hồng",
+          "orange": "Cam",
+          "purple": "Tím"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Xem trước",
+        "description": "Cách từ đang đọc hiển thị trên lớp phủ đọc.",
+        "sample": "Phần làm nổi bật đi theo từng từ trong khi văn bản được đọc thành tiếng."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Bật “Làm nổi bật từ” để thay đổi."
     },
     "models": {
       "title": "Mô hình TTS",
@@ -558,7 +558,7 @@
       "unsave": "Xóa khỏi đã lưu",
       "delete": "Xóa mục",
       "deleteError": "Không thể xóa mục. Vui lòng thử lại.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Nhấp vào một từ để nghe từ đó."
     },
     "debug": {
       "title": "Gỡ lỗi",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Thiếu một thành phần mà ứng dụng cần để đọc thành tiếng. Hãy cài đặt lại fazer.ai reader để khôi phục."
   },
   "appLanguage": {
     "title": "Ngôn ngữ ứng dụng",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Mở cửa sổ đọc"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Đang đọc",
+    "close": "Đóng",
+    "hint": "Nhấp vào một từ để đọc từ đó.",
+    "idle": "Không có gì đang được đọc.",
+    "upNext": "Tiếp theo"
   }
 }

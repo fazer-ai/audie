@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Nastavení...",
     "checkUpdates": "Zkontrolovat aktualizace...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Okno čtení",
     "copyLastText": "Zkopírovat poslední přepis",
     "unloadModel": "Uvolnit model",
     "quit": "Ukončit"
@@ -80,7 +80,7 @@
     "extractingMultiple": "Rozbaluji {{count}} modelů...",
     "extractingGeneric": "Rozbalování...",
     "downloading": "Stahování {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Stahování nové verze na pozadí: {{percentage}} %",
     "downloadingMultiple": "Stahování {{count}} modelů...",
     "modelReady": "Model připraven",
     "loading": "Načítám {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Text na obrazovce",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Zvýrazňovat slovo",
+        "description": "Zvýrazní právě čtené slovo. Když hlas neudává čas jednotlivých slov, aplikace ho odhadne."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Zvýrazňovat v původní aplikaci",
+        "description": "Na Macu zvýrazní čtené slovo přímo na textu, který jste vybrali, v aplikaci, kde se nachází. Když to aplikace nedovolí, text se místo toho zobrazí v překryvu."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Okno čtení",
+        "description": "Zobrazí celý text, sleduje čtení a umožní vám kliknout na slovo a číst od něj. Nikdy nebere fokus aplikaci, ve které jste text vybrali.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Jen když ho otevřu",
+          "keepOpen": "Nechat otevřené mezi čteními",
+          "autoLong": "Otevřít samo u dlouhých textů"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "Ve Windows se okno otevře jen na vaše vyžádání."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Styl zvýraznění",
+        "description": "Jak vypadá čtené slovo: podtržené, nebo na barevném pozadí jako zvýrazňovačem.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Podtržení",
+          "marker": "Zvýrazňovač"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Barva zvýraznění",
+        "description": "Barvy jsou vybrané tak, aby text zůstal čitelný na tmavém i světlém pozadí.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "Modrá",
+          "yellow": "Žlutá",
+          "green": "Zelená",
+          "pink": "Růžová",
+          "orange": "Oranžová",
+          "purple": "Fialová"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Náhled",
+        "description": "Jak vypadá čtené slovo v překryvu čtení.",
+        "sample": "Zvýraznění sleduje každé slovo, zatímco se text čte nahlas."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Pro změnu zapněte „Zvýrazňovat slovo“."
     },
     "models": {
       "title": "Modely přepisu",
@@ -558,7 +558,7 @@
       "unsave": "Odebrat z uložených",
       "delete": "Smazat záznam",
       "deleteError": "Nepodařilo se smazat záznam. Zkuste to prosím znovu.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Klikněte na slovo a poslouchejte od něj."
     },
     "debug": {
       "title": "Ladění",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Chybí část, kterou aplikace potřebuje ke čtení nahlas. Přeinstalujte fazer.ai reader, aby se obnovila."
   },
   "appLanguage": {
     "title": "Jazyk aplikace",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Otevřít okno čtení"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Čtení",
+    "close": "Zavřít",
+    "hint": "Klikněte na slovo a čtěte od něj.",
+    "idle": "Nic se nečte.",
+    "upNext": "Další"
   }
 }

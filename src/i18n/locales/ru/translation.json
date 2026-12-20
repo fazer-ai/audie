@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Настройки...",
     "checkUpdates": "Проверить обновления...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Окно чтения",
     "copyLastText": "Скопировать последнюю транскрипцию",
     "unloadModel": "Выгрузить модель",
     "quit": "Выход"
@@ -80,7 +80,7 @@
     "extractingMultiple": "Извлечение моделей {{count}}...",
     "extractingGeneric": "Извлечение...",
     "downloading": "Загрузка {{percentage}} %",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Новая версия загружается в фоне: {{percentage}}%",
     "downloadingMultiple": "Загрузка моделей {{count}}...",
     "modelReady": "Модель готова",
     "loading": "Загрузка {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Текст на экране",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Выделять слово",
+        "description": "Выделяет слово, которое сейчас читается. Если голос не сообщает время каждого слова, приложение оценивает его."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Выделять в исходном приложении",
+        "description": "На Mac выделяет читаемое слово прямо поверх выбранного вами текста, в том приложении, где он находится. Если приложение этого не позволяет, текст показывается в наложении."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Окно чтения",
+        "description": "Показывает весь текст, следует за чтением и позволяет нажать на слово, чтобы читать с него. Никогда не забирает фокус у приложения, в котором вы выделили текст.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Только когда я его открою",
+          "keepOpen": "Не закрывать между чтениями",
+          "autoLong": "Открываться самому для длинных текстов"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "В Windows окно открывается, только когда вы его вызываете."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Стиль выделения",
+        "description": "Как выглядит читаемое слово: подчёркнутым или на цветном фоне, как маркером.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Подчёркивание",
+          "marker": "Маркер"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Цвет выделения",
+        "description": "Цвета подобраны так, чтобы текст оставался читаемым и на тёмном, и на светлом фоне.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "Синий",
+          "yellow": "Жёлтый",
+          "green": "Зелёный",
+          "pink": "Розовый",
+          "orange": "Оранжевый",
+          "purple": "Фиолетовый"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Предпросмотр",
+        "description": "Как выглядит читаемое слово в наложении чтения.",
+        "sample": "Выделение следует за каждым словом, пока текст читается вслух."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Включите «Выделять слово», чтобы изменить это."
     },
     "models": {
       "title": "Модели транскрипции",
@@ -558,7 +558,7 @@
       "unsave": "Удалить из сохраненных",
       "delete": "Удалить запись",
       "deleteError": "Не удалось удалить запись. Пожалуйста, попробуйте еще раз.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Нажмите на слово, чтобы слушать с него."
     },
     "debug": {
       "title": "Отлаживать",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Не хватает части, которая нужна приложению для чтения вслух. Переустановите fazer.ai reader, чтобы восстановить её."
   },
   "appLanguage": {
     "title": "Язык приложения",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Открыть окно чтения"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Чтение",
+    "close": "Закрыть",
+    "hint": "Нажмите на слово, чтобы читать с него.",
+    "idle": "Сейчас ничего не читается.",
+    "upNext": "Далее"
   }
 }

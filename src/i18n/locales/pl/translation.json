@@ -2,7 +2,7 @@
   "tray": {
     "settings": "Ustawienia...",
     "checkUpdates": "Sprawdź aktualizacje...",
-    "readingWindow": "Reading window",
+    "readingWindow": "Okno czytania",
     "copyLastText": "Kopiuj ostatnią transkrypcję",
     "unloadModel": "Zwolnij model",
     "quit": "Zamknij"
@@ -80,7 +80,7 @@
     "extractingMultiple": "Rozpakowywanie {{count}} modeli...",
     "extractingGeneric": "Rozpakowywanie...",
     "downloading": "Pobieranie {{percentage}}%",
-    "updating": "Downloading the new version in the background: {{percentage}}%",
+    "updating": "Pobieranie nowej wersji w tle: {{percentage}}%",
     "downloadingMultiple": "Pobieranie {{count}} modeli...",
     "modelReady": "Model gotowy",
     "loading": "Wczytywanie {{modelName}}...",
@@ -148,51 +148,51 @@
       }
     },
     "reading": {
-      "title": "Text on screen",
+      "title": "Tekst na ekranie",
       "wordHighlight": {
-        "title": "Highlight the word",
-        "description": "Highlights the word being read. When the voice does not report each word's timing, the app estimates it."
+        "title": "Podświetlaj słowo",
+        "description": "Podświetla czytane słowo. Gdy głos nie podaje czasu każdego słowa, aplikacja go szacuje."
       },
       "inPlace": {
-        "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "title": "Podświetlaj w aplikacji źródłowej",
+        "description": "Na Macu podświetla czytane słowo bezpośrednio na zaznaczonym tekście, w aplikacji, w której się znajduje. Gdy ta aplikacja na to nie pozwala, tekst pojawia się w nakładce."
       },
       "readingWindow": {
-        "title": "Reading window",
-        "description": "Shows the whole text, follows the reading and lets you click a word to read from there. It never takes focus from the app where you selected the text.",
+        "title": "Okno czytania",
+        "description": "Pokazuje cały tekst, podąża za czytaniem i pozwala kliknąć słowo, aby czytać od niego. Nigdy nie odbiera fokusu aplikacji, w której zaznaczyłeś tekst.",
         "options": {
-          "manual": "Only when I open it",
-          "keepOpen": "Keep it open between reads",
-          "autoLong": "Open by itself for long texts"
+          "manual": "Tylko gdy je otworzę",
+          "keepOpen": "Zostaw otwarte między czytaniami",
+          "autoLong": "Otwieraj samo przy długich tekstach"
         },
-        "autoLongUnavailable": "On Windows, the window opens only when you ask."
+        "autoLongUnavailable": "W systemie Windows okno otwiera się tylko na Twoje żądanie."
       },
       "highlightStyle": {
-        "title": "Highlight style",
-        "description": "How the word being read looks: underlined, or on a colored fill like a highlighter pen.",
+        "title": "Styl podświetlenia",
+        "description": "Jak wygląda czytane słowo: podkreślone albo na kolorowym tle, jak zakreślone markerem.",
         "options": {
-          "underline": "Underline",
-          "marker": "Highlighter"
+          "underline": "Podkreślenie",
+          "marker": "Zakreślacz"
         }
       },
       "highlightColor": {
-        "title": "Highlight color",
-        "description": "The colors are picked so the text stays readable on dark and light backgrounds.",
+        "title": "Kolor podświetlenia",
+        "description": "Kolory dobrano tak, aby tekst pozostał czytelny na ciemnym i jasnym tle.",
         "colors": {
-          "blue": "Blue",
-          "yellow": "Yellow",
-          "green": "Green",
-          "pink": "Pink",
-          "orange": "Orange",
-          "purple": "Purple"
+          "blue": "Niebieski",
+          "yellow": "Żółty",
+          "green": "Zielony",
+          "pink": "Różowy",
+          "orange": "Pomarańczowy",
+          "purple": "Fioletowy"
         }
       },
       "highlightPreview": {
-        "title": "Preview",
-        "description": "How the word being read looks on the reading overlay.",
-        "sample": "The highlight follows each word while the text is read aloud."
+        "title": "Podgląd",
+        "description": "Jak wygląda czytane słowo w nakładce czytania.",
+        "sample": "Podświetlenie podąża za każdym słowem, gdy tekst jest czytany na głos."
       },
-      "highlightNeedsWord": "Turn on “Highlight the word” to change it."
+      "highlightNeedsWord": "Włącz „Podświetlaj słowo”, aby to zmienić."
     },
     "models": {
       "title": "Modele transkrypcji",
@@ -558,7 +558,7 @@
       "unsave": "Usuń z zapisanych",
       "delete": "Usuń wpis",
       "deleteError": "Nie udało się usunąć wpisu. Spróbuj ponownie.",
-      "clickToSeek": "Click a word to listen from there."
+      "clickToSeek": "Kliknij słowo, aby słuchać od niego."
     },
     "debug": {
       "title": "Debugowanie",
@@ -737,7 +737,7 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "A part the app needs to read aloud is missing. Reinstall fazer.ai reader to restore it."
+    "speechEngineMissing": "Brakuje elementu, którego aplikacja potrzebuje do czytania na głos. Zainstaluj ponownie fazer.ai reader, aby go przywrócić."
   },
   "appLanguage": {
     "title": "Język aplikacji",
@@ -749,13 +749,13 @@
     "reading": "Reading:",
     "close": "Close",
     "continuing": "Up next: selected text",
-    "openReadingWindow": "Open reading window"
+    "openReadingWindow": "Otwórz okno czytania"
   },
   "readingWindow": {
-    "title": "Reading",
-    "close": "Close",
-    "hint": "Click a word to read from there.",
-    "idle": "Nothing is being read.",
-    "upNext": "Up next"
+    "title": "Czytanie",
+    "close": "Zamknij",
+    "hint": "Kliknij słowo, aby czytać od niego.",
+    "idle": "Nic nie jest teraz czytane.",
+    "upNext": "Następne"
   }
 }
