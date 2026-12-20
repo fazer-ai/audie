@@ -518,6 +518,7 @@ impl TTSManager {
                 Err(e) => {
                     error!("{}", e);
                     if slot.generation() == load_generation {
+                        slot.mark_failed(load_generation);
                         let _ = app_handle.emit("tts-error", e.clone());
                     }
                     return;
@@ -590,6 +591,9 @@ impl TTSManager {
                     warn!("Ignoring failure of a superseded load: {}", error_msg);
                 }
             } else if let Some(error_msg) = load_error {
+                // Before the ticket ends the load: a read waiting on it then
+                // knows the user already saw why.
+                slot.mark_failed(load_generation);
                 hide_speaking_overlay(&app_handle);
                 emit_model_state(
                     &app_handle,
@@ -1011,8 +1015,13 @@ impl TTSManager {
             // model switch or unload invalidates it, and no chunk can then
             // check out the next model's engine.
             let Some((read_generation, read_model_id)) = slot.loaded() else {
-                let message = "Kokoro model is not loaded. Install model files and try again.";
-                error!("{}", message);
+                // The load this read waited on failed and already showed its
+                // error: a second toast would only repeat it less precisely.
+                let message = (!slot.load_failed())
+                    .then_some("Kokoro model is not loaded. Install model files and try again.");
+                if let Some(message) = message {
+                    error!("{}", message);
+                }
                 if set_idle_and_cleanup_for_request(
                     &requests,
                     request_id,
@@ -1020,7 +1029,9 @@ impl TTSManager {
                     &current_sink,
                     &app_handle,
                 ) {
-                    let _ = app_handle.emit("tts-error", message);
+                    if let Some(message) = message {
+                        let _ = app_handle.emit("tts-error", message);
+                    }
                 }
                 return;
             };
