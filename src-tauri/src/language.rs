@@ -755,6 +755,46 @@ mod tests {
         }
     }
 
+    /// The bundled espeak-ng-data keeps only the languages the app reads,
+    /// so each one's espeak-ng voice must still be declared by a file under
+    /// `lang/` (by its name or a `language` line), or espeak-ng refuses it
+    /// with "The specified espeak-ng voice does not exist".
+    #[test]
+    fn bundled_espeak_data_has_every_language() {
+        fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    files(&path, out);
+                } else {
+                    out.push(path);
+                }
+            }
+        }
+        let lang_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/espeak-ng-data/lang");
+        let mut paths = Vec::new();
+        files(&lang_dir, &mut paths);
+        let mut declared = std::collections::HashSet::new();
+        for path in &paths {
+            let name = path.file_name().unwrap().to_string_lossy().to_lowercase();
+            declared.insert(name);
+            for line in std::fs::read_to_string(path).unwrap().lines() {
+                if let Some(code) = line.strip_prefix("language ") {
+                    declared.insert(code.split_whitespace().next().unwrap().to_lowercase());
+                }
+            }
+        }
+        for lang in Lang::ALL {
+            assert!(
+                declared.contains(lang.espeak()),
+                "no espeak-ng voice for {} in {}",
+                lang.espeak(),
+                lang_dir.display()
+            );
+        }
+    }
+
     #[test]
     fn voices_are_grouped_by_language() {
         let voices = ["pf_dora", "af_heart", "pm_alex", "ryan"].map(String::from);
