@@ -14,5 +14,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # cargo fmt runs on the toolchain rust-toolchain.toml pins.
+      - name: Install Rust
+        run: rustup toolchain install
+
       - name: Run prettier
         run: bun run format:check

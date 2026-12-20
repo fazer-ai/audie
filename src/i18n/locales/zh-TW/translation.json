@@ -22,6 +22,7 @@
     "recommended": "推薦",
     "download": "下載",
     "downloading": "下載中...",
+    "downloadingCount": "{{count}} downloading...",
     "customModelDescription": "官方不支援",
     "downloadFailed": "下載失敗，請重試",
     "modelCard": {

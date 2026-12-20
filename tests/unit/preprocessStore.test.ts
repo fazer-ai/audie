@@ -19,9 +19,8 @@ const {
   savePreprocessDraft,
   usePreprocessStore,
 } = await import("../../src/components/settings/preprocess/preprocessStore");
-const { removeKey } = await import(
-  "../../src/components/settings/preprocess/preprocessForm"
-);
+const { removeKey } =
+  await import("../../src/components/settings/preprocess/preprocessForm");
 
 const saved = {
   enabled: true,

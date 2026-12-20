@@ -316,7 +316,8 @@ test.describe("fazer.ai voice", () => {
       get_hosted_voices: voices,
       set_hosted_voice: account("signed_in", { voice: "ana" }),
       set_active_model: { model_id: "fazer-ai-voice", revision: 2 },
-      "plugin:dialog|ask": true,
+      // plugin-dialog 2.7+ answers ask() through message, with the button pressed.
+      "plugin:dialog|message": "Yes",
     });
     await openModels(page);
     const s = section(page);

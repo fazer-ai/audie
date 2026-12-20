@@ -83,7 +83,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
         })}
       </div>
       <div className="text-xs text-text/60 min-w-fit">
-        {progress.length} downloading...
+        {t("onboarding.downloadingCount", { count: progress.length })}
       </div>
     </div>
   );

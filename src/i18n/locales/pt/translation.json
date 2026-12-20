@@ -22,6 +22,7 @@
     "recommended": "Recomendado",
     "download": "Baixar",
     "downloading": "Baixando...",
+    "downloadingCount": "{{count}} downloads em andamento",
     "customModelDescription": "Não suportado oficialmente",
     "downloadFailed": "O download falhou. Tente novamente.",
     "modelCard": {
