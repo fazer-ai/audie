@@ -31,6 +31,9 @@ const WARMUP: Duration = Duration::from_secs(10);
 /// as the first word is drawn, and again at a style none of them had.
 const MAX_SAMPLINGS: usize = 4;
 
+/// How long one sampling of the page's words may take on the worker.
+const SAMPLE_BUDGET: Duration = Duration::from_millis(250);
+
 /// Chromium answers "not implemented" to the attribute it applies anyway.
 const AX_ERROR_ATTRIBUTE_UNSUPPORTED_BUT_APPLIED: i32 = -25208;
 
@@ -402,7 +405,13 @@ impl WebSurface {
     fn sample(&self, from: u32) -> bool {
         let mut fonts = self.fonts.borrow_mut();
         let mut any = false;
+        let deadline = Instant::now() + SAMPLE_BUDGET;
         for range in sample_ranges(&self.text, from) {
+            // A page slow to answer stops the sampling: the worker also
+            // follows the reading, and what was placed so far is used.
+            if Instant::now() >= deadline {
+                break;
+            }
             let Some(p) = self.placed(range) else {
                 continue;
             };
@@ -426,6 +435,48 @@ impl WebSurface {
             );
         }
         any
+    }
+
+    /// The font the app names, or, since Chromium names none, the
+    /// installed font its words are found to be in.
+    fn font_in_pool(&self, range: Range<u32>) -> Option<WordFont> {
+        let start = range.start;
+        let placed = self.placed(range)?;
+        if let Some(name) = placed.font.name {
+            return Some(WordFont {
+                name,
+                size: placed.font.size,
+                baseline: None,
+            });
+        }
+        let style = Style::new(placed.font.size, placed.font.bold, placed.font.italic);
+        let seen = Seen {
+            w: placed.rect.w,
+            h: placed.rect.h,
+        };
+        if !self.fonts.borrow().knows(style) {
+            let mut sampled = self.sampled.borrow_mut();
+            if sampled.len() < MAX_SAMPLINGS && !sampled.contains(&start) && self.sample(start) {
+                sampled.push(start);
+            }
+        }
+        // A style none of the sampled words had (an italic word followed
+        // by a comma): the word itself is its first sample.
+        if !self.fonts.borrow().knows(style) && !placed.rect.is_empty() {
+            self.fonts
+                .borrow_mut()
+                .add(style, placed.text.clone(), seen);
+        }
+        let font = self.fonts.borrow_mut().font(style, &placed.text, seen);
+        if font.is_none() {
+            log::debug!(
+                "In-place marker: no installed font lands on the page's word ({:.1} by {:.1}, {} points)",
+                placed.rect.w,
+                placed.rect.h,
+                placed.font.size
+            );
+        }
+        font
     }
 
     fn range(&self, range: Range<u32>) -> Result<Cf, SurfaceError> {
@@ -510,43 +561,9 @@ impl TextSurface for WebSurface {
     /// The font the app names, or, since Chromium names none, the
     /// installed font its words are found to be in.
     fn font(&self, range: Range<u32>) -> Option<WordFont> {
-        let start = range.start;
-        let placed = self.placed(range)?;
-        if let Some(name) = placed.font.name {
-            return Some(WordFont {
-                name,
-                size: placed.font.size,
-                baseline: None,
-            });
-        }
-        let style = Style::new(placed.font.size, placed.font.bold, placed.font.italic);
-        let seen = Seen {
-            w: placed.rect.w,
-            h: placed.rect.h,
-        };
-        if !self.fonts.borrow().knows(style) {
-            let mut sampled = self.sampled.borrow_mut();
-            if sampled.len() < MAX_SAMPLINGS && !sampled.contains(&start) && self.sample(start) {
-                sampled.push(start);
-            }
-        }
-        // A style none of the sampled words had (an italic word followed
-        // by a comma): the word itself is its first sample.
-        if !self.fonts.borrow().knows(style) && !placed.rect.is_empty() {
-            self.fonts
-                .borrow_mut()
-                .add(style, placed.text.clone(), seen);
-        }
-        let font = self.fonts.borrow_mut().font(style, &placed.text, seen);
-        if font.is_none() {
-            log::debug!(
-                "In-place marker: no installed font lands on the page's word ({:.1} by {:.1}, {} points)",
-                placed.rect.w,
-                placed.rect.h,
-                placed.font.size
-            );
-        }
-        font
+        // The worker thread has no autorelease pool of its own, and the
+        // fonts are found with AppKit.
+        objc2::rc::autoreleasepool(|_| self.font_in_pool(range))
     }
 
     fn bounds_context(&self) -> Bounds {
