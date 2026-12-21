@@ -96,6 +96,19 @@ pub struct Scored {
     /// Its place in the list of fonts tried: the browsers' defaults and
     /// the common web fonts first.
     pub order: usize,
+    /// Monospaced: its widths are its own, so a single word that lands on
+    /// it is evidence enough (inline code in a proportional page).
+    pub fixed: bool,
+}
+
+/// How many of a style's words a font other than the selection's family
+/// must land on to be drawn in: one short word fits many fonts by chance.
+pub const MIN_SUPPORT: usize = 2;
+
+/// Whether a candidate's score makes it the family most of the selection
+/// is in: it lands on at least half of the words of the largest style.
+pub fn is_body(best: &Scored, samples: usize) -> bool {
+    samples >= MIN_SAMPLES && best.score * 2 >= samples
 }
 
 /// Puts the candidates in the order they are tried for a word: the most
@@ -116,17 +129,20 @@ pub fn rank(candidates: &mut [Scored], body: Option<&str>) {
     });
 }
 
-/// The candidates a style with `samples` words may be set in: all of them
-/// when there are enough words to tell fonts apart, otherwise only the
-/// family the rest of the selection is in.
+/// The candidates a style with `samples` words may be set in: the family
+/// the rest of the selection is in, and, when the style has enough words
+/// to tell fonts apart, any font that lands on more than one of them (or a
+/// monospaced one). A font that matched a single word by chance, on a page
+/// in a web font the system lacks, is never drawn.
 pub fn allowed<'a>(
     candidates: &'a [Scored],
     samples: usize,
     body: Option<&'a str>,
 ) -> impl Iterator<Item = &'a Scored> + 'a {
-    candidates
-        .iter()
-        .filter(move |c| samples >= MIN_SAMPLES || body.is_some_and(|f| c.family == f))
+    candidates.iter().filter(move |c| {
+        body.is_some_and(|f| c.family == f)
+            || (samples >= MIN_SAMPLES && (c.score >= MIN_SUPPORT || c.fixed))
+    })
 }
 
 /// How many words of the selection are set in the fonts to find the one a
@@ -191,6 +207,7 @@ mod tests {
             score,
             height_error,
             order,
+            fixed: false,
         }
     }
 
@@ -306,7 +323,27 @@ mod tests {
         assert_eq!(one, ["Georgia"]);
         // With no family for the rest, a lone word is not redrawn.
         assert_eq!(allowed(&c, 1, None).count(), 0);
-        // With enough words, any font may win.
-        assert_eq!(allowed(&c, MIN_SAMPLES, Some("Georgia")).count(), 2);
+        // With enough words, a font that lands on one of them only is
+        // still not drawn, unless it is monospaced.
+        assert_eq!(allowed(&c, MIN_SAMPLES, None).count(), 0);
+        let mut menlo = scored("Menlo", 1, 0.0, 7);
+        menlo.fixed = true;
+        let c = vec![
+            scored("Times", 2, 0.0, 0),
+            menlo,
+            scored("Georgia", 1, 0.0, 3),
+        ];
+        let many: Vec<_> = allowed(&c, MIN_SAMPLES, None).map(|s| &s.family).collect();
+        assert_eq!(many, ["Times", "Menlo"]);
+    }
+
+    #[test]
+    fn the_body_family_needs_half_the_words() {
+        assert!(is_body(&scored("Georgia", 20, 0.0, 3), 40));
+        // A font matching one short word out of forty (a page in a web
+        // font the system lacks) is not the selection's family.
+        assert!(!is_body(&scored("Georgia", 1, 0.0, 3), 40));
+        // Nor is any font over too few words.
+        assert!(!is_body(&scored("Georgia", 2, 0.0, 3), 2));
     }
 }

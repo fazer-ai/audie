@@ -19,7 +19,7 @@ use objc2_foundation::{NSAttributedStringKey, NSDictionary, NSString};
 use super::ax::{self, CFTypeRef, Cf};
 use super::panel::ns_font;
 use crate::in_place::font_match::{
-    allowed, chromium_height, fits, rank, Scored, Seen, Set, MIN_SAMPLES,
+    allowed, chromium_height, fits, is_body, rank, Scored, Seen, Set,
 };
 use crate::in_place::geometry::WordFont;
 
@@ -86,6 +86,7 @@ struct Face {
     /// Chromium's line box, and its descent: where the baseline sits.
     line: f64,
     descent: f64,
+    fixed: bool,
 }
 
 struct Cluster {
@@ -184,6 +185,11 @@ impl Guesser {
         self.clusters.contains_key(&style)
     }
 
+    /// How many words of `style` were sampled.
+    pub fn samples(&self, style: Style) -> usize {
+        self.clusters.get(&style).map_or(0, |c| c.samples.len())
+    }
+
     /// A word of the selection as the page places it.
     pub fn add(&mut self, style: Style, text: String, seen: Seen) {
         let cluster = self.clusters.entry(style).or_insert(Cluster {
@@ -205,6 +211,10 @@ impl Guesser {
                     name: font.fontName().to_string(),
                     line: chromium_height(ascent, descent, &family),
                     descent: descent.round(),
+                    fixed: font
+                        .fontDescriptor()
+                        .symbolicTraits()
+                        .contains(NSFontDescriptorSymbolicTraits::TraitMonoSpace),
                     family: if family.starts_with('.') {
                         ".SF".to_string()
                     } else {
@@ -224,7 +234,12 @@ impl Guesser {
             let Some(face) = self.face(family, style) else {
                 continue;
             };
-            let (name, family, line) = (face.name.clone(), face.family.clone(), face.line);
+            let (name, family, line, fixed) = (
+                face.name.clone(),
+                face.family.clone(),
+                face.line,
+                face.fixed,
+            );
             let Some(font) = ns_font(&name, style.size()) else {
                 continue;
             };
@@ -254,6 +269,7 @@ impl Guesser {
                 score,
                 height_error,
                 order: offset + i,
+                fixed,
             });
         }
         scored
@@ -285,10 +301,8 @@ impl Guesser {
             .iter()
             .map(|(s, c)| (*s, c.samples.len()))
             .max_by_key(|(_, n)| *n)?;
-        if n < MIN_SAMPLES {
-            return None;
-        }
-        self.ranked(style).first().map(|s| s.family.clone())
+        let best = self.ranked(style).into_iter().next()?;
+        is_body(&best, n).then_some(best.family)
     }
 
     /// The font to draw `text` in, a word of `style` the page placed
@@ -300,6 +314,14 @@ impl Guesser {
         let n = self.clusters[&style].samples.len();
         let body = self.body();
         let mut ranked = self.ranked(style);
+        // The selection's family is always tried for a style with few
+        // words, even when it was not among the fonts this style scored.
+        if let Some(family) = &body {
+            if !ranked.iter().any(|c| &c.family == family) {
+                let order = ranked.len();
+                ranked.extend(self.score(style, std::slice::from_ref(family), order));
+            }
+        }
         rank(&mut ranked, body.as_deref());
         for candidate in allowed(&ranked, n, body.as_deref()) {
             let Some(font) = ns_font(&candidate.name, style.size()) else {
@@ -424,5 +446,23 @@ mod tests {
         // An unknown style: no font.
         let bold = Style::new(20.0, true, false);
         assert_eq!(g.font(bold, "palavra", seen), None);
+    }
+
+    #[test]
+    fn a_page_in_a_missing_web_font_is_not_redrawn_on_a_chance_match() {
+        let mut g = Guesser::default();
+        let style = Style::new(20.0, false, false);
+        // Words far wider than any installed font sets them, and one short
+        // word that Georgia happens to land on.
+        for w in WORDS {
+            g.add(style, w.to_string(), Seen { w: 400.0, h: 23.0 });
+        }
+        let f = ns_font("Georgia", 20.0).unwrap();
+        let seen = Seen {
+            w: advance(&f, "de").ceil(),
+            h: 23.0,
+        };
+        g.add(style, "de".to_string(), seen);
+        assert_eq!(g.font(style, "de", seen), None);
     }
 }

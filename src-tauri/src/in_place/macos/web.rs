@@ -8,6 +8,7 @@
 //! out only costs a tick.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -17,7 +18,7 @@ use super::font_guess::{Guesser, Style};
 use crate::in_place::chromium::{family_of, Family, Lease, ModeSwitch};
 use crate::in_place::controller::{SurfaceError, TextSurface, WindowState};
 use crate::in_place::display_map::same_text;
-use crate::in_place::font_match::{sample_ranges, Seen};
+use crate::in_place::font_match::{sample_ranges, Seen, MIN_SAMPLES};
 use crate::in_place::geometry::{Bounds, Rect, WordFont};
 use crate::in_place::word_walk::{Leaves, Markers, WordWalk};
 
@@ -380,6 +381,9 @@ pub struct WebSurface {
     fonts: RefCell<Guesser>,
     /// Where the words were sampled from.
     sampled: RefCell<Vec<u32>>,
+    /// The starts of the words already sampled, so a word sampled again
+    /// from another place does not count twice.
+    sampled_words: RefCell<HashSet<u32>>,
 }
 
 /// A text marker range's rectangle, text and font, as the page gives them.
@@ -412,6 +416,10 @@ impl WebSurface {
             if Instant::now() >= deadline {
                 break;
             }
+            if self.sampled_words.borrow().contains(&range.start) {
+                continue;
+            }
+            let start = range.start;
             let Some(p) = self.placed(range) else {
                 continue;
             };
@@ -425,6 +433,7 @@ impl WebSurface {
                 continue;
             }
             any = true;
+            self.sampled_words.borrow_mut().insert(start);
             fonts.add(
                 Style::new(p.font.size, p.font.bold, p.font.italic),
                 p.text,
@@ -454,7 +463,9 @@ impl WebSurface {
             w: placed.rect.w,
             h: placed.rect.h,
         };
-        if !self.fonts.borrow().knows(style) {
+        // Too few words of this style so far (a sampling cut short, or a
+        // style that first shows at the end of one): sample from here.
+        if self.fonts.borrow().samples(style) < MIN_SAMPLES {
             let mut sampled = self.sampled.borrow_mut();
             if sampled.len() < MAX_SAMPLINGS && !sampled.contains(&start) && self.sample(start) {
                 sampled.push(start);
@@ -462,7 +473,10 @@ impl WebSurface {
         }
         // A style none of the sampled words had (an italic word followed
         // by a comma): the word itself is its first sample.
-        if !self.fonts.borrow().knows(style) && !placed.rect.is_empty() {
+        if !self.fonts.borrow().knows(style)
+            && !placed.rect.is_empty()
+            && self.sampled_words.borrow_mut().insert(start)
+        {
             self.fonts
                 .borrow_mut()
                 .add(style, placed.text.clone(), seen);
@@ -642,5 +656,6 @@ pub unsafe fn anchor(element: CFTypeRef, text: &str, family: Family) -> Option<W
         text: text.to_string(),
         fonts: RefCell::new(Guesser::default()),
         sampled: RefCell::new(Vec::new()),
+        sampled_words: RefCell::new(HashSet::new()),
     })
 }
