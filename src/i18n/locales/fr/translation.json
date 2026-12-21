@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Surligner dans l'app d'origine",
-        "description": "Sur Mac, surligne le mot lu directement sur le texte que vous avez sélectionné, dans l'app où il se trouve. Quand cette app ne le permet pas, le texte s'affiche dans la superposition."
+        "description": "Sur Mac, surligne le mot lu directement sur le texte que vous avez sélectionné, dans l'app où il se trouve. Quand cette app ne le permet pas, le texte s'affiche dans la superposition. Dans Chrome et les navigateurs similaires, ainsi que dans les apps basées sur Electron, fazer.ai reader active le mode d’accessibilité du navigateur pendant la lecture, ce qui peut ralentir les pages lourdes."
       },
       "highlightStyle": {
         "title": "Style du surlignage",

@@ -20,12 +20,12 @@ use super::super::geometry::{Bounds, Rect, WordFont};
 use crate::timeline::Utf16Index;
 
 /// Matches the declarations in `actions.rs` (one signature per symbol).
-type CFTypeRef = *mut c_void;
+pub(super) type CFTypeRef = *mut c_void;
 
 /// How long an app may take to answer a query for the highlight.
-const QUERY_TIMEOUT_SECS: f32 = 0.05;
+pub(super) const QUERY_TIMEOUT_SECS: f32 = 0.05;
 /// How long the anchor's queries may take, once, as the selection is read.
-const CAPTURE_TIMEOUT_SECS: f32 = 0.25;
+pub(super) const CAPTURE_TIMEOUT_SECS: f32 = 0.25;
 
 const AX_ERROR_INVALID_ELEMENT: i32 = -25202;
 const K_AX_VALUE_CGRECT: u32 = 3;
@@ -108,6 +108,7 @@ extern "C" {
     ) -> CFTypeRef;
     fn CFStringGetLength(s: CFTypeRef) -> i64;
     fn CFStringGetCString(s: CFTypeRef, buf: *mut c_char, size: i64, encoding: u32) -> bool;
+    fn CFStringGetCharacters(s: CFTypeRef, range: CFRange, buffer: *mut u16);
     fn CFNumberCreate(alloc: *const c_void, number_type: isize, value: *const c_void) -> CFTypeRef;
     fn CFNumberGetValue(number: CFTypeRef, number_type: isize, value: *mut c_void) -> bool;
     fn CFArrayCreate(
@@ -116,6 +117,7 @@ extern "C" {
         count: isize,
         callbacks: *const c_void,
     ) -> CFTypeRef;
+    fn CFArrayGetTypeID() -> usize;
     fn CFArrayGetCount(array: CFTypeRef) -> isize;
     fn CFArrayGetValueAtIndex(array: CFTypeRef, index: isize) -> CFTypeRef;
     fn CFDictionaryGetValue(dict: CFTypeRef, key: CFTypeRef) -> CFTypeRef;
@@ -153,7 +155,7 @@ unsafe impl Sync for Cf {}
 
 impl Cf {
     /// Takes a +1 reference (a Copy or Create result). `None` for null.
-    fn owned(ptr: CFTypeRef) -> Option<Cf> {
+    pub(super) fn owned(ptr: CFTypeRef) -> Option<Cf> {
         // Lazily: a wrapper built for a null pointer and dropped would
         // release null, which crashes.
         (!ptr.is_null()).then(|| Cf(ptr))
@@ -172,6 +174,15 @@ impl Cf {
     }
 }
 
+impl Clone for Cf {
+    fn clone(&self) -> Cf {
+        if self.0.is_null() {
+            return Cf(self.0);
+        }
+        Cf(unsafe { CFRetain(self.0) })
+    }
+}
+
 impl Drop for Cf {
     fn drop(&mut self) {
         // `CFRelease(NULL)` crashes: never release a null reference, however
@@ -182,13 +193,17 @@ impl Drop for Cf {
     }
 }
 
-fn cf_string(text: &str) -> Cf {
+pub(super) fn cf_string(text: &str) -> Cf {
     Cf(unsafe {
         CFStringCreateWithBytes(ptr::null(), text.as_ptr(), text.len() as i64, UTF8, false)
     })
 }
 
-fn to_string(value: &Cf) -> Option<String> {
+/// The text of a CFString. A string that is not valid UTF-16 comes back
+/// with U+FFFD in place of what does not convert: Chromium splits an emoji
+/// into two words, each half a surrogate pair, and the half would otherwise
+/// read as no answer at all.
+pub(super) fn to_string(value: &Cf) -> Option<String> {
     unsafe {
         if CFGetTypeID(value.0) != CFStringGetTypeID() {
             return None;
@@ -196,17 +211,25 @@ fn to_string(value: &Cf) -> Option<String> {
         let len = CFStringGetLength(value.0);
         let size = len * 4 + 1;
         let mut buf = vec![0u8; size as usize];
-        if !CFStringGetCString(value.0, buf.as_mut_ptr() as *mut c_char, size, UTF8) {
-            return None;
+        if CFStringGetCString(value.0, buf.as_mut_ptr() as *mut c_char, size, UTF8) {
+            if let Ok(text) = CStr::from_ptr(buf.as_ptr() as *const c_char).to_str() {
+                return Some(text.to_owned());
+            }
         }
-        CStr::from_ptr(buf.as_ptr() as *const c_char)
-            .to_str()
-            .ok()
-            .map(str::to_owned)
+        let mut units = vec![0u16; len as usize];
+        CFStringGetCharacters(
+            value.0,
+            CFRange {
+                location: 0,
+                length: len as isize,
+            },
+            units.as_mut_ptr(),
+        );
+        Some(String::from_utf16_lossy(&units))
     }
 }
 
-fn to_i64(value: &Cf) -> Option<i64> {
+pub(super) fn to_i64(value: &Cf) -> Option<i64> {
     unsafe {
         if CFGetTypeID(value.0) != CFNumberGetTypeID() {
             return None;
@@ -218,6 +241,18 @@ fn to_i64(value: &Cf) -> Option<i64> {
             &mut n as *mut i64 as *mut c_void,
         )
         .then_some(n)
+    }
+}
+
+/// The elements of a `CFArray`, retained.
+pub(super) fn array(value: &Cf) -> Vec<Cf> {
+    unsafe {
+        if CFGetTypeID(value.0) != CFArrayGetTypeID() {
+            return Vec::new();
+        }
+        (0..CFArrayGetCount(value.0))
+            .filter_map(|i| Cf::retain(CFArrayGetValueAtIndex(value.0, i)))
+            .collect()
     }
 }
 
@@ -265,7 +300,7 @@ fn range_value(range: Range<u32>) -> Cf {
     Cf(unsafe { AXValueCreate(K_AX_VALUE_CFRANGE, &r as *const CFRange as *const c_void) })
 }
 
-fn error(code: i32) -> SurfaceError {
+pub(super) fn error(code: i32) -> SurfaceError {
     if code == AX_ERROR_INVALID_ELEMENT {
         SurfaceError::Gone
     } else {
@@ -273,7 +308,7 @@ fn error(code: i32) -> SurfaceError {
     }
 }
 
-fn attr(element: CFTypeRef, name: &str) -> Result<Cf, SurfaceError> {
+pub(super) fn attr(element: CFTypeRef, name: &str) -> Result<Cf, SurfaceError> {
     let name = cf_string(name);
     let mut value: CFTypeRef = ptr::null_mut();
     let code = unsafe { AXUIElementCopyAttributeValue(element, name.0, &mut value) };
@@ -283,7 +318,38 @@ fn attr(element: CFTypeRef, name: &str) -> Result<Cf, SurfaceError> {
     Cf::owned(value).ok_or(SurfaceError::Failed)
 }
 
-fn param(element: CFTypeRef, name: &str, parameter: &Cf) -> Result<Cf, SurfaceError> {
+/// A parameterized attribute that may have no value: `Ok(None)` when the
+/// app answers with none.
+pub(super) fn param_opt(
+    element: CFTypeRef,
+    name: &str,
+    parameter: &Cf,
+) -> Result<Option<Cf>, SurfaceError> {
+    const NO_VALUE: i32 = -25212;
+    let name = cf_string(name);
+    let mut value: CFTypeRef = ptr::null_mut();
+    let code = unsafe {
+        AXUIElementCopyParameterizedAttributeValue(element, name.0, parameter.0, &mut value)
+    };
+    match code {
+        0 => Ok(Cf::owned(value)),
+        NO_VALUE => Ok(None),
+        code => Err(error(code)),
+    }
+}
+
+/// The process of an element.
+pub(super) fn pid_of(element: CFTypeRef) -> Option<i32> {
+    let mut pid = 0;
+    (unsafe { AXUIElementGetPid(element, &mut pid) } == 0).then_some(pid)
+}
+
+/// Bounds the time an app may take to answer queries on `element`.
+pub(super) fn set_timeout(element: &Cf, secs: f32) {
+    unsafe { AXUIElementSetMessagingTimeout(element.0, secs) };
+}
+
+pub(super) fn param(element: CFTypeRef, name: &str, parameter: &Cf) -> Result<Cf, SurfaceError> {
     let name = cf_string(name);
     let mut value: CFTypeRef = ptr::null_mut();
     let code = unsafe {
@@ -295,12 +361,12 @@ fn param(element: CFTypeRef, name: &str, parameter: &Cf) -> Result<Cf, SurfaceEr
     Cf::owned(value).ok_or(SurfaceError::Failed)
 }
 
-fn rect_of(value: &Cf) -> Option<Rect> {
+pub(super) fn rect_of(value: &Cf) -> Option<Rect> {
     ax_value::<CGRect>(value, K_AX_VALUE_CGRECT)
         .map(|r| Rect::new(r.origin.x, r.origin.y, r.size.width, r.size.height))
 }
 
-fn frame_of(element: CFTypeRef) -> Option<Rect> {
+pub(super) fn frame_of(element: CFTypeRef) -> Option<Rect> {
     let position = attr(element, "AXPosition").ok()?;
     let size = attr(element, "AXSize").ok()?;
     let p = ax_value::<CGPoint>(&position, 1)?;
@@ -308,7 +374,7 @@ fn frame_of(element: CFTypeRef) -> Option<Rect> {
     Some(Rect::new(p.x, p.y, s.width, s.height))
 }
 
-fn role(element: CFTypeRef) -> Option<String> {
+pub(super) fn role(element: CFTypeRef) -> Option<String> {
     attr(element, "AXRole").ok().and_then(|v| to_string(&v))
 }
 
@@ -390,7 +456,7 @@ fn path_string(
 /// The font of an attributed string from Accessibility, when one font runs
 /// through all of it: `AXFont`, a dictionary with `AXFontName` and
 /// `AXFontSize`.
-fn font_of(value: &Cf) -> Option<WordFont> {
+pub(super) fn font_of(value: &Cf) -> Option<WordFont> {
     unsafe {
         if CFGetTypeID(value.0) != CFAttributedStringGetTypeID() {
             return None;
@@ -438,7 +504,7 @@ fn path_font(element: CFTypeRef, path: PathKind, range: Range<u32>) -> Option<Wo
 }
 
 /// The window number of the window an element is in.
-fn window_id(element: CFTypeRef) -> Option<u32> {
+pub(super) fn window_id(element: CFTypeRef) -> Option<u32> {
     let window = attr(element, "AXWindow")
         .or_else(|_| attr(element, "AXTopLevelUIElement"))
         .ok()?;
@@ -582,34 +648,7 @@ impl TextSurface for AxSurface {
     }
 
     fn bounds_context(&self) -> Bounds {
-        let element = frame_of(self.anchor.element.0);
-        // The element cut by every scroll area around it, up to its window.
-        let mut visible = element;
-        let mut current = attr(self.anchor.element.0, "AXParent").ok();
-        for _ in 0..12 {
-            let Some(node) = current else { break };
-            unsafe { AXUIElementSetMessagingTimeout(node.0, QUERY_TIMEOUT_SECS) };
-            let r = role(node.0).unwrap_or_default();
-            if r == "AXScrollArea" || r == "AXWindow" {
-                if let Some(frame) = frame_of(node.0) {
-                    visible = Some(match visible {
-                        Some(v) => v
-                            .intersection(&frame)
-                            .unwrap_or(Rect::new(frame.x, frame.y, 0.0, 0.0)),
-                        None => frame,
-                    });
-                }
-            }
-            if r == "AXWindow" {
-                break;
-            }
-            current = attr(node.0, "AXParent").ok();
-        }
-        Bounds {
-            element,
-            visible,
-            screens: screens(),
-        }
+        bounds_context(self.anchor.element.0)
     }
 
     fn window(&self) -> WindowState {
@@ -618,6 +657,40 @@ impl TextSurface for AxSurface {
 
     fn window_id(&self) -> u32 {
         self.anchor.window_id
+    }
+}
+
+/// The frame of `element`, its part left visible by every scroll area
+/// around it up to its window, and the screens.
+pub(super) fn bounds_context(element: CFTypeRef) -> Bounds {
+    let parent = attr(element, "AXParent").ok();
+    let element = frame_of(element);
+    // The element cut by every scroll area around it, up to its window.
+    let mut visible = element;
+    let mut current = parent;
+    for _ in 0..12 {
+        let Some(node) = current else { break };
+        unsafe { AXUIElementSetMessagingTimeout(node.0, QUERY_TIMEOUT_SECS) };
+        let r = role(node.0).unwrap_or_default();
+        if r == "AXScrollArea" || r == "AXWindow" {
+            if let Some(frame) = frame_of(node.0) {
+                visible = Some(match visible {
+                    Some(v) => v
+                        .intersection(&frame)
+                        .unwrap_or(Rect::new(frame.x, frame.y, 0.0, 0.0)),
+                    None => frame,
+                });
+            }
+        }
+        if r == "AXWindow" {
+            break;
+        }
+        current = attr(node.0, "AXParent").ok();
+    }
+    Bounds {
+        element,
+        visible,
+        screens: screens(),
     }
 }
 
@@ -645,7 +718,7 @@ pub fn main_height() -> f64 {
 
 /// Where a window is: its bounds, and whether it is on screen (false when
 /// minimized, on another Space or closed).
-fn window_state(id: u32) -> WindowState {
+pub(super) fn window_state(id: u32) -> WindowState {
     let gone = WindowState {
         frame: None,
         onscreen: false,
@@ -685,4 +758,40 @@ pub fn dark_appearance() -> bool {
     Cf::owned(unsafe { CFPreferencesCopyAppValue(key.0, kCFPreferencesAnyApplication) })
         .and_then(|v| to_string(&v))
         .is_some_and(|style| style.eq_ignore_ascii_case("dark"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFStringCreateWithCharacters(
+            alloc: *const c_void,
+            chars: *const u16,
+            num_chars: isize,
+        ) -> CFTypeRef;
+    }
+
+    fn utf16(units: &[u16]) -> Cf {
+        Cf(unsafe {
+            CFStringCreateWithCharacters(ptr::null(), units.as_ptr(), units.len() as isize)
+        })
+    }
+
+    #[test]
+    fn a_string_reads_as_it_is() {
+        assert_eq!(to_string(&cf_string("além 🙂")).as_deref(), Some("além 🙂"));
+        assert_eq!(to_string(&cf_string("")).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn half_an_emoji_reads_as_a_replacement_character() {
+        // The low half of U+1F642, as Chromium gives the second word of the emoji.
+        assert_eq!(to_string(&utf16(&[0xDE42])).as_deref(), Some("\u{FFFD}"));
+        assert_eq!(
+            to_string(&utf16(&[0x61, 0xD83D, 0x62])).as_deref(),
+            Some("a\u{FFFD}b")
+        );
+    }
 }

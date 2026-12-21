@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Kaynak uygulamada vurgula",
-        "description": "Mac'te okunan kelimeyi seçtiğiniz metnin tam üstünde, metnin bulunduğu uygulamada vurgular. O uygulama buna izin vermediğinde metin bunun yerine overlay'de görünür."
+        "description": "Mac'te okunan kelimeyi seçtiğiniz metnin tam üstünde, metnin bulunduğu uygulamada vurgular. O uygulama buna izin vermediğinde metin bunun yerine overlay'de görünür. Chrome ve benzeri tarayıcılarda ve Electron tabanlı uygulamalarda fazer.ai reader, okuma sırasında tarayıcının erişilebilirlik modunu açar ve bu, ağır sayfaları yavaşlatabilir."
       },
       "highlightStyle": {
         "title": "Vurgu stili",

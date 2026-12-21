@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Podświetlaj w aplikacji źródłowej",
-        "description": "Na Macu podświetla czytane słowo bezpośrednio na zaznaczonym tekście, w aplikacji, w której się znajduje. Gdy ta aplikacja na to nie pozwala, tekst pojawia się w nakładce."
+        "description": "Na Macu podświetla czytane słowo bezpośrednio na zaznaczonym tekście, w aplikacji, w której się znajduje. Gdy ta aplikacja na to nie pozwala, tekst pojawia się w nakładce. W Chrome i podobnych przeglądarkach oraz w aplikacjach opartych na Electronie fazer.ai reader włącza na czas czytania tryb dostępności przeglądarki, co może spowolnić ciężkie strony."
       },
       "highlightStyle": {
         "title": "Styl podświetlenia",

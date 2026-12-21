@@ -573,6 +573,8 @@ pub fn run() {
             }
             app.manage(ActionCoordinator::new(app_handle.clone()));
 
+            in_place::init(&app_handle);
+
             let espeak_paths = resolve_bundled_espeak_ng(&app_handle);
             initialize_core_logic(&app_handle, espeak_paths);
 
@@ -618,8 +620,13 @@ pub fn run() {
             }
             _ => {}
         })
-        .run(context)
-        .expect("error while running tauri application");
+        .build(context)
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                in_place::shutdown();
+            }
+        });
 }
 
 // Same gate as `export_bindings`, so release-profile tests compile.

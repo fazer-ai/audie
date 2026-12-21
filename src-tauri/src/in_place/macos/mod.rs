@@ -4,6 +4,7 @@
 
 pub mod ax;
 mod panel;
+pub mod web;
 
 use std::collections::VecDeque;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -30,7 +31,7 @@ const KEPT_CAPTURES: usize = 4;
 
 /// How one selection was read.
 enum CaptureKind {
-    Anchored(ax::Anchor),
+    Anchored(Box<dyn TextSurface>),
     NoPath,
     Copy,
 }
@@ -95,17 +96,8 @@ pub unsafe fn record_clean_read(element: *mut std::ffi::c_void, text: &str) {
         .spawn(move || {
             // SAFETY: `element` is retained by the wrapper for as long as
             // the lookup runs.
-            let kind = match unsafe { ax::anchor(element.as_ptr(), &text) } {
-                Some(anchor) => {
-                    log::debug!(
-                        "In-place anchor: pid {} window {} {:?} at {}",
-                        anchor.pid,
-                        anchor.window_id,
-                        anchor.path,
-                        anchor.start
-                    );
-                    CaptureKind::Anchored(anchor)
-                }
+            let kind = match unsafe { locate(element.as_ptr(), &text) } {
+                Some(surface) => CaptureKind::Anchored(surface),
                 None => CaptureKind::NoPath,
             };
             let (lock, ready) = &*slot;
@@ -115,6 +107,48 @@ pub unsafe fn record_clean_read(element: *mut std::ffi::c_void, text: &str) {
     if let Err(err) = spawned {
         log::warn!("In-place anchor lookup did not start: {err}");
     }
+}
+
+/// The app this crate runs in, for the settings the selection read checks.
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Whether the in-place highlight is on in the settings.
+fn enabled() -> bool {
+    APP.get()
+        .is_some_and(|app| get_settings(app).in_place_highlight)
+}
+
+/// Where `text`, read cleanly from `element`, is: through WebKit's or the
+/// app's own ranges, or by walking a Chromium page's words. A Chromium app
+/// gets its complete accessibility mode turned on first, while the highlight
+/// is on, so its word rectangles come while the reading starts.
+///
+/// # Safety
+/// `element` is a live `AXUIElementRef` (borrowed).
+unsafe fn locate(element: *mut std::ffi::c_void, text: &str) -> Option<Box<dyn TextSurface>> {
+    let pid = ax::pid_of(element)?;
+    // A selection in a page of a Chromium app. A native text field of the
+    // same app (a dialog's field) has no web area and takes the range path
+    // below, without turning the mode on.
+    if let Some(family) = web::family(pid).filter(|_| web::in_web_area(element)) {
+        if !enabled() {
+            return None;
+        }
+        web::request_mode(pid, family);
+        wake();
+        let surface = web::anchor(element, text, family)?;
+        log::debug!("In-place anchor: pid {pid} {family:?} page, by its words");
+        return Some(Box::new(surface));
+    }
+    let anchor = ax::anchor(element, text)?;
+    log::debug!(
+        "In-place anchor: pid {} window {} {:?} at {}",
+        anchor.pid,
+        anchor.window_id,
+        anchor.path,
+        anchor.start
+    );
+    Some(Box::new(ax::AxSurface::new(anchor)))
 }
 
 /// The selection `text` came from the synthetic copy.
@@ -149,10 +183,10 @@ impl Platform for MacPlatform {
             };
         };
         match settle(&record.kind) {
-            CaptureKind::Anchored(anchor) => Opened {
+            CaptureKind::Anchored(surface) => Opened {
                 capture: Capture::Anchored,
                 raw: Some(record.raw),
-                surface: Some(Box::new(ax::AxSurface::new(anchor)) as Box<dyn TextSurface>),
+                surface: Some(surface),
             },
             CaptureKind::NoPath => Opened {
                 capture: Capture::NoPath,
@@ -205,48 +239,106 @@ impl Platform for MacPlatform {
     }
 }
 
-static WORKER: OnceLock<Mutex<Sender<ReadingEvent>>> = OnceLock::new();
+/// What the worker gets: a reading event, or a nudge to look at when the
+/// accessibility modes it holds are due to be turned off.
+enum Message {
+    Event(ReadingEvent),
+    Wake,
+}
+
+static WORKER: OnceLock<Mutex<Sender<Message>>> = OnceLock::new();
+
+/// Starts the worker, so a mode turned on for a reading that never begins
+/// is still turned off, and turns those modes off when the app quits or
+/// panics.
+pub fn init(app: &AppHandle) {
+    let _ = APP.set(app.clone());
+    worker(app);
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        web::release_all(RELEASE_LIMIT);
+        previous(info);
+    }));
+}
+
+/// How long quitting waits for the apps to turn their modes off.
+const RELEASE_LIMIT: Duration = Duration::from_millis(500);
+
+/// The app is quitting: turns off the accessibility modes turned on here.
+pub fn shutdown() {
+    web::release_all(RELEASE_LIMIT);
+}
+
+fn send(message: Message) {
+    if let Some(sender) = WORKER.get() {
+        let _ = sender
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .send(message);
+    }
+}
+
+fn wake() {
+    send(Message::Wake);
+}
 
 /// Hands a reading event to the worker, started on the first one.
 pub fn forward(app: &AppHandle, event: ReadingEvent) {
-    let sender = WORKER.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<ReadingEvent>();
+    worker(app);
+    send(Message::Event(event));
+}
+
+fn worker(app: &AppHandle) {
+    WORKER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Message>();
         let app = app.clone();
         std::thread::Builder::new()
             .name("in-place-highlight".into())
             .spawn(move || {
                 let mut controller = Controller::new(MacPlatform { app });
                 let mut next_tick = Instant::now();
+                let mut release_at: Option<Instant> = None;
                 loop {
+                    let now = Instant::now();
                     let wait = if controller.following() {
-                        next_tick.saturating_duration_since(Instant::now())
+                        next_tick.saturating_duration_since(now)
                     } else {
-                        Duration::from_secs(3600)
+                        release_at.map_or(Duration::from_secs(3600), |at| {
+                            at.saturating_duration_since(now)
+                        })
                     };
                     match rx.recv_timeout(wait) {
-                        Ok(event) => {
+                        Ok(Message::Event(event)) => {
                             let now = Instant::now();
                             match event {
                                 ReadingEvent::Segment(s) => controller.on_segment(&s),
                                 ReadingEvent::Chunk(c) => controller.on_chunk(&c),
                                 ReadingEvent::Progress(p) => controller.on_progress(&p, now),
-                                ReadingEvent::Ended(e) => controller.on_ended(&e),
+                                ReadingEvent::Ended(e) => {
+                                    controller.on_ended(&e);
+                                    web::reading_ended();
+                                }
                             }
                         }
-                        Err(RecvTimeoutError::Timeout) => {}
+                        Ok(Message::Wake) | Err(RecvTimeoutError::Timeout) => {}
                         Err(RecvTimeoutError::Disconnected) => break,
                     }
                     let now = Instant::now();
-                    if controller.following() && now >= next_tick {
-                        controller.tick(now);
-                        next_tick = now + TICK;
+                    if controller.following() {
+                        if now >= next_tick {
+                            controller.tick(now);
+                            next_tick = now + TICK;
+                        }
+                    } else {
+                        // No reading: the modes turned on for the last one
+                        // go off once due.
+                        release_at = web::release_due();
                     }
                 }
             })
             .expect("spawn the in-place highlight worker");
         Mutex::new(tx)
     });
-    let _ = sender.lock().unwrap_or_else(|p| p.into_inner()).send(event);
 }
 
 #[cfg(test)]

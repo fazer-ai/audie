@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Resaltar en la app de origen",
-        "description": "En el Mac, resalta la palabra leída justo sobre el texto que seleccionaste, en la app donde está. Cuando esa app no lo permite, el texto aparece en la superposición."
+        "description": "En el Mac, resalta la palabra leída justo sobre el texto que seleccionaste, en la app donde está. Cuando esa app no lo permite, el texto aparece en la superposición. En Chrome y navegadores similares, y en apps creadas con Electron, fazer.ai reader activa el modo de accesibilidad del navegador mientras lee, lo que puede hacer más lentas las páginas pesadas."
       },
       "highlightStyle": {
         "title": "Estilo del resaltado",

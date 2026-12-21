@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Highlight in the original app",
-        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead."
+        "description": "On the Mac, highlights the word being read right over the text you selected, in the app it is in. When that app does not allow it, the text shows in the overlay instead. In Chrome and similar browsers, and in apps built on Electron, fazer.ai reader turns on the browser's accessibility mode while it reads, which can make heavy pages slower."
       },
       "highlightStyle": {
         "title": "Highlight style",
