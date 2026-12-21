@@ -13,7 +13,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use super::ax::{self, CFTypeRef, Cf};
-use crate::in_place::chromium::{family_of, Family, Lease};
+use crate::in_place::chromium::{family_of, Family, Lease, ModeSwitch};
 use crate::in_place::controller::{SurfaceError, TextSurface, WindowState};
 use crate::in_place::display_map::same_text;
 use crate::in_place::geometry::{Bounds, Rect, WordFont};
@@ -127,35 +127,39 @@ fn set_mode(app: &Cf, attribute: &str, on: bool) -> i32 {
     unsafe { AXUIElementSetAttributeValue(app.as_ptr(), name.as_ptr(), value) }
 }
 
+/// The running apps' side of the mode.
+struct AxSwitch;
+
+impl ModeSwitch for AxSwitch {
+    fn is_on(&self, pid: i32, family: Family) -> Option<bool> {
+        Some(mode_on(&app_element(pid)?, family.attribute()))
+    }
+
+    fn turn_on(&self, pid: i32, family: Family) -> bool {
+        let Some(app) = app_element(pid) else {
+            return false;
+        };
+        match set_mode(&app, family.attribute(), true) {
+            0 | AX_ERROR_ATTRIBUTE_UNSUPPORTED_BUT_APPLIED => true,
+            code => {
+                log::debug!(
+                    "In-place highlight: {} not set in pid {pid} ({code})",
+                    family.attribute()
+                );
+                false
+            }
+        }
+    }
+}
+
 /// Turns on the complete accessibility mode of process `pid`, unless it is
 /// on already. Only a mode turned on here is turned off later.
 pub fn request_mode(pid: i32, family: Family) {
-    let now = Instant::now();
-    let mut lease = lease();
-    if lease.renew(pid, now) {
-        return;
-    }
-    if lease.was_dropped(pid) {
-        log::debug!(
-            "In-place highlight: mode of pid {pid} was turned off by another app, left off"
-        );
-        return;
-    }
-    let Some(app) = app_element(pid) else {
-        return;
-    };
-    let attribute = family.attribute();
-    if mode_on(&app, attribute) {
-        log::debug!("In-place highlight: {attribute} already on in pid {pid}, left as is");
-        return;
-    }
-    match set_mode(&app, attribute, true) {
-        0 | AX_ERROR_ATTRIBUTE_UNSUPPORTED_BUT_APPLIED => {
-            log::debug!("In-place highlight: turned {attribute} on in pid {pid}");
-            lease.hold(pid, family, now);
-        }
-        code => log::debug!("In-place highlight: {attribute} not set in pid {pid} ({code})"),
-    }
+    let requested = lease().request(pid, family, Instant::now(), &AxSwitch);
+    log::debug!(
+        "In-place highlight: {} in pid {pid}: {requested:?}",
+        family.attribute()
+    );
 }
 
 fn turn_off(apps: Vec<(i32, Family)>) {
@@ -337,14 +341,7 @@ impl WebSurface {
     /// the reading, and, when it was the highlight's, it is no longer its
     /// to turn off.
     fn lost(&self) -> SurfaceError {
-        let mut lease = lease();
-        if lease.holds(self.pid) {
-            let off =
-                app_element(self.pid).is_some_and(|app| !mode_on(&app, self.family.attribute()));
-            if off {
-                lease.dropped_by_other(self.pid);
-            }
-        }
+        lease().rectangles_lost(self.pid, self.family, &AxSwitch);
         log::debug!(
             "In-place highlight: pid {} stopped giving word rectangles",
             self.pid

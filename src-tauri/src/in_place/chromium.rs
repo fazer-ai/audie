@@ -164,6 +164,73 @@ impl Lease {
         self.ended = None;
         self.held.drain().collect()
     }
+
+    /// A selection is read in `pid`: turns its complete mode on through
+    /// `switch`, unless the highlight already holds it, someone else turned
+    /// it off during this reading, or it is on already (then it is not the
+    /// highlight's).
+    pub fn request(
+        &mut self,
+        pid: i32,
+        family: Family,
+        now: Instant,
+        switch: &impl ModeSwitch,
+    ) -> Requested {
+        if self.renew(pid, now) {
+            return Requested::Renewed;
+        }
+        if self.was_dropped(pid) {
+            return Requested::LeftOff;
+        }
+        match switch.is_on(pid, family) {
+            None => return Requested::Failed,
+            Some(true) => return Requested::AlreadyOn,
+            Some(false) => {}
+        }
+        if switch.turn_on(pid, family) {
+            self.hold(pid, family, now);
+            Requested::TurnedOn
+        } else {
+            Requested::Failed
+        }
+    }
+
+    /// The page in `pid` stopped giving word rectangles. When the highlight
+    /// held its mode and the mode now reads as off, someone else turned it
+    /// off: it is no longer the highlight's, and it is not asked for again
+    /// in this reading. Whether that is what happened.
+    pub fn rectangles_lost(&mut self, pid: i32, family: Family, switch: &impl ModeSwitch) -> bool {
+        if !self.holds(pid) || switch.is_on(pid, family) != Some(false) {
+            return false;
+        }
+        self.dropped_by_other(pid);
+        true
+    }
+}
+
+/// The app's side of the mode: the Accessibility calls, kept apart so the
+/// ownership rules are tested without a running app.
+pub trait ModeSwitch {
+    /// Whether the family's attribute reads as on in `pid`. `None` when the
+    /// app could not be asked.
+    fn is_on(&self, pid: i32, family: Family) -> Option<bool>;
+    /// Sets the family's attribute on in `pid`. Whether the app took it.
+    fn turn_on(&self, pid: i32, family: Family) -> bool;
+}
+
+/// What [`Lease::request`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Requested {
+    /// The highlight already holds the mode.
+    Renewed,
+    /// Someone else turned it off during this reading: left off.
+    LeftOff,
+    /// It was on already, so it is someone else's.
+    AlreadyOn,
+    /// The highlight turned it on, and turns it off later.
+    TurnedOn,
+    /// The app could not be asked, or did not take it.
+    Failed,
 }
 
 #[cfg(test)]
@@ -272,6 +339,125 @@ mod tests {
         assert!(lease.take_due(end + IDLE_RELEASE).is_empty());
         // The next reading may ask for it again.
         assert!(!lease.was_dropped(42));
+    }
+
+    /// An app whose attribute is a plain value, counting the writes.
+    struct FakeApp {
+        on: std::cell::Cell<Option<bool>>,
+        takes: bool,
+        writes: std::cell::Cell<u32>,
+    }
+
+    impl FakeApp {
+        fn new(on: Option<bool>) -> Self {
+            Self {
+                on: std::cell::Cell::new(on),
+                takes: true,
+                writes: std::cell::Cell::new(0),
+            }
+        }
+    }
+
+    impl ModeSwitch for FakeApp {
+        fn is_on(&self, _pid: i32, _family: Family) -> Option<bool> {
+            self.on.get()
+        }
+        fn turn_on(&self, _pid: i32, _family: Family) -> bool {
+            self.writes.set(self.writes.get() + 1);
+            if self.takes {
+                self.on.set(Some(true));
+            }
+            self.takes
+        }
+    }
+
+    #[test]
+    fn the_mode_is_turned_on_once_and_held_only_when_it_was_off() {
+        let t0 = Instant::now();
+        let mut lease = Lease::default();
+        let app = FakeApp::new(Some(false));
+        assert_eq!(
+            lease.request(42, Family::Browser, t0, &app),
+            Requested::TurnedOn
+        );
+        assert!(lease.holds(42));
+        // The next selection in the same app does not write again.
+        assert_eq!(
+            lease.request(42, Family::Browser, t0, &app),
+            Requested::Renewed
+        );
+        assert_eq!(app.writes.get(), 1);
+    }
+
+    #[test]
+    fn a_mode_already_on_is_someone_elses_and_never_written() {
+        let t0 = Instant::now();
+        let mut lease = Lease::default();
+        let screen_reader = FakeApp::new(Some(true));
+        assert_eq!(
+            lease.request(42, Family::Browser, t0, &screen_reader),
+            Requested::AlreadyOn
+        );
+        assert_eq!(screen_reader.writes.get(), 0);
+        assert!(!lease.holds(42));
+        lease.reading_ended(t0);
+        assert!(lease.take_all().is_empty());
+    }
+
+    #[test]
+    fn an_app_that_cannot_be_asked_or_refuses_is_not_held() {
+        let t0 = Instant::now();
+        let mut lease = Lease::default();
+        let gone = FakeApp::new(None);
+        assert_eq!(
+            lease.request(7, Family::Electron, t0, &gone),
+            Requested::Failed
+        );
+        assert_eq!(gone.writes.get(), 0);
+        let mut refuses = FakeApp::new(Some(false));
+        refuses.takes = false;
+        assert_eq!(
+            lease.request(7, Family::Electron, t0, &refuses),
+            Requested::Failed
+        );
+        assert!(!lease.holds(7));
+    }
+
+    #[test]
+    fn rectangles_lost_with_the_mode_turned_off_drop_it_for_the_reading() {
+        let t0 = Instant::now();
+        let mut lease = Lease::default();
+        let app = FakeApp::new(Some(false));
+        lease.request(42, Family::Browser, t0, &app);
+        // Rectangles went empty while the mode is still on (a reflow): kept.
+        assert!(!lease.rectangles_lost(42, Family::Browser, &app));
+        assert!(lease.holds(42));
+        // A window manager set it to 0.
+        app.on.set(Some(false));
+        assert!(lease.rectangles_lost(42, Family::Browser, &app));
+        assert!(!lease.holds(42));
+        // Not turned on again for the rest of the reading.
+        assert_eq!(
+            lease.request(42, Family::Browser, t0, &app),
+            Requested::LeftOff
+        );
+        assert_eq!(app.writes.get(), 1);
+        // Nor turned off at the end: it is not ours anymore.
+        lease.reading_ended(t0);
+        assert!(lease.take_all().is_empty());
+        // The next reading asks again.
+        assert_eq!(
+            lease.request(42, Family::Browser, t0, &app),
+            Requested::TurnedOn
+        );
+    }
+
+    #[test]
+    fn rectangles_lost_in_an_app_not_held_change_nothing() {
+        let mut lease = Lease::default();
+        let app = FakeApp::new(Some(false));
+        assert!(!lease.rectangles_lost(9, Family::Browser, &app));
+        assert!(!lease.was_dropped(9));
     }
 
     #[test]
