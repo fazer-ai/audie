@@ -121,7 +121,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-avf-audio = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVAudioBuffer", "AVAudioFormat", "AVAudioTypes", "AVSpeechSynthesis"] }
 # The pasteboard change count and the app in front for the Cmd+C fallback
 # (actions.rs), and the panel of the in-place highlight (in_place).
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSWorkspace", "NSRunningApplication", "NSPanel", "NSWindow", "NSResponder", "NSView", "NSBox", "NSColor", "NSColorSpace", "NSGraphics", "NSFont", "NSFontDescriptor", "NSStringDrawing", "NSAttributedString", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSWorkspace", "NSRunningApplication", "NSPanel", "NSWindow", "NSResponder", "NSView", "NSBox", "NSColor", "NSColorSpace", "NSGraphics", "NSFont", "NSFontDescriptor", "NSStringDrawing", "NSAttributedString", "NSScreen", "objc2-core-foundation"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.6.1", default-features = false, features = ["wayland-data-control"] }

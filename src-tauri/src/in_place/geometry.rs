@@ -555,8 +555,62 @@ pub fn layout(
     })
 }
 
+/// The panel's own frame, in AppKit coordinates, for a layout at `frame`:
+/// the panel it already has when the layout fits in it, else the screen
+/// the layout lies on most, grown to take the layout whole. The panel
+/// keeps its frame from one word to the next, and only the boxes inside
+/// it move. Moving the window at every word let the window server show,
+/// for a frame, the new word's boxes in the old word's window, clipped to
+/// it: the next word cut short where the last one was.
+pub fn panel_host(frame: Rect, current: Option<Rect>, screens: &[Rect]) -> Rect {
+    if let Some(current) = current {
+        if current.union(&frame) == current {
+            return current;
+        }
+    }
+    let overlap = |s: &Rect| s.intersection(&frame).map_or(0.0, |i| i.w * i.h);
+    screens
+        .iter()
+        .filter(|s| overlap(s) > 0.0)
+        .max_by(|a, b| overlap(a).total_cmp(&overlap(b)))
+        .map_or(frame, |s| s.union(&frame))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_panel_stays_put_while_the_word_fits_in_it() {
+        let screen = Rect::new(0.0, 0.0, 1440.0, 900.0);
+        let word = Rect::new(300.0, 400.0, 40.0, 18.0);
+        let host = panel_host(word, None, &[screen]);
+        assert_eq!(host, screen);
+        let next = Rect::new(900.0, 380.0, 60.0, 18.0);
+        assert_eq!(panel_host(next, Some(host), &[screen]), screen);
+    }
+
+    #[test]
+    fn the_panel_moves_to_the_screen_the_word_lies_on_most() {
+        let left = Rect::new(0.0, 0.0, 1440.0, 900.0);
+        let right = Rect::new(1440.0, 0.0, 1920.0, 1080.0);
+        let word = Rect::new(1500.0, 500.0, 50.0, 18.0);
+        assert_eq!(panel_host(word, Some(left), &[left, right]), right);
+        // Across the edge, mostly on the left: the left screen, grown to
+        // take the word whole so no box is cut.
+        let across = Rect::new(1420.0, 500.0, 30.0, 18.0);
+        assert_eq!(
+            panel_host(across, None, &[left, right]),
+            Rect::new(0.0, 0.0, 1450.0, 900.0)
+        );
+    }
+
+    #[test]
+    fn a_word_off_every_screen_gets_a_panel_of_its_own() {
+        let screen = Rect::new(0.0, 0.0, 1440.0, 900.0);
+        let word = Rect::new(-500.0, 100.0, 40.0, 18.0);
+        assert_eq!(panel_host(word, None, &[screen]), word);
+        assert_eq!(panel_host(word, None, &[]), word);
+    }
+
     use super::*;
 
     #[test]

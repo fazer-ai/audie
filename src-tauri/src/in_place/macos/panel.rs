@@ -23,15 +23,15 @@ use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSBackingStoreType, NSBox, NSBoxType, NSColor, NSColorSpace, NSFont, NSFontAttributeName,
-    NSForegroundColorAttributeName, NSNormalWindowLevel, NSPanel, NSStringDrawing,
+    NSForegroundColorAttributeName, NSNormalWindowLevel, NSPanel, NSScreen, NSStringDrawing,
     NSStringDrawingOptions, NSStringNSExtendedStringDrawing, NSTitlePosition, NSView,
     NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask,
 };
 use objc2_foundation::{NSAttributedStringKey, NSDictionary, NSPoint, NSRect, NSSize, NSString};
 
 use super::super::geometry::{
-    baseline, font_fit, ink_box, needs_outline, solid_needs_outline, system_weight, Layout, Rect,
-    Rgba, ShapeText,
+    baseline, font_fit, ink_box, needs_outline, panel_host, solid_needs_outline, system_weight,
+    Layout, Rect, Rgba, ShapeText,
 };
 
 /// A word set in a font, ready to draw: the string, its attributes and
@@ -152,6 +152,8 @@ struct Painter {
     texts: Vec<Retained<MarkerText>>,
     /// The word last set and whether it landed, to log each word once.
     last_ink: Option<(ShapeText, bool)>,
+    /// The panel's frame ([`panel_host`]), kept from word to word.
+    host: Option<Rect>,
 }
 
 thread_local! {
@@ -223,6 +225,7 @@ impl Painter {
             rings: Vec::new(),
             texts: Vec::new(),
             last_ink: None,
+            host: None,
         }
     }
 
@@ -241,6 +244,17 @@ impl Painter {
             self.content.addSubview(&text);
             self.texts.push(text);
         }
+        let screens: Vec<Rect> = NSScreen::screens(mtm)
+            .iter()
+            .map(|screen| {
+                let f = screen.frame();
+                Rect::new(f.origin.x, f.origin.y, f.size.width, f.size.height)
+            })
+            .collect();
+        let host = panel_host(layout.frame, self.host, &screens);
+        // The layout's shapes sit in its own frame; the panel's is larger.
+        let (dx, dy) = (layout.frame.x - host.x, layout.frame.y - host.y);
+        let place = |r: Rect| ns_rect(Rect::new(r.x + dx, r.y + dy, r.w, r.h));
         // Read at every frame: the user may change the accent color, or the
         // appearance, while a read goes on.
         let selection = selection_color();
@@ -270,7 +284,7 @@ impl Painter {
                     // no more: padded, it would hide the punctuation and the
                     // descenders next to the word.
                     let frame = strong.as_ref().map_or(s.frame, |(_, ink)| ink.frame);
-                    shape.setFrame(ns_rect(frame));
+                    shape.setFrame(place(frame));
                     shape.setCornerRadius(s.radius);
                     shape.setFillColor(&ns_color(fill));
                     let outline = s.outline.filter(|_| {
@@ -281,7 +295,7 @@ impl Painter {
                     });
                     match strong {
                         Some((_, ink)) => {
-                            text.setFrame(ns_rect(ink.frame));
+                            text.setFrame(place(ink.frame));
                             *text.ivars().borrow_mut() = Some(ink);
                             text.setNeedsDisplay(true);
                             text.setHidden(false);
@@ -295,7 +309,7 @@ impl Painter {
                         Some(o) => {
                             shape.setBorderWidth(o.width);
                             shape.setBorderColor(&ns_color(o.inner));
-                            ring.setFrame(ns_rect(frame.outset(o.width, o.width)));
+                            ring.setFrame(place(frame.outset(o.width, o.width)));
                             ring.setCornerRadius(s.radius + o.width);
                             ring.setBorderWidth(o.width);
                             ring.setBorderColor(&ns_color(o.outer));
@@ -316,7 +330,10 @@ impl Painter {
                 }
             }
         }
-        self.panel.setFrame_display(ns_rect(layout.frame), true);
+        if self.host != Some(host) {
+            self.panel.setFrame_display(ns_rect(host), true);
+            self.host = Some(host);
+        }
         // Right above the source window, at every frame: the source app may
         // have been raised or another window moved over it since.
         self.panel
