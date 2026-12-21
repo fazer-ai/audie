@@ -3,6 +3,7 @@
 //! the panel it paints.
 
 pub mod ax;
+mod font_guess;
 mod panel;
 pub mod web;
 

@@ -860,6 +860,7 @@ mod tests {
             (!self.state.lock().unwrap().no_font).then(|| WordFont {
                 name: "Menlo-Regular".into(),
                 size: 16.0,
+                baseline: None,
             })
         }
 

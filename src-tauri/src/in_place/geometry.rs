@@ -212,6 +212,11 @@ pub struct WordFont {
     pub name: String,
     /// Points (`AXFontSize`).
     pub size: f64,
+    /// Where the app sets the baseline, in points above the bottom of the
+    /// word's rectangle, when it is known: Chromium's line box is the
+    /// font's rounded ascent over its rounded descent. `None` centers the
+    /// text in the rectangle ([`baseline`]).
+    pub baseline: Option<f64>,
 }
 
 /// The word under the highlight, as the app has it, and its font.
@@ -760,6 +765,7 @@ mod tests {
         let font = WordFont {
             name: "Helvetica".into(),
             size: 12.0,
+            baseline: None,
         };
         let layout = layout(
             &[],
