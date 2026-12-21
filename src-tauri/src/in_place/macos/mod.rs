@@ -127,7 +127,10 @@ fn enabled() -> bool {
 /// `element` is a live `AXUIElementRef` (borrowed).
 unsafe fn locate(element: *mut std::ffi::c_void, text: &str) -> Option<Box<dyn TextSurface>> {
     let pid = ax::pid_of(element)?;
-    if let Some(family) = web::family(pid) {
+    // A selection in a page of a Chromium app. A native text field of the
+    // same app (a dialog's field) has no web area and takes the range path
+    // below, without turning the mode on.
+    if let Some(family) = web::family(pid).filter(|_| web::in_web_area(element)) {
         if !enabled() {
             return None;
         }

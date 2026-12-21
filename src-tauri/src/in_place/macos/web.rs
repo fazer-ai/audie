@@ -466,6 +466,17 @@ fn web_area(element: &Cf) -> Option<Cf> {
     None
 }
 
+/// Whether `element` is inside a web page.
+///
+/// # Safety
+/// `element` is a live `AXUIElementRef` (borrowed).
+pub unsafe fn in_web_area(element: CFTypeRef) -> bool {
+    Cf::retain(element).is_some_and(|element| {
+        ax::set_timeout(&element, ax::CAPTURE_TIMEOUT_SECS);
+        web_area(&element).is_some()
+    })
+}
+
 /// Where `text`, just read as the selection of `element` in a Chromium page,
 /// is. `None` when the page does not give the same selection through its
 /// text markers.
