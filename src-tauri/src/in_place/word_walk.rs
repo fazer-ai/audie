@@ -164,6 +164,13 @@ fn find_word(raw: &str, from: usize, word: &str) -> Option<usize> {
     None
 }
 
+/// Whether the page gave half a character for a word: Chromium splits a
+/// character outside the Basic Multilingual Plane (an emoji) into its two
+/// UTF-16 halves, and half of one reads as U+FFFD.
+fn is_half_character(word: &str) -> bool {
+    !word.is_empty() && word.chars().all(|c| c == char::REPLACEMENT_CHARACTER)
+}
+
 impl<M: Clone> WordWalk<M> {
     /// The walk over `raw`, selected from `start` to `end` in the page.
     pub fn new(raw: &str, start: M, end: M) -> Self {
@@ -344,6 +351,7 @@ impl<M: Clone> WordWalk<M> {
                 (leaf_start, text, 0)
             }
         };
+        let mut half = None;
         let found = match page.next_word_end(&at)? {
             None => None,
             Some(end) => {
@@ -351,6 +359,9 @@ impl<M: Clone> WordWalk<M> {
                     .previous_word_start(&end)?
                     .unwrap_or_else(|| at.clone());
                 let word = page.string(&start, &end)?;
+                if is_half_character(&word) {
+                    half = Some(end.clone());
+                }
                 // A word past the leaf's own text is the next leaf's.
                 (!word.is_empty())
                     .then(|| find_word(&text, pos, &word))
@@ -362,6 +373,11 @@ impl<M: Clone> WordWalk<M> {
             return Ok(());
         };
         match found {
+            // Half an emoji is still this leaf's: the walk goes past it and
+            // the leaf's text is matched from where it was.
+            None if half.is_some() => {
+                *cursor = half.map(|end| (end, text, pos));
+            }
             None => {
                 *index += 1;
                 *cursor = None;
@@ -461,6 +477,9 @@ mod tests {
         leaves: Vec<Range<u32>>,
         /// The next query fails, once.
         fail_once: Cell<bool>,
+        /// Gives each half of a surrogate pair as a word of its own, as
+        /// Chromium does with an emoji.
+        split_pairs: bool,
     }
 
     impl Page {
@@ -469,6 +488,7 @@ mod tests {
                 text: text.encode_utf16().collect(),
                 leaves: Vec::new(),
                 fail_once: Cell::new(false),
+                split_pairs: false,
             }
         }
 
@@ -506,6 +526,14 @@ mod tests {
             let mut i = *at;
             while self.at(i).is_some_and(char::is_whitespace) {
                 i += 1;
+            }
+            if self.split_pairs
+                && self
+                    .text
+                    .get(i as usize)
+                    .is_some_and(|u| (0xD800..0xE000).contains(u))
+            {
+                return Ok(Some(i + 1));
             }
             let Some(c) = self.at(i) else {
                 return Ok(None);
@@ -690,6 +718,43 @@ mod tests {
         for word in ["O", "destaca", "a palavra"] {
             assert_eq!(placed(&mut walk, &page, raw, word).as_deref(), Some(word));
         }
+    }
+
+    #[test]
+    fn half_an_emoji_does_not_end_the_leaf() {
+        // Chromium gives each half of the emoji as a word, which reads as
+        // U+FFFD: the words after it in the same leaf are still placed.
+        // The words far past the emoji are out of reach of stepping one
+        // character at a time from the last word placed.
+        let raw = "Um emoji 🙂 no meio de uma frase comprida que vai bem longe até o fim.";
+        let text = format!("Antes. {raw}");
+        let mut page = Page::new(&text);
+        page.split_pairs = true;
+        let before = range16(&text, "Antes.", 0);
+        let selected = range16(&text, raw, 0);
+        page.leaves = vec![before, selected.clone()];
+        let mut walk = WordWalk::new(raw, CONTAINER, selected.end);
+        for word in ["emoji", "no", "comprida", "fim"] {
+            assert_eq!(placed(&mut walk, &page, raw, word).as_deref(), Some(word));
+        }
+    }
+
+    #[test]
+    fn half_an_emoji_in_the_page_words_is_skipped() {
+        let raw = "Um emoji 🙂 no meio de uma frase comprida que vai bem longe até o fim.";
+        let mut page = Page::new(raw);
+        page.split_pairs = true;
+        let mut walk = WordWalk::new(raw, 0, page.text.len() as u32);
+        for word in ["emoji", "no", "comprida", "fim"] {
+            assert_eq!(placed(&mut walk, &page, raw, word).as_deref(), Some(word));
+        }
+    }
+
+    #[test]
+    fn half_a_character_is_told_from_a_word() {
+        assert!(is_half_character("\u{FFFD}"));
+        assert!(!is_half_character(""));
+        assert!(!is_half_character("a\u{FFFD}"));
     }
 
     #[test]

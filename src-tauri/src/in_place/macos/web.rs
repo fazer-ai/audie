@@ -393,17 +393,40 @@ impl WebSurface {
         );
         SurfaceError::Gone
     }
+
+    /// A query that failed after the page gave real rectangles. Chromium
+    /// refuses the text marker queries once its complete mode is off, so
+    /// when the mode the highlight held now reads as off, someone else
+    /// turned it off: the same as [`Self::lost`]. Any other failure stays
+    /// one to ask again.
+    fn failed(&self, error: SurfaceError) -> SurfaceError {
+        if !matches!(error, SurfaceError::Failed)
+            || !self.placed.get()
+            || !lease().rectangles_lost(self.pid, self.family, &AxSwitch)
+        {
+            return error;
+        }
+        log::debug!(
+            "In-place highlight: pid {} stopped giving word rectangles, its mode was turned off",
+            self.pid
+        );
+        SurfaceError::Gone
+    }
 }
 
 impl TextSurface for WebSurface {
     fn bounds(&self, range: Range<u32>) -> Result<Rect, SurfaceError> {
-        let range = self.range(range)?;
-        let rect = ax::rect_of(&ax::param(
-            self.page.web.as_ptr(),
-            "AXBoundsForTextMarkerRange",
-            &range,
-        )?)
-        .ok_or(SurfaceError::Failed)?;
+        let rect = self
+            .range(range)
+            .and_then(|range| {
+                ax::rect_of(&ax::param(
+                    self.page.web.as_ptr(),
+                    "AXBoundsForTextMarkerRange",
+                    &range,
+                )?)
+                .ok_or(SurfaceError::Failed)
+            })
+            .map_err(|error| self.failed(error))?;
         if rect.is_empty() {
             if self.placed.get() {
                 return Err(self.lost());

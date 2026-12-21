@@ -108,6 +108,7 @@ extern "C" {
     ) -> CFTypeRef;
     fn CFStringGetLength(s: CFTypeRef) -> i64;
     fn CFStringGetCString(s: CFTypeRef, buf: *mut c_char, size: i64, encoding: u32) -> bool;
+    fn CFStringGetCharacters(s: CFTypeRef, range: CFRange, buffer: *mut u16);
     fn CFNumberCreate(alloc: *const c_void, number_type: isize, value: *const c_void) -> CFTypeRef;
     fn CFNumberGetValue(number: CFTypeRef, number_type: isize, value: *mut c_void) -> bool;
     fn CFArrayCreate(
@@ -198,6 +199,10 @@ pub(super) fn cf_string(text: &str) -> Cf {
     })
 }
 
+/// The text of a CFString. A string that is not valid UTF-16 comes back
+/// with U+FFFD in place of what does not convert: Chromium splits an emoji
+/// into two words, each half a surrogate pair, and the half would otherwise
+/// read as no answer at all.
 pub(super) fn to_string(value: &Cf) -> Option<String> {
     unsafe {
         if CFGetTypeID(value.0) != CFStringGetTypeID() {
@@ -206,13 +211,21 @@ pub(super) fn to_string(value: &Cf) -> Option<String> {
         let len = CFStringGetLength(value.0);
         let size = len * 4 + 1;
         let mut buf = vec![0u8; size as usize];
-        if !CFStringGetCString(value.0, buf.as_mut_ptr() as *mut c_char, size, UTF8) {
-            return None;
+        if CFStringGetCString(value.0, buf.as_mut_ptr() as *mut c_char, size, UTF8) {
+            if let Ok(text) = CStr::from_ptr(buf.as_ptr() as *const c_char).to_str() {
+                return Some(text.to_owned());
+            }
         }
-        CStr::from_ptr(buf.as_ptr() as *const c_char)
-            .to_str()
-            .ok()
-            .map(str::to_owned)
+        let mut units = vec![0u16; len as usize];
+        CFStringGetCharacters(
+            value.0,
+            CFRange {
+                location: 0,
+                length: len as isize,
+            },
+            units.as_mut_ptr(),
+        );
+        Some(String::from_utf16_lossy(&units))
     }
 }
 
@@ -745,4 +758,40 @@ pub fn dark_appearance() -> bool {
     Cf::owned(unsafe { CFPreferencesCopyAppValue(key.0, kCFPreferencesAnyApplication) })
         .and_then(|v| to_string(&v))
         .is_some_and(|style| style.eq_ignore_ascii_case("dark"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFStringCreateWithCharacters(
+            alloc: *const c_void,
+            chars: *const u16,
+            num_chars: isize,
+        ) -> CFTypeRef;
+    }
+
+    fn utf16(units: &[u16]) -> Cf {
+        Cf(unsafe {
+            CFStringCreateWithCharacters(ptr::null(), units.as_ptr(), units.len() as isize)
+        })
+    }
+
+    #[test]
+    fn a_string_reads_as_it_is() {
+        assert_eq!(to_string(&cf_string("além 🙂")).as_deref(), Some("além 🙂"));
+        assert_eq!(to_string(&cf_string("")).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn half_an_emoji_reads_as_a_replacement_character() {
+        // The low half of U+1F642, as Chromium gives the second word of the emoji.
+        assert_eq!(to_string(&utf16(&[0xDE42])).as_deref(), Some("\u{FFFD}"));
+        assert_eq!(
+            to_string(&utf16(&[0x61, 0xD83D, 0x62])).as_deref(),
+            Some("a\u{FFFD}b")
+        );
+    }
 }
