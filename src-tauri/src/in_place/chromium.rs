@@ -89,7 +89,12 @@ pub struct Lease {
     /// window manager does, around a resize): not asked again until the
     /// reading ends, and not ours to turn off.
     dropped: HashSet<i32>,
+    /// How many times turning off each app's mode has failed in a row.
+    failed_releases: HashMap<i32, u32>,
 }
+
+/// How many times turning an app's mode off is tried before giving up.
+pub const RELEASE_ATTEMPTS: u32 = 3;
 
 impl Lease {
     /// The highlight turned the mode on in `pid`.
@@ -139,15 +144,13 @@ impl Lease {
         }
         let idle = self.asked.map(|asked| asked + IDLE_RELEASE);
         // A reading that ended after the last selection was read releases
-        // them sooner.
+        // them a moment after its end, however long it lasted. The idle
+        // deadline is only for a selection whose reading never started.
         let ended = self
             .ended
             .filter(|ended| self.asked.is_none_or(|asked| asked <= *ended))
             .map(|ended| ended + RELEASE_GRACE);
-        match (ended, idle) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        ended.or(idle)
     }
 
     /// Takes the apps to turn off now, with no reading being followed.
@@ -163,6 +166,27 @@ impl Lease {
     pub fn take_all(&mut self) -> Vec<(i32, Family)> {
         self.ended = None;
         self.held.drain().collect()
+    }
+
+    /// Turning `pid`'s mode off did not take (the app was busy): it is held
+    /// again and tried after another grace, up to [`RELEASE_ATTEMPTS`]
+    /// times in all. Whether it will be tried again.
+    pub fn release_failed(&mut self, pid: i32, family: Family, now: Instant) -> bool {
+        let failures = self.failed_releases.entry(pid).or_insert(0);
+        *failures += 1;
+        if *failures >= RELEASE_ATTEMPTS {
+            self.failed_releases.remove(&pid);
+            return false;
+        }
+        self.held.insert(pid, family);
+        self.asked = Some(self.asked.map_or(now, |asked| asked.min(now)));
+        self.ended = Some(now);
+        true
+    }
+
+    /// Turning `pid`'s mode off took.
+    pub fn released(&mut self, pid: i32) {
+        self.failed_releases.remove(&pid);
     }
 
     /// A selection is read in `pid`: turns its complete mode on through
@@ -309,6 +333,49 @@ mod tests {
         let next_end = end + Duration::from_secs(30);
         lease.reading_ended(next_end);
         assert_eq!(lease.take_due(next_end + RELEASE_GRACE).len(), 1);
+    }
+
+    #[test]
+    fn a_long_reading_keeps_the_grace_after_its_end() {
+        let t0 = Instant::now();
+        let mut lease = Lease::default();
+        lease.hold(42, Family::Browser, t0);
+        let end = t0 + IDLE_RELEASE + Duration::from_secs(30);
+        lease.reading_ended(end);
+        assert_eq!(lease.due(), Some(end + RELEASE_GRACE));
+        assert!(lease.take_due(end).is_empty());
+    }
+
+    #[test]
+    fn a_release_that_does_not_take_is_tried_again_a_few_times() {
+        let t0 = Instant::now();
+        let mut lease = Lease::default();
+        lease.hold(42, Family::Browser, t0);
+        lease.reading_ended(t0);
+        let mut now = t0 + RELEASE_GRACE;
+        for _ in 1..RELEASE_ATTEMPTS {
+            assert_eq!(lease.take_due(now), vec![(42, Family::Browser)]);
+            assert!(lease.release_failed(42, Family::Browser, now));
+            assert!(lease.holds(42));
+            assert_eq!(lease.due(), Some(now + RELEASE_GRACE));
+            now += RELEASE_GRACE;
+        }
+        assert_eq!(lease.take_due(now), vec![(42, Family::Browser)]);
+        assert!(!lease.release_failed(42, Family::Browser, now));
+        assert!(!lease.holds(42));
+        assert_eq!(lease.due(), None);
+    }
+
+    #[test]
+    fn a_release_that_takes_resets_the_attempts() {
+        let t0 = Instant::now();
+        let mut lease = Lease::default();
+        lease.hold(42, Family::Browser, t0);
+        assert!(lease.release_failed(42, Family::Browser, t0));
+        lease.released(42);
+        for _ in 1..RELEASE_ATTEMPTS {
+            assert!(lease.release_failed(42, Family::Browser, t0));
+        }
     }
 
     #[test]

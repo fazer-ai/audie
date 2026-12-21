@@ -120,17 +120,38 @@ pub struct WordWalk<M> {
     max_steps: usize,
 }
 
+/// Whether `c` belongs to a script written without spaces between words
+/// (Chinese, Japanese, Thai, Lao, Khmer, Myanmar), where the page puts word
+/// boundaries between two letters.
+fn spaceless(c: char) -> bool {
+    matches!(c as u32,
+        0x0E00..=0x0EFF // Thai, Lao
+        | 0x1000..=0x109F // Myanmar
+        | 0x1780..=0x17FF // Khmer
+        | 0x3040..=0x30FF // Hiragana, Katakana
+        | 0x3400..=0x4DBF // CJK extension A
+        | 0x4E00..=0x9FFF // CJK unified ideographs
+        | 0xF900..=0xFAFF // CJK compatibility ideographs
+        | 0xFF66..=0xFF9F // half-width Katakana
+        | 0x20000..=0x3FFFF // CJK extensions B and later
+    )
+}
+
 /// Where `word` starts in `raw`, at byte `from` or after a few characters
 /// that are neither letters nor digits. A word ending in a letter or digit
-/// must not be followed by one (the page's "a" is not the start of "abc").
+/// must not be followed by one (the page's "a" is not the start of "abc"),
+/// unless one of the two is from a script written without spaces.
 fn find_word(raw: &str, from: usize, word: &str) -> Option<usize> {
-    let ends_alnum = word.chars().last().is_some_and(char::is_alphanumeric);
+    let last = word.chars().last().filter(|c| c.is_alphanumeric());
     let mut at = from;
     for _ in 0..=MAX_GAP {
         let rest = raw.get(at..)?;
         if let Some(tail) = rest.strip_prefix(word) {
-            let after = tail.chars().next();
-            if !(ends_alnum && after.is_some_and(char::is_alphanumeric)) {
+            let joined = match (last, tail.chars().next()) {
+                (Some(l), Some(a)) => a.is_alphanumeric() && !spaceless(l) && !spaceless(a),
+                _ => false,
+            };
+            if !joined {
                 return Some(at);
             }
         }
@@ -489,10 +510,10 @@ mod tests {
             let Some(c) = self.at(i) else {
                 return Ok(None);
             };
-            if !Self::is_word(c) {
+            if !Self::is_word(c) || spaceless(c) {
                 return Ok(Some(i + c.len_utf16() as u32));
             }
-            while let Some(c) = self.at(i).filter(|c| Self::is_word(*c)) {
+            while let Some(c) = self.at(i).filter(|c| Self::is_word(*c) && !spaceless(*c)) {
                 i += c.len_utf16() as u32;
             }
             Ok(Some(i))
@@ -516,10 +537,10 @@ mod tests {
             let Some((j, c)) = prev(i) else {
                 return Ok(None);
             };
-            if !Self::is_word(c) {
+            if !Self::is_word(c) || spaceless(c) {
                 return Ok(Some(j));
             }
-            while let Some((j, _)) = prev(i).filter(|(_, c)| Self::is_word(*c)) {
+            while let Some((j, _)) = prev(i).filter(|(_, c)| Self::is_word(*c) && !spaceless(*c)) {
                 i = j;
             }
             Ok(Some(i))
@@ -678,5 +699,9 @@ mod tests {
         assert_eq!(find_word("abc Este", 0, "Este"), None);
         assert_eq!(find_word("abc", 0, "a"), None);
         assert_eq!(find_word("fazer.ai", 0, "fazer"), Some(0));
+        // Words of a script written without spaces meet with no gap.
+        assert_eq!(find_word("読み上げ", 0, "読み"), Some(0));
+        assert_eq!(find_word("中文abc", 0, "中文"), Some(0));
+        assert_eq!(find_word("ab中文", 0, "ab"), Some(0));
     }
 }

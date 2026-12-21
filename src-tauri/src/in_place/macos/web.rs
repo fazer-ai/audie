@@ -31,6 +31,11 @@ const AX_ERROR_ATTRIBUTE_UNSUPPORTED_BUT_APPLIED: i32 = -25208;
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
     fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
+    fn AXUIElementCopyAttributeValue(
+        element: CFTypeRef,
+        attribute: CFTypeRef,
+        value: *mut CFTypeRef,
+    ) -> i32;
     fn AXUIElementSetAttributeValue(
         element: CFTypeRef,
         attribute: CFTypeRef,
@@ -99,18 +104,43 @@ fn app_element(pid: i32) -> Option<Cf> {
     Some(app)
 }
 
-/// Whether the app's attribute reads as on.
-fn mode_on(app: &Cf, attribute: &str) -> bool {
-    let Ok(value) = ax::attr(app.as_ptr(), attribute) else {
-        return false;
+/// The app is gone: nothing left to turn off.
+const AX_ERROR_INVALID_ELEMENT: i32 = -25202;
+
+/// The app has no value for the attribute: never set, so off.
+const AX_ERROR_NO_VALUE: i32 = -25212;
+/// The app does not know the attribute: off as well.
+const AX_ERROR_ATTRIBUTE_UNSUPPORTED: i32 = -25205;
+
+/// Whether the app's attribute reads as on. An attribute the app has no
+/// value for, or does not know, reads as off (Electron answers so before it
+/// is ever set). `None` when the app did not answer (Chromium can time out
+/// while it switches modes) or answered with something that is not a flag:
+/// unknown is never taken as off, or a mode another app turned on could be
+/// claimed and later turned off.
+fn mode_on(app: &Cf, attribute: &str) -> Option<bool> {
+    let name = ax::cf_string(attribute);
+    let mut raw: CFTypeRef = std::ptr::null_mut();
+    let code = unsafe { AXUIElementCopyAttributeValue(app.as_ptr(), name.as_ptr(), &mut raw) };
+    match code {
+        0 => {}
+        AX_ERROR_NO_VALUE | AX_ERROR_ATTRIBUTE_UNSUPPORTED => return Some(false),
+        _ => return None,
+    }
+    let Some(value) = Cf::owned(raw) else {
+        return Some(false);
     };
+    flag_value(&value)
+}
+
+fn flag_value(value: &Cf) -> Option<bool> {
     unsafe {
-        if is(&value, CFBooleanGetTypeID()) {
-            CFBooleanGetValue(value.as_ptr())
-        } else if is(&value, CFNumberGetTypeID()) {
-            ax::to_i64(&value).is_some_and(|n| n != 0)
+        if is(value, CFBooleanGetTypeID()) {
+            Some(CFBooleanGetValue(value.as_ptr()))
+        } else if is(value, CFNumberGetTypeID()) {
+            ax::to_i64(value).map(|n| n != 0)
         } else {
-            false
+            None
         }
     }
 }
@@ -132,7 +162,7 @@ struct AxSwitch;
 
 impl ModeSwitch for AxSwitch {
     fn is_on(&self, pid: i32, family: Family) -> Option<bool> {
-        Some(mode_on(&app_element(pid)?, family.attribute()))
+        mode_on(&app_element(pid)?, family.attribute())
     }
 
     fn turn_on(&self, pid: i32, family: Family) -> bool {
@@ -162,7 +192,11 @@ pub fn request_mode(pid: i32, family: Family) {
     );
 }
 
-fn turn_off(apps: Vec<(i32, Family)>) {
+/// Turns the modes of `apps` off. Returns the ones the app did not take
+/// (busy, or the call timed out). An app that is gone has nothing to turn
+/// off.
+fn turn_off(apps: Vec<(i32, Family)>) -> Vec<(i32, Family)> {
+    let mut failed = Vec::new();
     for (pid, family) in apps {
         let Some(app) = app_element(pid) else {
             continue;
@@ -172,7 +206,12 @@ fn turn_off(apps: Vec<(i32, Family)>) {
             "In-place highlight: turned {} off in pid {pid} ({code})",
             family.attribute()
         );
+        match code {
+            0 | AX_ERROR_ATTRIBUTE_UNSUPPORTED_BUT_APPLIED | AX_ERROR_INVALID_ELEMENT => {}
+            _ => failed.push((pid, family)),
+        }
     }
+    failed
 }
 
 /// A reading ended: the modes turned on for it go off a moment later.
@@ -184,13 +223,19 @@ pub fn reading_ended() {
 /// the next is due.
 pub fn release_due() -> Option<Instant> {
     let now = Instant::now();
-    let due = {
-        let mut lease = lease();
-        let due = lease.take_due(now);
-        (due, lease.due())
-    };
-    turn_off(due.0);
-    due.1
+    let due = lease().take_due(now);
+    let failed = turn_off(due.clone());
+    let mut lease = lease();
+    for (pid, family) in due {
+        if failed.contains(&(pid, family)) {
+            if !lease.release_failed(pid, family, Instant::now()) {
+                log::debug!("In-place highlight: gave up turning the mode off in pid {pid}");
+            }
+        } else {
+            lease.released(pid);
+        }
+    }
+    lease.due()
 }
 
 /// Turns off every mode the highlight turned on (the app is quitting).
@@ -205,7 +250,7 @@ pub fn release_all(limit: Duration) {
                 Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner().take_all(),
                 Err(std::sync::TryLockError::WouldBlock) => Vec::new(),
             };
-            turn_off(apps);
+            let _ = turn_off(apps);
             let _ = tx.send(());
         });
     if spawned.is_ok() {

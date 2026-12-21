@@ -218,6 +218,11 @@ impl SegmentState {
             match self.verify(word) {
                 Ok(ok) => self.verified = ok,
                 Err(SurfaceError::Gone) => self.element_alive = false,
+                // A surface still warming up may not answer while it
+                // rebuilds: the word is asked again, not given up on.
+                Err(SurfaceError::Failed) if self.surface.as_ref().is_some_and(|s| s.warming()) => {
+                    self.first_word_plausible = false
+                }
                 Err(SurfaceError::Failed) => self.verified = false,
             }
         }
@@ -1463,6 +1468,29 @@ mod tests {
         grid.state.lock().unwrap().empty_rects = false;
         assert_eq!(at(&mut s, 150, Duration::from_secs(1)), Some(Paint::Hide));
         assert_eq!(s.c.platform().active, vec![false]);
+    }
+
+    #[test]
+    fn a_warming_surface_that_misses_the_text_check_is_asked_again() {
+        let grid = chromium_grid(true);
+        let recorder = Recorder {
+            grid: Some(grid.clone()),
+            ..Default::default()
+        };
+        let mut s = setup(recorder, true, None);
+        at(&mut s, 50, Duration::from_millis(10));
+        // Rectangles arrive, but the text query times out while the page
+        // rebuilds.
+        {
+            let mut g = grid.state.lock().unwrap();
+            g.empty_rects = false;
+            g.string_fails = true;
+        }
+        at(&mut s, 50, Duration::from_millis(10) + WARMUP_RETRY);
+        assert_eq!(s.c.platform().active, vec![false]);
+        grid.state.lock().unwrap().string_fails = false;
+        at(&mut s, 50, Duration::from_millis(10) + WARMUP_RETRY * 2);
+        assert_eq!(s.c.platform().active, vec![false, true]);
     }
 
     #[test]
