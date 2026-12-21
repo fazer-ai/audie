@@ -94,7 +94,7 @@ impl MarkerText {
 /// private name (`.SFNS-Regular`) for which `fontWithName` returns Times
 /// New Roman, so it is rebuilt from the system font at its weight. Any
 /// other name must come back as itself, not as a substitute.
-fn ns_font(name: &str, size: f64) -> Option<Retained<NSFont>> {
+pub(super) fn ns_font(name: &str, size: f64) -> Option<Retained<NSFont>> {
     if name.starts_with('.') {
         return system_weight(name).map(|weight| NSFont::systemFontOfSize_weight(size, weight));
     }
@@ -130,7 +130,10 @@ fn ink_for(text: &ShapeText) -> Result<Ink, String> {
             text.font.name, text.font.size, text.word.w, text.word.h
         ));
     }
-    let baseline = baseline(text.word.h, font.ascender(), -font.descender());
+    let baseline = text
+        .font
+        .baseline
+        .unwrap_or_else(|| baseline(text.word.h, font.ascender(), -font.descender()));
     Ok(Ink {
         attributes: attributes(&font, &color),
         text: string,

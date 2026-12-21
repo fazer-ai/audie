@@ -31,6 +31,7 @@ pub mod chromium;
 pub mod controller;
 pub mod decide;
 pub mod display_map;
+pub mod font_match;
 pub mod geometry;
 pub mod palette;
 pub mod word_walk;

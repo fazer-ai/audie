@@ -453,10 +453,20 @@ fn path_string(
     to_string(&param(element, name, &r)?).ok_or(SurfaceError::Failed)
 }
 
+/// The font Accessibility gives over a whole attributed string: `AXFont`,
+/// a dictionary with `AXFontSize` and, in most apps, `AXFontName`. Chromium
+/// gives no name, only `AXFontBold` and `AXFontItalic`.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct RunFont {
+    pub name: Option<String>,
+    pub size: f64,
+    pub bold: bool,
+    pub italic: bool,
+}
+
 /// The font of an attributed string from Accessibility, when one font runs
-/// through all of it: `AXFont`, a dictionary with `AXFontName` and
-/// `AXFontSize`.
-pub(super) fn font_of(value: &Cf) -> Option<WordFont> {
+/// through all of it.
+pub(super) fn run_font(value: &Cf) -> Option<RunFont> {
     unsafe {
         if CFGetTypeID(value.0) != CFAttributedStringGetTypeID() {
             return None;
@@ -486,12 +496,35 @@ pub(super) fn font_of(value: &Cf) -> Option<WordFont> {
             return None;
         }
         let name_key = cf_string("AXFontName");
-        let name =
-            Cf::retain(CFDictionaryGetValue(font, name_key.0)).and_then(|n| to_string(&n))?;
+        let name = Cf::retain(CFDictionaryGetValue(font, name_key.0))
+            .and_then(|n| to_string(&n))
+            .filter(|n| !n.is_empty());
         let size_key = cf_string("AXFontSize");
         let size = borrowed_f64(CFDictionaryGetValue(font, size_key.0))?;
-        (!name.is_empty() && size.is_finite() && size > 0.0).then_some(WordFont { name, size })
+        let flag = |name: &str| {
+            let key = cf_string(name);
+            let value = CFDictionaryGetValue(font, key.0);
+            // A CFBoolean, or a CFNumber in some apps.
+            ptr::eq(value, kCFBooleanTrue) || borrowed_f64(value).is_some_and(|v| v != 0.0)
+        };
+        (size.is_finite() && size > 0.0).then(|| RunFont {
+            name,
+            size,
+            bold: flag("AXFontBold"),
+            italic: flag("AXFontItalic"),
+        })
     }
+}
+
+/// The font of an attributed string from Accessibility, when one font runs
+/// through all of it and the app names it.
+pub(super) fn font_of(value: &Cf) -> Option<WordFont> {
+    let run = run_font(value)?;
+    Some(WordFont {
+        name: run.name?,
+        size: run.size,
+        baseline: None,
+    })
 }
 
 fn path_font(element: CFTypeRef, path: PathKind, range: Range<u32>) -> Option<WordFont> {

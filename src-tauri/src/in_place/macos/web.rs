@@ -13,9 +13,11 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use super::ax::{self, CFTypeRef, Cf};
+use super::font_guess::{Guesser, Style};
 use crate::in_place::chromium::{family_of, Family, Lease, ModeSwitch};
 use crate::in_place::controller::{SurfaceError, TextSurface, WindowState};
 use crate::in_place::display_map::same_text;
+use crate::in_place::font_match::{sample_ranges, Seen};
 use crate::in_place::geometry::{Bounds, Rect, WordFont};
 use crate::in_place::word_walk::{Leaves, Markers, WordWalk};
 
@@ -24,6 +26,10 @@ use crate::in_place::word_walk::{Leaves, Markers, WordWalk};
 /// about two seconds after it is asked for (three on a heavy page), then
 /// rebuilds what it exposes.
 const WARMUP: Duration = Duration::from_secs(10);
+
+/// How many times words are sampled for the fonts of one selection: once
+/// as the first word is drawn, and again at a style none of them had.
+const MAX_SAMPLINGS: usize = 4;
 
 /// Chromium answers "not implemented" to the attribute it applies anyway.
 const AX_ERROR_ATTRIBUTE_UNSUPPORTED_BUT_APPLIED: i32 = -25208;
@@ -365,9 +371,63 @@ pub struct WebSurface {
     window_id: u32,
     walk: RefCell<WordWalk<Cf>>,
     warm_until: Instant,
+    /// The selected text, whose words are sampled to find the page's fonts.
+    text: String,
+    /// The fonts the page's words are found to be in: Chromium names none.
+    fonts: RefCell<Guesser>,
+    /// Where the words were sampled from.
+    sampled: RefCell<Vec<u32>>,
+}
+
+/// A text marker range's rectangle, text and font, as the page gives them.
+struct Placed {
+    rect: Rect,
+    text: String,
+    font: ax::RunFont,
 }
 
 impl WebSurface {
+    fn placed(&self, range: Range<u32>) -> Option<Placed> {
+        let marker = self.range(range).ok()?;
+        let web = self.page.web.as_ptr();
+        let rect = ax::rect_of(&ax::param(web, "AXBoundsForTextMarkerRange", &marker).ok()?)?;
+        let text = ax::to_string(&ax::param(web, "AXStringForTextMarkerRange", &marker).ok()?)?;
+        let font =
+            ax::run_font(&ax::param(web, "AXAttributedStringForTextMarkerRange", &marker).ok()?)?;
+        Some(Placed { rect, text, font })
+    }
+
+    /// Sets the selection's words from `from` on in the installed fonts,
+    /// to find the ones the page is in. Returns whether any was placed.
+    fn sample(&self, from: u32) -> bool {
+        let mut fonts = self.fonts.borrow_mut();
+        let mut any = false;
+        for range in sample_ranges(&self.text, from) {
+            let Some(p) = self.placed(range) else {
+                continue;
+            };
+            // A word wrapped over two lines, or with no width (Chromium
+            // gives an emoji none), tells nothing of its font.
+            if p.font.name.is_some()
+                || p.rect.is_empty()
+                || p.rect.h > p.font.size * 1.75
+                || p.text.trim().is_empty()
+            {
+                continue;
+            }
+            any = true;
+            fonts.add(
+                Style::new(p.font.size, p.font.bold, p.font.italic),
+                p.text,
+                Seen {
+                    w: p.rect.w,
+                    h: p.rect.h,
+                },
+            );
+        }
+        any
+    }
+
     fn range(&self, range: Range<u32>) -> Result<Cf, SurfaceError> {
         let (from, to) = self
             .walk
@@ -447,16 +507,46 @@ impl TextSurface for WebSurface {
         .ok_or(SurfaceError::Failed)
     }
 
+    /// The font the app names, or, since Chromium names none, the
+    /// installed font its words are found to be in.
     fn font(&self, range: Range<u32>) -> Option<WordFont> {
-        let range = self.range(range).ok()?;
-        ax::font_of(
-            &ax::param(
-                self.page.web.as_ptr(),
-                "AXAttributedStringForTextMarkerRange",
-                &range,
-            )
-            .ok()?,
-        )
+        let start = range.start;
+        let placed = self.placed(range)?;
+        if let Some(name) = placed.font.name {
+            return Some(WordFont {
+                name,
+                size: placed.font.size,
+                baseline: None,
+            });
+        }
+        let style = Style::new(placed.font.size, placed.font.bold, placed.font.italic);
+        let seen = Seen {
+            w: placed.rect.w,
+            h: placed.rect.h,
+        };
+        if !self.fonts.borrow().knows(style) {
+            let mut sampled = self.sampled.borrow_mut();
+            if sampled.len() < MAX_SAMPLINGS && !sampled.contains(&start) && self.sample(start) {
+                sampled.push(start);
+            }
+        }
+        // A style none of the sampled words had (an italic word followed
+        // by a comma): the word itself is its first sample.
+        if !self.fonts.borrow().knows(style) && !placed.rect.is_empty() {
+            self.fonts
+                .borrow_mut()
+                .add(style, placed.text.clone(), seen);
+        }
+        let font = self.fonts.borrow_mut().font(style, &placed.text, seen);
+        if font.is_none() {
+            log::debug!(
+                "In-place marker: no installed font lands on the page's word ({:.1} by {:.1}, {} points)",
+                placed.rect.w,
+                placed.rect.h,
+                placed.font.size
+            );
+        }
+        font
     }
 
     fn bounds_context(&self) -> Bounds {
@@ -532,5 +622,8 @@ pub unsafe fn anchor(element: CFTypeRef, text: &str, family: Family) -> Option<W
         window_id,
         walk: RefCell::new(WordWalk::new(text, start, end)),
         warm_until: Instant::now() + WARMUP,
+        text: text.to_string(),
+        fonts: RefCell::new(Guesser::default()),
+        sampled: RefCell::new(Vec::new()),
     })
 }
