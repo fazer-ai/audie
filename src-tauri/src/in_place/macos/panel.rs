@@ -152,8 +152,6 @@ struct Painter {
     texts: Vec<Retained<MarkerText>>,
     /// The word last set and whether it landed, to log each word once.
     last_ink: Option<(ShapeText, bool)>,
-    /// The panel's frame ([`panel_host`]), kept from word to word.
-    host: Option<Rect>,
 }
 
 thread_local! {
@@ -225,7 +223,6 @@ impl Painter {
             rings: Vec::new(),
             texts: Vec::new(),
             last_ink: None,
-            host: None,
         }
     }
 
@@ -251,7 +248,14 @@ impl Painter {
                 Rect::new(f.origin.x, f.origin.y, f.size.width, f.size.height)
             })
             .collect();
-        let host = panel_host(layout.frame, self.host, &screens);
+        // The frame the panel has now, read back rather than remembered: a
+        // display change moves a window on its own. A hidden panel starts
+        // over from the screens.
+        let current = self.panel.isVisible().then(|| {
+            let f = self.panel.frame();
+            Rect::new(f.origin.x, f.origin.y, f.size.width, f.size.height)
+        });
+        let host = panel_host(layout.frame, current, &screens);
         // The layout's shapes sit in its own frame; the panel's is larger.
         let (dx, dy) = (layout.frame.x - host.x, layout.frame.y - host.y);
         let place = |r: Rect| ns_rect(Rect::new(r.x + dx, r.y + dy, r.w, r.h));
@@ -330,9 +334,8 @@ impl Painter {
                 }
             }
         }
-        if self.host != Some(host) {
+        if current != Some(host) {
             self.panel.setFrame_display(ns_rect(host), true);
-            self.host = Some(host);
         }
         // Right above the source window, at every frame: the source app may
         // have been raised or another window moved over it since.
