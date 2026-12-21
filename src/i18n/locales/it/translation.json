@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Evidenzia nell'app di origine",
-        "description": "Sul Mac, evidenzia la parola letta direttamente sul testo che hai selezionato, nell'app in cui si trova. Quando l'app non lo consente, il testo compare nella sovrimpressione."
+        "description": "Sul Mac, evidenzia la parola letta direttamente sul testo che hai selezionato, nell'app in cui si trova. Quando l'app non lo consente, il testo compare nella sovrimpressione. In Chrome e nei browser simili, e nelle app basate su Electron, fazer.ai reader attiva la modalità di accessibilità del browser durante la lettura, il che può rallentare le pagine pesanti."
       },
       "highlightStyle": {
         "title": "Stile dell'evidenziazione",

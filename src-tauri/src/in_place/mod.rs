@@ -11,20 +11,29 @@
 //! each word is and paints a click-through panel right above the source
 //! window. The overlay then shows only its controls.
 //!
+//! Chromium browsers and Electron apps give word rectangles only in their
+//! complete accessibility mode, which the read turns on while it reads from
+//! them and off after ([`chromium`]), and their text is placed by walking
+//! the page's words ([`word_walk`]). Until the mode applies, a couple of
+//! seconds, the overlay shows the text.
+//!
 //! It falls back to the text in the overlay ([`decide`]) when the selection
 //! came from the synthetic copy, the app has no path to place a range, the
-//! first word's rectangle makes no sense (Chrome's web content), the app's
-//! text no longer matches, or the element or window is gone. On Windows and
+//! first word's rectangle makes no sense (a Chromium page that never turns
+//! its mode on), the app's text no longer matches, or the element or window
+//! is gone. On Windows and
 //! Linux the overlay always shows the text: their selection reads (the
 //! clipboard, PRIMARY) know nothing of where the text is on screen.
 
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
+pub mod chromium;
 pub mod controller;
 pub mod decide;
 pub mod display_map;
 pub mod geometry;
 pub mod palette;
+pub mod word_walk;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -49,6 +58,21 @@ pub enum ReadingEvent {
     Chunk(ChunkTimeline),
     Progress(ReadingProgress),
     Ended(ReadingEnded),
+}
+
+/// Starts the in-place highlight with the app. Does nothing off macOS.
+pub fn init(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    macos::init(app);
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// The app is quitting: turns off the accessibility mode the highlight
+/// turned on in Chromium apps. Does nothing off macOS.
+pub fn shutdown() {
+    #[cfg(target_os = "macos")]
+    macos::shutdown();
 }
 
 /// Hands a reading event to the in-place highlight. Does nothing off macOS.

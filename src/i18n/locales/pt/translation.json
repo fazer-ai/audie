@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Destacar no app de origem",
-        "description": "No Mac, destaca a palavra lida direto sobre o texto que você selecionou, no app em que ele está. Quando o app não permite, o texto aparece na sobreposição."
+        "description": "No Mac, destaca a palavra lida direto sobre o texto que você selecionou, no app em que ele está. Quando o app não permite, o texto aparece na sobreposição. No Chrome e em navegadores parecidos, e em apps feitos com Electron, o fazer.ai reader liga o modo de acessibilidade do navegador durante a leitura, o que pode deixar páginas pesadas mais lentas."
       },
       "highlightStyle": {
         "title": "Estilo do destaque",

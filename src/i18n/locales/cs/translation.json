@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Zvýrazňovat v původní aplikaci",
-        "description": "Na Macu zvýrazní čtené slovo přímo na textu, který jste vybrali, v aplikaci, kde se nachází. Když to aplikace nedovolí, text se místo toho zobrazí v překryvu."
+        "description": "Na Macu zvýrazní čtené slovo přímo na textu, který jste vybrali, v aplikaci, kde se nachází. Když to aplikace nedovolí, text se místo toho zobrazí v překryvu. V Chromu a podobných prohlížečích a v aplikacích postavených na Electronu zapne fazer.ai reader během čtení režim přístupnosti prohlížeče, což může zpomalit náročné stránky."
       },
       "highlightStyle": {
         "title": "Styl zvýraznění",

@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "In der Ursprungs-App hervorheben",
-        "description": "Hebt auf dem Mac das gelesene Wort direkt über dem markierten Text hervor, in der App, in der er steht. Wenn die App das nicht zulässt, erscheint der Text stattdessen im Overlay."
+        "description": "Hebt auf dem Mac das gelesene Wort direkt über dem markierten Text hervor, in der App, in der er steht. Wenn die App das nicht zulässt, erscheint der Text stattdessen im Overlay. In Chrome und ähnlichen Browsern sowie in Apps auf Electron-Basis schaltet fazer.ai reader beim Vorlesen den Bedienungshilfen-Modus des Browsers ein, was aufwendige Seiten verlangsamen kann."
       },
       "highlightStyle": {
         "title": "Stil der Hervorhebung",

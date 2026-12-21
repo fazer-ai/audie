@@ -37,6 +37,10 @@ const MAX_EXTRAPOLATION: Duration = Duration::from_millis(250);
 /// would otherwise stay hidden under the redrawn original.
 pub const RECHECK: Duration = Duration::from_millis(500);
 
+/// While a surface is warming up (a Chromium page turning on the mode that
+/// gives word rectangles), the first word is asked again this often.
+pub const WARMUP_RETRY: Duration = Duration::from_millis(200);
+
 /// What a query to the source app can fail with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceError {
@@ -68,6 +72,13 @@ pub trait TextSurface: Send {
     fn bounds_context(&self) -> Bounds;
     fn window(&self) -> WindowState;
     fn window_id(&self) -> u32;
+    /// Whether the app may still start giving the rectangles it does not
+    /// give yet (a Chromium page turning on its complete accessibility
+    /// mode). Until it stops warming up, a first word that is not where it
+    /// should be is asked again, and the overlay shows the text meanwhile.
+    fn warming(&self) -> bool {
+        false
+    }
 }
 
 /// How the selection of a segment was read, with the app's text when it
@@ -145,7 +156,12 @@ struct SegmentState {
     text: Option<SelectionText>,
     surface: Option<Box<dyn TextSurface>>,
     bounds: Bounds,
+    /// The first word that maps to the app's text, checked when the
+    /// segment begins.
+    first_word: Option<Range<u32>>,
     first_word_plausible: bool,
+    /// When the first word is asked again, while the surface warms up.
+    retry_at: Option<Instant>,
     verified: bool,
     element_alive: bool,
 }
@@ -187,6 +203,54 @@ impl SegmentState {
             .visible
             .is_some_and(|v| v.intersection(&r).is_none_or(|i| !i.same_place(&r)));
         Ok(plausible(r, &self.bounds).ok().map(|cut| (cut, clipped)))
+    }
+
+    /// Checks that a word is where it should be and still is the selected
+    /// text, which lets the highlight be drawn in place.
+    fn check_first_word(&mut self, word: Range<u32>) {
+        match self.rect(word.clone()) {
+            Ok(Some(_)) => self.first_word_plausible = true,
+            Ok(None) => {}
+            Err(SurfaceError::Gone) => self.element_alive = false,
+            Err(SurfaceError::Failed) => {}
+        }
+        if self.first_word_plausible {
+            match self.verify(word) {
+                Ok(ok) => self.verified = ok,
+                Err(SurfaceError::Gone) => self.element_alive = false,
+                Err(SurfaceError::Failed) => self.verified = false,
+            }
+        }
+    }
+
+    /// Asks again for a word, `probe` or the first one, while the surface
+    /// warms up and no word was where it should be yet.
+    fn retry_first_word(&mut self, probe: Option<Range<u32>>, now: Instant) {
+        let warming = self.surface.as_ref().is_some_and(|s| s.warming());
+        if self.first_word_plausible
+            || !self.element_alive
+            || !warming
+            || self.retry_at.is_some_and(|at| now < at)
+        {
+            return;
+        }
+        self.retry_at = Some(now + WARMUP_RETRY);
+        let mapped = |r: &Range<u32>| {
+            self.text
+                .as_ref()
+                .is_some_and(|t| t.raw_range(r.clone()).is_some())
+        };
+        let Some(word) = probe.filter(mapped).or_else(|| self.first_word.clone()) else {
+            return;
+        };
+        // What the app exposes changed with the mode: its visible area too.
+        if let Some(surface) = &self.surface {
+            self.bounds = surface.bounds_context();
+        }
+        self.check_first_word(word);
+        if self.first_word_plausible {
+            log::debug!("In-place highlight: the app now gives word rectangles");
+        }
     }
 
     /// Whether the app still holds the selected text at a display range.
@@ -454,7 +518,9 @@ fn open_segment(segment: &ReadingSegment, opened: Opened) -> SegmentState {
         text,
         surface,
         bounds,
+        first_word: None,
         first_word_plausible: false,
+        retry_at: None,
         verified: true,
         element_alive: true,
     };
@@ -470,19 +536,8 @@ fn open_segment(segment: &ReadingSegment, opened: Opened) -> SegmentState {
         }
     });
     if let Some(word) = first {
-        match state.rect(word.clone()) {
-            Ok(Some(_)) => state.first_word_plausible = true,
-            Ok(None) => {}
-            Err(SurfaceError::Gone) => state.element_alive = false,
-            Err(SurfaceError::Failed) => {}
-        }
-        if state.first_word_plausible {
-            match state.verify(word) {
-                Ok(ok) => state.verified = ok,
-                Err(SurfaceError::Gone) => state.element_alive = false,
-                Err(SurfaceError::Failed) => state.verified = false,
-            }
-        }
+        state.first_word = Some(word.clone());
+        state.check_first_word(word);
     }
     state
 }
@@ -522,6 +577,11 @@ fn frame(read: &mut ReadState, now: Instant) -> Frame {
     let Some(segment) = read.segments.get_mut(&chunk.segment) else {
         return Frame::Idle;
     };
+    // Until a warming surface gives the first word where it should be, the
+    // overlay shows the text, and the word being read is asked again.
+    let probe = active_span(&chunk.words, chunk.start, chunk.end, position, false)
+        .map(|w| w.text_start..w.text_end);
+    segment.retry_first_word(probe, now);
     let window = segment.surface.as_ref().map(|s| s.window());
     let window_visible = window.is_none_or(|w| w.onscreen);
     let rewritten = chunk.fallback == Some(FallbackReason::LlmRewrite);
@@ -728,6 +788,11 @@ mod tests {
         no_font: bool,
         /// The app does not answer for its text.
         string_fails: bool,
+        /// Every rectangle comes back empty at the element's corner, as a
+        /// Chromium page's do before its complete accessibility mode.
+        empty_rects: bool,
+        /// The surface says it may still start giving rectangles.
+        warming: bool,
     }
 
     impl Grid {
@@ -749,6 +814,9 @@ mod tests {
             let s = self.state.lock().unwrap();
             if s.gone {
                 return Err(SurfaceError::Gone);
+            }
+            if s.empty_rects {
+                return Ok(Rect::new(self.origin.x, self.origin.y, 0.0, 0.0));
             }
             let (line, col) = (range.start / self.per_line, range.start % self.per_line);
             let end_line = (range.end - 1) / self.per_line;
@@ -808,6 +876,10 @@ mod tests {
 
         fn window_id(&self) -> u32 {
             42
+        }
+
+        fn warming(&self) -> bool {
+            self.state.lock().unwrap().warming
         }
     }
 
@@ -1312,5 +1384,118 @@ mod tests {
             Some(0)
         );
         assert!(active_span(&spans, 1000, None, 999, true).is_none());
+    }
+
+    /// A grid that gives empty rectangles, as a Chromium page does until it
+    /// turns on its complete accessibility mode, warming up or not.
+    fn chromium_grid(warming: bool) -> Grid {
+        let grid = Grid::new(TEXT);
+        {
+            let mut s = grid.state.lock().unwrap();
+            s.empty_rects = true;
+            s.warming = warming;
+        }
+        grid
+    }
+
+    #[test]
+    fn a_warming_surface_shows_the_text_until_its_first_word_is_placed() {
+        let grid = chromium_grid(true);
+        let recorder = Recorder {
+            grid: Some(grid.clone()),
+            ..Default::default()
+        };
+        let mut s = setup(recorder, true, None);
+        assert_eq!(s.c.platform().active, vec![false]);
+        assert_eq!(at(&mut s, 50, Duration::from_millis(30)), Some(Paint::Hide));
+        assert_eq!(s.c.platform().active, vec![false]);
+
+        // The mode applies: the next retry finds the word being read.
+        grid.state.lock().unwrap().empty_rects = false;
+        let paint = at(&mut s, 150, Duration::from_millis(30) + WARMUP_RETRY);
+        assert_eq!(
+            drawn_word(&paint),
+            Some(Rect::new(130.0, 100.0, 40.0, 16.0))
+        );
+        assert_eq!(s.c.platform().active, vec![false, true]);
+    }
+
+    #[test]
+    fn a_warming_surface_is_asked_again_only_now_and_then() {
+        let grid = chromium_grid(true);
+        let recorder = Recorder {
+            grid: Some(grid.clone()),
+            ..Default::default()
+        };
+        let mut s = setup(recorder, true, None);
+        at(&mut s, 50, Duration::from_millis(10));
+        grid.state.lock().unwrap().empty_rects = false;
+        // Too soon after the last retry: still the overlay.
+        at(&mut s, 50, Duration::from_millis(40));
+        assert_eq!(s.c.platform().active, vec![false]);
+        at(&mut s, 50, Duration::from_millis(10) + WARMUP_RETRY);
+        assert_eq!(s.c.platform().active, vec![false, true]);
+    }
+
+    #[test]
+    fn a_surface_that_is_not_warming_up_is_never_asked_again() {
+        let grid = chromium_grid(false);
+        let recorder = Recorder {
+            grid: Some(grid.clone()),
+            ..Default::default()
+        };
+        let mut s = setup(recorder, true, None);
+        grid.state.lock().unwrap().empty_rects = false;
+        assert_eq!(at(&mut s, 50, Duration::from_secs(1)), Some(Paint::Hide));
+        assert_eq!(s.c.platform().active, vec![false]);
+    }
+
+    #[test]
+    fn a_surface_that_stops_warming_without_rectangles_stays_in_the_overlay() {
+        let grid = chromium_grid(true);
+        let recorder = Recorder {
+            grid: Some(grid.clone()),
+            ..Default::default()
+        };
+        let mut s = setup(recorder, true, None);
+        at(&mut s, 50, Duration::from_millis(10));
+        grid.state.lock().unwrap().warming = false;
+        grid.state.lock().unwrap().empty_rects = false;
+        assert_eq!(at(&mut s, 150, Duration::from_secs(1)), Some(Paint::Hide));
+        assert_eq!(s.c.platform().active, vec![false]);
+    }
+
+    #[test]
+    fn a_warming_surface_whose_text_changed_falls_back_for_good() {
+        let grid = chromium_grid(true);
+        let recorder = Recorder {
+            grid: Some(grid.clone()),
+            ..Default::default()
+        };
+        let mut s = setup(recorder, true, None);
+        at(&mut s, 50, Duration::from_millis(10));
+        {
+            let mut g = grid.state.lock().unwrap();
+            g.empty_rects = false;
+            g.replaced = Some(TEXT.replace("Um", "Xy"));
+        }
+        assert_eq!(at(&mut s, 50, Duration::from_secs(1)), Some(Paint::Hide));
+        assert_eq!(at(&mut s, 50, Duration::from_secs(2)), Some(Paint::Hide));
+        assert_eq!(s.c.platform().active, vec![false]);
+    }
+
+    #[test]
+    fn rectangles_lost_mid_reading_give_the_text_back_for_the_rest_of_it() {
+        // A Chromium page whose mode another app turned off: its surface
+        // answers that the text is gone, and the highlight does not come
+        // back even when the page answers again.
+        let mut s = setup(Recorder::default(), true, None);
+        assert!(drawn_word(&at(&mut s, 50, Duration::from_millis(10))).is_some());
+        s.grid.state.lock().unwrap().gone = true;
+        at(&mut s, 150, Duration::from_millis(100));
+        assert_eq!(s.c.platform().active, vec![true, false]);
+        s.grid.state.lock().unwrap().gone = false;
+        assert_eq!(at(&mut s, 250, Duration::from_secs(2)), Some(Paint::Hide));
+        assert_eq!(s.c.platform().active, vec![true, false]);
     }
 }

@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Làm nổi bật trong ứng dụng gốc",
-        "description": "Trên Mac, làm nổi bật từ đang đọc ngay trên văn bản bạn đã chọn, trong ứng dụng chứa văn bản đó. Khi ứng dụng đó không cho phép, văn bản sẽ hiện trong lớp phủ."
+        "description": "Trên Mac, làm nổi bật từ đang đọc ngay trên văn bản bạn đã chọn, trong ứng dụng chứa văn bản đó. Khi ứng dụng đó không cho phép, văn bản sẽ hiện trong lớp phủ. Trong Chrome và các trình duyệt tương tự, cũng như trong các ứng dụng xây dựng trên Electron, fazer.ai reader bật chế độ trợ năng của trình duyệt trong khi đọc, điều này có thể làm các trang nặng chậm hơn."
       },
       "highlightStyle": {
         "title": "Kiểu làm nổi bật",
