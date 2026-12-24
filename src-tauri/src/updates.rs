@@ -93,6 +93,22 @@ mod tests {
         serde_json::from_str(CONFIG).unwrap()
     }
 
+    /// The executable links gtk-layer-shell, and without the dependency the
+    /// app does not open on a Fedora that lacks it. By library name: Fedora
+    /// and openSUSE call the package differently.
+    #[test]
+    fn the_linux_packages_require_gtk_layer_shell() {
+        let linux = config()["bundle"]["linux"].clone();
+        assert_eq!(
+            linux["rpm"]["depends"],
+            serde_json::json!(["libgtk-layer-shell.so.0()(64bit)"])
+        );
+        assert_eq!(
+            linux["deb"]["depends"],
+            serde_json::json!(["libgtk-layer-shell0"])
+        );
+    }
+
     /// Parrot's feed and signing key would let the app install an upstream
     /// Parrot build in place of fazer.ai audie.
     #[test]

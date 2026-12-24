@@ -64,6 +64,7 @@
         "replaces": ["fazer-ai-reader"]
       },
       "rpm": {
+        "depends": ["libgtk-layer-shell.so.0()(64bit)"],
         "obsoletes": ["fazer-ai-reader"],
         "compression": {
           "type": "none"

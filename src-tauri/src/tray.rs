@@ -63,7 +63,20 @@ pub fn change_tray_icon(app: &AppHandle) {
     update_tray_menu(app, None);
 }
 
+/// Rebuilds the tray menu. The menu items are created on the main thread,
+/// which no longer answers while the app exits: the menu then stays as it is.
 pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
+    match build_tray_menu(app, locale) {
+        Ok(menu) => {
+            let tray = app.state::<TrayIcon>();
+            let _ = tray.set_menu(Some(menu));
+            let _ = tray.set_icon_as_template(true);
+        }
+        Err(e) => warn!("Could not update the tray menu: {e}"),
+    }
+}
+
+fn build_tray_menu(app: &AppHandle, locale: Option<&str>) -> tauri::Result<Menu<tauri::Wry>> {
     let settings = settings::get_settings(app);
 
     let locale = locale.unwrap_or(&settings.app_language);
@@ -81,32 +94,28 @@ pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
     } else {
         format!("fazer.ai audie v{}", env!("CARGO_PKG_VERSION"))
     };
-    let version_i = MenuItem::with_id(app, "version", &version_label, false, None::<&str>)
-        .expect("failed to create version item");
+    let version_i = MenuItem::with_id(app, "version", &version_label, false, None::<&str>)?;
     let settings_i = MenuItem::with_id(
         app,
         "settings",
         &strings.settings,
         true,
         settings_accelerator,
-    )
-    .expect("failed to create settings item");
+    )?;
     let check_updates_i = MenuItem::with_id(
         app,
         "check_updates",
         &strings.check_updates,
         settings.update_checks_enabled,
         None::<&str>,
-    )
-    .expect("failed to create check updates item");
+    )?;
     let copy_last_text_i = MenuItem::with_id(
         app,
         "copy_last_text",
         &strings.copy_last_text,
         true,
         None::<&str>,
-    )
-    .expect("failed to create copy last transcript item");
+    )?;
     let model_loaded = app.state::<Arc<TTSManager>>().is_model_loaded();
     let unload_model_i = MenuItem::with_id(
         app,
@@ -114,13 +123,11 @@ pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
         &strings.unload_model,
         model_loaded,
         None::<&str>,
-    )
-    .expect("failed to create unload model item");
-    let quit_i = MenuItem::with_id(app, "quit", &strings.quit, true, quit_accelerator)
-        .expect("failed to create quit item");
-    let separator = || PredefinedMenuItem::separator(app).expect("failed to create separator");
+    )?;
+    let quit_i = MenuItem::with_id(app, "quit", &strings.quit, true, quit_accelerator)?;
+    let separator = || PredefinedMenuItem::separator(app);
 
-    let (separator_1, separator_2, separator_3) = (separator(), separator(), separator());
+    let (separator_1, separator_2, separator_3) = (separator()?, separator()?, separator()?);
     let mut items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
         &version_i,
         &separator_1,
@@ -135,11 +142,7 @@ pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
     }
     items.push(&separator_3);
     items.push(&quit_i);
-    let menu = Menu::with_items(app, &items).expect("failed to create menu");
-
-    let tray = app.state::<TrayIcon>();
-    let _ = tray.set_menu(Some(menu));
-    let _ = tray.set_icon_as_template(true);
+    Menu::with_items(app, &items)
 }
 
 fn last_transcript_text(entry: &HistoryEntry) -> &str {
