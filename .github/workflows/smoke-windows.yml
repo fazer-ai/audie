@@ -100,9 +100,9 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/setup"
           if [ -n "$VERSION" ]; then
-            # The app was called fazer.ai reader up to 0.3.1.
+            # The app was called fazer.ai reader up to 0.3.2.
             product="fazer.ai.audie"
-            case "$VERSION" in 0.[0-2].* | 0.3.[01]) product="fazer.ai.reader" ;; esac
+            case "$VERSION" in 0.[0-2].* | 0.3.[0-2]) product="fazer.ai.reader" ;; esac
             name="${product}_${VERSION}_${{ matrix.arch }}-setup.exe"
             curl -fsSL --proto '=https' -o "$RUNNER_TEMP/setup/$name" \
               "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$name"
@@ -129,7 +129,7 @@ jobs:
           fi
           echo "SETUP=$(cygpath -w "$SETUP")" >> "$GITHUB_ENV"
 
-      # The app was called fazer.ai reader up to 0.3.1. An update from it must
+      # The app was called fazer.ai reader up to 0.3.2. An update from it must
       # leave one app: no former folder, uninstall entry or shortcut.
       - name: Update from the last release with the former name
         if: inputs.version == ''
@@ -168,7 +168,7 @@ jobs:
           $p = Start-Process -FilePath $env:SETUP -ArgumentList "/S", "/D=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
           $exe = Join-Path $dir "fazer-ai-audie.exe"
-          # The executable's name up to 0.3.1.
+          # The executable's name up to 0.3.2.
           $former = Join-Path $dir "fazer-ai-reader.exe"
           if (-not (Test-Path $exe) -and (Test-Path $former)) { $exe = $former }
           if (-not (Test-Path $exe)) {

@@ -62,6 +62,9 @@
       "grant": "권한 부여",
       "granted": "승인됨",
       "waiting": "대기 중...",
+      "waitingHint": "시스템 설정의 개인정보 보호 및 보안 > 손쉬운 사용에서 fazer.ai audie 스위치를 켜세요. 이 화면은 자동으로 넘어갑니다.",
+      "retryHint": "스위치를 켰는데 아무 일도 없나요? 다시 요청한 후 스위치를 한 번 더 켜세요.",
+      "retry": "다시 요청",
       "allGranted": "모두 설정 완료!",
       "errors": {
         "checkFailed": "권한 확인에 실패했습니다. 다시 시도해주세요.",

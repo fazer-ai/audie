@@ -398,6 +398,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::open_app_data_dir,
         commands::initialize_enigo,
         commands::initialize_shortcuts,
+        commands::accessibility::request_accessibility_access,
+        commands::accessibility::open_accessibility_settings,
         commands::models::get_available_models,
         commands::models::get_model_info,
         commands::models::get_kokoro_voices,

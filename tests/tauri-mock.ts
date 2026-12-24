@@ -58,9 +58,10 @@ export type InvokeCall = { cmd: string; args: unknown };
 export async function mockTauri(
   page: Page,
   overrides: Record<string, unknown> = {},
+  os: "linux" | "macos" = "linux",
 ) {
   await page.addInitScript(
-    ({ settings, overrides }) => {
+    ({ settings, overrides, os }) => {
       const calls: { cmd: string; args: unknown }[] = [];
       const callbacks = new Map<number, unknown>();
       let nextId = 1;
@@ -76,9 +77,10 @@ export async function mockTauri(
       const listLike = /(devices|models|entries|voices|languages|list)$/;
 
       (window as any).__invokeCalls = calls;
+      (window as any).__responses = responses;
       (window as any).__TAURI_OS_PLUGIN_INTERNALS__ = {
-        platform: "linux",
-        os_type: "linux",
+        platform: os,
+        os_type: os,
         family: "unix",
         arch: "x86_64",
         version: "6.0.0",
@@ -119,7 +121,7 @@ export async function mockTauri(
         },
       };
     },
-    { settings: defaultSettings, overrides },
+    { settings: defaultSettings, overrides, os },
   );
 }
 

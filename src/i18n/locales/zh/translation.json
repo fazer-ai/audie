@@ -62,6 +62,9 @@
       "grant": "授予权限",
       "granted": "已授予",
       "waiting": "等待中...",
+      "waitingHint": "请在系统设置的“隐私与安全性”>“辅助功能”中打开 fazer.ai audie 的开关。此页面会自动继续。",
+      "retryHint": "开关已打开但没有反应？请重新请求，然后再次打开开关。",
+      "retry": "重新请求",
       "allGranted": "全部完成！",
       "errors": {
         "checkFailed": "检查权限失败。请重试。",

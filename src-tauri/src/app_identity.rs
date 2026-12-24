@@ -9,7 +9,7 @@
 use std::sync::OnceLock;
 
 /// The identifier of a release build. It keeps the app's first name
-/// (fazer.ai reader, up to 0.3.1): the data folder, the keychain entries and
+/// (fazer.ai reader, up to 0.3.2): the data folder, the keychain entries and
 /// the macOS permissions hang on it, and a new one would lose them all.
 pub const RELEASE_IDENTIFIER: &str = "ai.fazer.reader";
 
@@ -70,10 +70,10 @@ pub fn rename_dev_process() {
     }
 }
 
-/// The product name up to 0.3.1, which named the login item.
+/// The product name up to 0.3.2, which named the login item.
 const FORMER_PRODUCT_NAME: &str = "fazer.ai reader";
 
-/// Removes the login item a version up to 0.3.1 left under the former name.
+/// Removes the login item a version up to 0.3.2 left under the former name.
 /// The current name has its own, so the app would start twice, or an entry
 /// would point at an executable that is gone.
 fn remove_former_login_item() {

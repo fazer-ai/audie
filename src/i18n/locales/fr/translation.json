@@ -62,6 +62,9 @@
       "grant": "Accorder l'autorisation",
       "granted": "Accordé",
       "waiting": "En attente...",
+      "waitingHint": "Activez l'interrupteur de fazer.ai audie dans Réglages Système, sous Confidentialité et sécurité > Accessibilité. Cet écran avance tout seul.",
+      "retryHint": "L'interrupteur est activé et rien ne se passe ? Refaites la demande, puis activez-le à nouveau.",
+      "retry": "Redemander",
       "allGranted": "Tout est prêt !",
       "errors": {
         "checkFailed": "Échec de la vérification des autorisations. Veuillez réessayer.",

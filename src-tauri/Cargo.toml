@@ -1,6 +1,6 @@
 [package]
 name = "fazer-ai-audie"
-version = "0.3.1"
+version = "0.3.2"
 description = "fazer.ai audie"
 authors = ["fazer.ai"]
 repository = "https://github.com/fazer-ai/reader"
@@ -115,6 +115,8 @@ windows = { version = "0.62.2", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Same crate tauri-plugin-macos-permissions uses, for commands::accessibility.
+macos-accessibility-client = "0.0.1"
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
 # The Mac voices (model_families::apple_system), already in the lock
 # through the audio crates.

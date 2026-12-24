@@ -1,4 +1,4 @@
-; The app was called "fazer.ai reader" up to 0.3.1. Tauri's NSIS template keys
+; The app was called "fazer.ai reader" up to 0.3.2. Tauri's NSIS template keys
 ; the install folder, the uninstall entry and the shortcuts on the product
 ; name, so an update from one of those versions would install a second app next
 ; to the old one. These hooks uninstall the old one first and bring back the

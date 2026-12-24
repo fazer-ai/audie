@@ -14,7 +14,7 @@ English (US & UK) · Spanish · French · Hindi · Italian · Japanese · Portug
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-red)
 ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/fazer-ai/reader/total)
-![Version](https://img.shields.io/badge/version-0.3.1-blue)
+![Version](https://img.shields.io/badge/version-0.3.2-blue)
 
 </div>
 
@@ -151,7 +151,7 @@ For reliable text pasting on Linux, install the appropriate tool for your displa
 
 fazer.ai audie's built-in global shortcut capture has limited support on Wayland. The recommended approach is to configure your desktop environment or window manager to send fazer.ai audie a signal instead (see [Unix Signal Control](#unix-signal-control) below).
 
-Up to version 0.3.1 the app was called fazer.ai reader and its process `fazer-ai-reader`. A shortcut set up back then needs the new name below.
+Up to version 0.3.2 the app was called fazer.ai reader and its process `fazer-ai-reader`. A shortcut set up back then needs the new name below.
 
 **GNOME:**
 

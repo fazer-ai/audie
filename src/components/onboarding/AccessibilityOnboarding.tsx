@@ -1,10 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { platform } from "@tauri-apps/plugin-os";
-import {
-  checkAccessibilityPermission,
-  requestAccessibilityPermission,
-} from "tauri-plugin-macos-permissions-api";
+import { checkAccessibilityPermission } from "tauri-plugin-macos-permissions-api";
 import { toast } from "sonner";
 import { commands } from "@/bindings";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -14,6 +11,9 @@ import { Keyboard, Check, Loader2 } from "lucide-react";
 interface AccessibilityOnboardingProps {
   onComplete: () => void;
 }
+
+/** How long to wait before offering to ask for the permission again. */
+const RETRY_AFTER_MS = 15_000;
 
 type PermissionStatus = "checking" | "needed" | "waiting" | "granted";
 
@@ -27,10 +27,14 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
   const [isMacOS, setIsMacOS] = useState<boolean | null>(null);
   const [accessibilityStatus, setAccessibilityStatus] =
     useState<PermissionStatus>("checking");
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [showRetry, setShowRetry] = useState(false);
+  // The parent passes a new function on every render. Through a ref, a render
+  // neither restarts the watch nor repeats the first check.
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const errorCountRef = useRef<number>(0);
-  const MAX_POLLING_ERRORS = 3;
 
   // Check platform and permission status on mount
   useEffect(() => {
@@ -40,7 +44,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
 
     // Skip immediately on non-macOS - no permissions needed
     if (!isMac) {
-      onComplete();
+      onCompleteRef.current();
       return;
     }
 
@@ -66,7 +70,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
         // If already granted, refresh output devices and skip ahead
         if (accessibilityGranted) {
           await refreshOutputDevices();
-          timeoutRef.current = setTimeout(() => onComplete(), 300);
+          timeoutRef.current = setTimeout(() => onCompleteRef.current(), 300);
         }
       } catch (error) {
         console.error("Failed to check permissions:", error);
@@ -76,74 +80,76 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
     };
 
     checkInitial();
-  }, [onComplete, refreshOutputDevices, t]);
+  }, [refreshOutputDevices, t]);
 
-  // Polling for permission after user clicks a button
-  const startPolling = useCallback(() => {
-    if (pollingRef.current) return;
+  // Watch for the permission while it is missing, also before the click: the
+  // user may turn the switch on in System Settings on their own.
+  const missing =
+    accessibilityStatus === "needed" || accessibilityStatus === "waiting";
+  useEffect(() => {
+    if (!missing) return;
 
-    pollingRef.current = setInterval(async () => {
+    let done = false;
+    const interval = setInterval(async () => {
       try {
         const accessibilityGranted = await checkAccessibilityPermission();
+        if (!accessibilityGranted || done) return;
 
-        if (accessibilityGranted && accessibilityStatus !== "granted") {
-          setAccessibilityStatus("granted");
-          // Initialize Enigo and shortcuts when accessibility is granted
-          Promise.all([
+        done = true;
+        clearInterval(interval);
+        setAccessibilityStatus("granted");
+        try {
+          await Promise.all([
             commands.initializeEnigo(),
             commands.initializeShortcuts(),
-          ]).catch((e) => {
-            console.warn("Failed to initialize after permission grant:", e);
-          });
+          ]);
+        } catch (e) {
+          console.warn("Failed to initialize after permission grant:", e);
         }
-
-        // If granted, stop polling, refresh output devices, and proceed
-        if (accessibilityGranted) {
-          if (pollingRef.current) {
-            clearInterval(pollingRef.current);
-            pollingRef.current = null;
-          }
-          await refreshOutputDevices();
-          timeoutRef.current = setTimeout(() => onComplete(), 500);
-        }
-
-        // Reset error count on success
-        errorCountRef.current = 0;
+        await refreshOutputDevices();
+        timeoutRef.current = setTimeout(() => onCompleteRef.current(), 500);
       } catch (error) {
+        // Keep watching: stopping here would leave the screen stuck.
         console.error("Error checking permissions:", error);
-        errorCountRef.current += 1;
-
-        if (errorCountRef.current >= MAX_POLLING_ERRORS) {
-          // Stop polling after too many consecutive errors
-          if (pollingRef.current) {
-            clearInterval(pollingRef.current);
-            pollingRef.current = null;
-          }
-          toast.error(t("onboarding.permissions.errors.checkFailed"));
-        }
       }
     }, 1000);
-  }, [onComplete, refreshOutputDevices, t, accessibilityStatus]);
 
-  // Cleanup polling and timeouts on unmount
+    return () => {
+      done = true;
+      clearInterval(interval);
+    };
+  }, [missing, refreshOutputDevices]);
+
+  useEffect(() => {
+    if (accessibilityStatus !== "waiting" || showRetry) return;
+    const timer = setTimeout(() => setShowRetry(true), RETRY_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [accessibilityStatus, showRetry]);
+
   useEffect(() => {
     return () => {
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current);
-      }
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
       }
     };
   }, []);
 
+  // Clears a decision macOS no longer honors, prompts and opens the list in
+  // System Settings (see commands/accessibility.rs).
   const handleGrantAccessibility = async () => {
-    try {
-      await requestAccessibilityPermission();
-      setAccessibilityStatus("waiting");
-      startPolling();
-    } catch (error) {
-      console.error("Failed to request accessibility permission:", error);
+    setAccessibilityStatus("waiting");
+    setShowRetry(false);
+    const result = await commands.requestAccessibilityAccess();
+    if (result.status === "error") {
+      console.error("Failed to request accessibility:", result.error);
+      toast.error(t("onboarding.permissions.errors.requestFailed"));
+    }
+  };
+
+  const handleOpenSettings = async () => {
+    const result = await commands.openAccessibilitySettings();
+    if (result.status === "error") {
+      console.error("Failed to open System Settings:", result.error);
       toast.error(t("onboarding.permissions.errors.requestFailed"));
     }
   };
@@ -202,9 +208,31 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
                 {t("onboarding.permissions.accessibility.description")}
               </p>
               {accessibilityStatus === "waiting" ? (
-                <div className="flex items-center gap-2 text-text/50 text-sm">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  {t("onboarding.permissions.waiting")}
+                <div className="flex flex-col items-start gap-3 text-sm">
+                  <p className="text-text">
+                    {t("onboarding.permissions.waitingHint")}
+                  </p>
+                  <button
+                    onClick={handleOpenSettings}
+                    className="px-4 py-2 rounded-lg bg-logo-primary hover:bg-logo-primary/90 text-white font-medium transition-colors"
+                  >
+                    {t("accessibility.openSettings")}
+                  </button>
+                  <div className="flex items-center gap-2 text-text/50">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {t("onboarding.permissions.waiting")}
+                  </div>
+                  {showRetry && (
+                    <p className="text-text/70">
+                      {t("onboarding.permissions.retryHint")}{" "}
+                      <button
+                        onClick={handleGrantAccessibility}
+                        className="font-medium text-logo-primary hover:underline"
+                      >
+                        {t("onboarding.permissions.retry")}
+                      </button>
+                    </p>
+                  )}
                 </div>
               ) : (
                 <button

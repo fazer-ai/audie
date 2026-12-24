@@ -62,6 +62,9 @@
       "grant": "İzin Ver",
       "granted": "Verildi",
       "waiting": "Bekleniyor...",
+      "waitingHint": "Sistem Ayarları'nda Gizlilik ve Güvenlik > Erişilebilirlik bölümünden fazer.ai audie anahtarını açın. Bu ekran kendiliğinden ilerler.",
+      "retryHint": "Anahtar açık ama bir şey olmadı mı? Yeniden isteyin ve anahtarı tekrar açın.",
+      "retry": "Yeniden iste",
       "allGranted": "Her şey hazır!",
       "errors": {
         "checkFailed": "İzinler kontrol edilemedi. Lütfen tekrar deneyin.",

@@ -62,6 +62,9 @@
       "grant": "Grant Permission",
       "granted": "Granted",
       "waiting": "Waiting...",
+      "waitingHint": "Turn on the switch for fazer.ai audie in System Settings, under Privacy & Security > Accessibility. This screen moves on by itself.",
+      "retryHint": "Is the switch on and nothing happened? Ask again, then turn it on once more.",
+      "retry": "Ask again",
       "allGranted": "All set!",
       "errors": {
         "checkFailed": "Failed to check permissions. Please try again.",

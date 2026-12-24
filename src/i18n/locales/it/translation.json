@@ -62,6 +62,9 @@
       "grant": "Concedi Permesso",
       "granted": "Concesso",
       "waiting": "In attesa...",
+      "waitingHint": "Attiva l'interruttore di fazer.ai audie in Impostazioni di Sistema, in Privacy e sicurezza > Accessibilità. Questa schermata prosegue da sola.",
+      "retryHint": "L'interruttore è attivo ma non succede nulla? Richiedi di nuovo e riattivalo.",
+      "retry": "Richiedi di nuovo",
       "allGranted": "Tutto pronto!",
       "errors": {
         "checkFailed": "Impossibile verificare i permessi. Riprova.",

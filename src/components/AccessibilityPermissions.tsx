@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type } from "@tauri-apps/plugin-os";
-import {
-  checkAccessibilityPermission,
-  requestAccessibilityPermission,
-} from "tauri-plugin-macos-permissions-api";
+import { checkAccessibilityPermission } from "tauri-plugin-macos-permissions-api";
+import { commands } from "@/bindings";
 
 // Define permission state type
 type PermissionState = "request" | "verify" | "granted";
@@ -32,21 +30,18 @@ const AccessibilityPermissions: React.FC = () => {
     return hasPermissions;
   };
 
-  // Handle the unified button action based on current state
+  // The button says "Open System Settings", so every click that finds the
+  // permission missing opens them.
   const handleButtonClick = async (): Promise<void> => {
-    if (permissionState === "request") {
-      try {
-        await requestAccessibilityPermission();
-        // After system prompt, transition to verification state
-        setPermissionState("verify");
-      } catch (error) {
-        console.error("Error requesting permissions:", error);
-        setPermissionState("verify");
-      }
-    } else if (permissionState === "verify") {
-      // State is "verify" - check if permission was granted
-      await checkPermissions();
+    if (permissionState === "verify" && (await checkPermissions())) return;
+    const result =
+      permissionState === "request"
+        ? await commands.requestAccessibilityAccess()
+        : await commands.openAccessibilitySettings();
+    if (result.status === "error") {
+      console.error("Error requesting permissions:", result.error);
     }
+    setPermissionState("verify");
   };
 
   // On app boot - check permissions (only on macOS)

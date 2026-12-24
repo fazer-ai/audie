@@ -62,6 +62,9 @@
       "grant": "授予權限",
       "granted": "已授予",
       "waiting": "等待中...",
+      "waitingHint": "請在系統設定的「隱私權與安全性」>「輔助使用」中開啟 fazer.ai audie 的開關。此畫面會自動繼續。",
+      "retryHint": "開關已開啟卻沒有反應？請重新要求，然後再次開啟開關。",
+      "retry": "重新要求",
       "allGranted": "全部完成！",
       "errors": {
         "checkFailed": "檢查權限失敗，請重試",
