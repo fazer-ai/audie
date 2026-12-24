@@ -14,7 +14,7 @@ English (US & UK) · Spanish · French · Hindi · Italian · Japanese · Portug
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-red)
 ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/fazer-ai/audie/total)
-![Version](https://img.shields.io/badge/version-0.3.2-blue)
+![Version](https://img.shields.io/badge/version-0.4.0-blue)
 
 </div>
 
@@ -207,7 +207,7 @@ pkill -USR2 -n fazer-ai-audie   # toggle TTS
 ```sh
 # Clone the repository
 git clone https://github.com/fazer-ai/audie
-cd reader
+cd audie
 
 # Install frontend dependencies
 bun install

@@ -45,7 +45,7 @@ sudo pacman -S base-devel alsa-lib pkgconf openssl vulkan-devel \
 ```bash
 # Clone the repository
 git clone https://github.com/fazer-ai/audie.git
-cd reader
+cd audie
 
 # Install frontend dependencies
 bun install
@@ -64,7 +64,7 @@ bun run tauri build
 
 ### The dev app runs apart from an installed release
 
-`bun run tauri dev` goes through `scripts/tauri.ts`, which adds `--config src-tauri/tauri.dev.conf.json` to `tauri dev` and to nothing else. That overlay gives the dev app the identifier `ai.fazer.reader.dev` and the product name `fazer.ai audie dev`, so it has its own app data and logs (`~/Library/Application Support/ai.fazer.reader.dev` and `~/Library/Logs/ai.fazer.reader.dev` on macOS), its own keychain service, and its own single-instance socket. It never reads, migrates or deletes the models, settings, history or secrets of an installed release on the same machine. The dev app also defaults to other shortcuts (Ctrl+Option+Space to read on macOS, Ctrl+Alt+Space elsewhere, and Ctrl+Option+P or Ctrl+Alt+P as the play/pause key once you turn play/pause on in its settings), never checks for updates, never adds or removes a login item, says "(dev)" in the window title, the tray tooltip and the tray menu, and on Linux runs under the process name `reader-dev`, so the release's `pkill -USR2 -n fazer-ai-audie` never reaches it (use `pkill -USR2 -n reader-dev` to signal the dev app). Saved bindings are kept as they are. All of this follows the identifier, not the build profile: `tauri dev --release` is still the dev app, and `tauri build` (with or without `--debug`) keeps `ai.fazer.reader` and the release shortcuts, which `tests/unit/devIdentity.test.ts` and `src-tauri/src/app_identity.rs` check.
+`bun run tauri dev` goes through `scripts/tauri.ts`, which adds `--config src-tauri/tauri.dev.conf.json` to `tauri dev` and to nothing else. That overlay gives the dev app the identifier `ai.fazer.reader.dev` and the product name `fazer.ai audie dev`, so it has its own app data and logs (`~/Library/Application Support/ai.fazer.reader.dev` and `~/Library/Logs/ai.fazer.reader.dev` on macOS), its own keychain service, and its own single-instance socket. It never reads, migrates or deletes the models, settings, history or secrets of an installed release on the same machine. The dev app also defaults to other shortcuts (Ctrl+Option+Space to read on macOS, Ctrl+Alt+Space elsewhere, and Ctrl+Option+P or Ctrl+Alt+P as the play/pause key once you turn play/pause on in its settings), never checks for updates, never adds or removes a login item, says "(dev)" in the window title, the tray tooltip and the tray menu, and on Linux runs under the process name `audie-dev`, so the release's `pkill -USR2 -n fazer-ai-audie` never reaches it (use `pkill -USR2 -n audie-dev` to signal the dev app). Saved bindings are kept as they are. All of this follows the identifier, not the build profile: `tauri dev --release` is still the dev app, and `tauri build` (with or without `--debug`) keeps `ai.fazer.reader` and the release shortcuts, which `tests/unit/devIdentity.test.ts` and `src-tauri/src/app_identity.rs` check.
 
 No model download is required for development. On first launch, fazer.ai audie prompts the user to download the TTS model (~115 MB) automatically.
 

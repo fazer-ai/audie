@@ -232,6 +232,43 @@ jobs:
           if (Test-Path "$env:ProgramFiles\fazer.ai reader\fazer-ai-reader.exe") { throw "the former executable is still there" }
           Start-Process msiexec -ArgumentList "/x", $after[0].PSChildName, "/quiet", "/norestart" -Wait
 
+      # The in-app updater runs the NSIS setup even when 0.3.x came from the MSI.
+      - name: Update an MSI install the way the app does
+        if: inputs.version == ''
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          function Entries {
+            Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -like "fazer.ai *" }
+          }
+          function Shortcuts {
+            Get-ChildItem -Recurse -Filter "fazer.ai *.lnk" ([Environment]::GetFolderPath("Programs")), ([Environment]::GetFolderPath("CommonPrograms"))
+          }
+          $old = Join-Path $env:RUNNER_TEMP "fazer.ai.reader_0.3.1_${{ matrix.arch }}_en-US.msi"
+          $p = Start-Process msiexec -ArgumentList "/i", "`"$old`"", "/quiet", "/norestart" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec exited with $($p.ExitCode)" }
+          $before = @(Entries)
+          if ($before.Count -ne 1 -or $before[0].DisplayName -ne "fazer.ai reader") { throw "0.3.1 left: $($before.DisplayName -join ', ')" }
+          $data = Join-Path $env:APPDATA "ai.fazer.reader"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data "kept.txt") "kept"
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList "/P", "/R", "/UPDATE" -PassThru
+          if (-not $p.WaitForExit(180000)) { throw "the passive update did not finish" }
+          if ($p.ExitCode -ne 0) { throw "update exited with $($p.ExitCode)" }
+          $after = @(Entries)
+          if ($after.Count -ne 1 -or $after[0].DisplayName -ne "fazer.ai audie") { throw "the update left: $($after.DisplayName -join ', ')" }
+          if (Test-Path "$env:ProgramFiles\fazer.ai reader\fazer-ai-reader.exe") { throw "the former executable is still there" }
+          $links = @(Shortcuts)
+          if ($links.Count -ne 1 -or $links[0].Name -ne "fazer.ai audie.lnk") { throw "shortcuts: $($links.FullName -join ', ')" }
+          if (-not (Test-Path (Join-Path $data "kept.txt"))) { throw "the update removed the app data" }
+          Start-Sleep 8
+          $new = Get-Process -Name "fazer-ai-audie" -ErrorAction SilentlyContinue
+          if (-not $new) { throw "the update did not reopen the app" }
+          $new | Stop-Process -Force
+          $dir = Join-Path $env:LOCALAPPDATA "fazer.ai audie"
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList "/S", "_?=$dir" -Wait
+
       - name: Install it silently
         shell: pwsh
         run: |

@@ -28,8 +28,8 @@ Before you begin, ensure you have the following installed:
 2. **Clone your fork**:
 
    ```bash
-   git clone git@github.com:YOUR_USERNAME/reader.git
-   cd reader
+   git clone git@github.com:YOUR_USERNAME/audie.git
+   cd audie
    ```
 
 3. **Add upstream remote**:
