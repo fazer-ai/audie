@@ -9,6 +9,7 @@
 Var FormerDir
 Var FormerStartMenu
 Var FormerDesktop
+Var FormerTries
 
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $FormerStartMenu 0
@@ -25,10 +26,21 @@ Var FormerDesktop
     ${EndIf}
     DetailPrint "Removing ${FORMER_PRODUCTNAME}"
     ; With _?= the uninstaller runs in place, so ExecWait really waits, and it
-    ; cannot delete itself: that is left to the two lines after it.
+    ; cannot delete itself: that is left to the loop after it.
     ExecWait '"$FormerDir\uninstall.exe" /S _?=$FormerDir'
-    Delete "$FormerDir\uninstall.exe"
-    RMDir "$FormerDir"
+    ; Windows may hold the file for a moment after the process ends, so try for
+    ; up to 10 seconds. RMDir without /r only removes an empty folder: a file
+    ; the person put there stays.
+    StrCpy $FormerTries 0
+    ${Do}
+      Delete "$FormerDir\uninstall.exe"
+      RMDir "$FormerDir"
+      ${IfNot} ${FileExists} "$FormerDir\*.*"
+        ${ExitDo}
+      ${EndIf}
+      Sleep 500
+      IntOp $FormerTries $FormerTries + 1
+    ${LoopUntil} $FormerTries >= 20
     DeleteRegKey SHCTX "${MANUKEY}\${FORMER_PRODUCTNAME}"
   ${EndIf}
 !macroend

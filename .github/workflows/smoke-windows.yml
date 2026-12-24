@@ -151,7 +151,10 @@ jobs:
           $p = Start-Process -FilePath $env:SETUP -ArgumentList "/S", "/UPDATE" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "update exited with $($p.ExitCode)" }
           foreach ($path in $formerDir, "$uninstall\fazer.ai reader", $formerLnk) {
-            if (Test-Path $path) { throw "$path is still there after the update" }
+            if (Test-Path $path) {
+              Get-ChildItem -Recurse -Force $path | Select-Object -First 50 | ForEach-Object { Write-Output "left: $($_.FullName)" }
+              throw "$path is still there after the update"
+            }
           }
           $dir = Join-Path $env:LOCALAPPDATA "fazer.ai audie"
           foreach ($path in "$dir\fazer-ai-audie.exe", "$uninstall\fazer.ai audie", (Join-Path $programs "fazer.ai audie.lnk")) {
