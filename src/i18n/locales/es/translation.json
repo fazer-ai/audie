@@ -62,6 +62,9 @@
       "grant": "Conceder Permiso",
       "granted": "Concedido",
       "waiting": "Esperando...",
+      "waitingHint": "Activa el interruptor de fazer.ai reader en Ajustes del Sistema, en Privacidad y seguridad > Accesibilidad. Esta pantalla avanza sola.",
+      "retryHint": "¿El interruptor está activado y no pasó nada? Vuelve a solicitarlo y actívalo otra vez.",
+      "retry": "Solicitar de nuevo",
       "allGranted": "¡Todo listo!",
       "errors": {
         "checkFailed": "Error al verificar permisos. Por favor, inténtalo de nuevo.",

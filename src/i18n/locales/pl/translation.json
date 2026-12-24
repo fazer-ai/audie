@@ -62,6 +62,9 @@
       "grant": "Przyznaj uprawnienie",
       "granted": "Przyznano",
       "waiting": "Oczekiwanie...",
+      "waitingHint": "Włącz przełącznik fazer.ai reader w Ustawieniach systemowych, w sekcji Prywatność i ochrona > Dostępność. Ten ekran sam przejdzie dalej.",
+      "retryHint": "Przełącznik jest włączony i nic się nie dzieje? Poproś ponownie i włącz go jeszcze raz.",
+      "retry": "Poproś ponownie",
       "allGranted": "Wszystko gotowe!",
       "errors": {
         "checkFailed": "Nie udało się sprawdzić uprawnień. Spróbuj ponownie.",
