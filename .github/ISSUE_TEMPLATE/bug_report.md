@@ -8,7 +8,7 @@ assignees: ""
 
 ## Before You Submit
 
-**Please search [existing issues](https://github.com/fazer-ai/reader/issues) to avoid duplicates.** Your bug may already be reported!
+**Please search [existing issues](https://github.com/fazer-ai/audie/issues) to avoid duplicates.** Your bug may already be reported!
 
 ## Bug Description
 

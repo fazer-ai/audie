@@ -59,7 +59,7 @@ describe("verifySignature", () => {
 
 describe("release feed", () => {
   const version = "1.2.3";
-  const repo = "fazer-ai/reader";
+  const repo = "fazer-ai/audie";
   const base = `https://github.com/${repo}/releases/download/v${version}/`;
   // One asset per platform, as tauri-action names them on the release. They
   // all carry the fixture bytes, so every signature is valid on its own.
@@ -284,6 +284,6 @@ describe("compareSemver", () => {
 
 test("the manual update page is the fazer.ai audie releases page", () => {
   expect(RELEASES_PAGE_URL).toBe(
-    "https://github.com/fazer-ai/reader/releases/latest",
+    "https://github.com/fazer-ai/audie/releases/latest",
   );
 });

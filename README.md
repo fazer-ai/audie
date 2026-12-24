@@ -13,7 +13,7 @@ English (US & UK) · Spanish · French · Hindi · Italian · Japanese · Portug
 
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-red)
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/fazer-ai/reader/total)
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/fazer-ai/audie/total)
 ![Version](https://img.shields.io/badge/version-0.3.2-blue)
 
 </div>
@@ -35,11 +35,11 @@ fazer.ai forked Parrot and added **OpenAI-compatible server** support for speech
 
 ## Installation
 
-Get the installer for macOS (Apple Silicon, macOS 13.3 or later, or Intel, macOS 13.4 or later), Windows (x64 and ARM64), or Linux (x86_64 and ARM64) from the [latest release](https://github.com/fazer-ai/reader/releases/latest). Linux builds are available as AppImage, `.deb`, and `.rpm`.
+Get the installer for macOS (Apple Silicon, macOS 13.3 or later, or Intel, macOS 13.4 or later), Windows (x64 and ARM64), or Linux (x86_64 and ARM64) from the [latest release](https://github.com/fazer-ai/audie/releases/latest). Linux builds are available as AppImage, `.deb`, and `.rpm`.
 
 On first use, the app downloads about 115 MB for the default model and its voices. Local playback works offline once the download is complete.
 
-The app checks the fazer-ai/reader release feed. The macOS, Windows NSIS, and AppImage builds install updates in the app and accept only updates signed with the fazer.ai audie key. On `.deb` and `.rpm` installations, **Download Update** opens the release page. You can turn off **Check for Updates** in **Settings → Debug**.
+The app checks the fazer-ai/audie release feed. The macOS, Windows NSIS, and AppImage builds install updates in the app and accept only updates signed with the fazer.ai audie key. On `.deb` and `.rpm` installations, **Download Update** opens the release page. You can turn off **Check for Updates** in **Settings → Debug**.
 
 ## Features
 
@@ -206,7 +206,7 @@ pkill -USR2 -n fazer-ai-audie   # toggle TTS
 
 ```sh
 # Clone the repository
-git clone https://github.com/fazer-ai/reader
+git clone https://github.com/fazer-ai/audie
 cd reader
 
 # Install frontend dependencies

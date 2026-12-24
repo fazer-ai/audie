@@ -19,4 +19,4 @@ export const updatesAvailable = (dev: boolean = import.meta.env.DEV): boolean =>
  * see `update_install_mode` in `src-tauri/src/updates.rs`) sends the user.
  */
 export const RELEASES_PAGE_URL =
-  "https://github.com/fazer-ai/reader/releases/latest";
+  "https://github.com/fazer-ai/audie/releases/latest";

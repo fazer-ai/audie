@@ -1,9 +1,9 @@
 [package]
 name = "fazer-ai-audie"
-version = "0.3.2"
+version = "0.4.0"
 description = "fazer.ai audie"
 authors = ["fazer.ai"]
-repository = "https://github.com/fazer-ai/reader"
+repository = "https://github.com/fazer-ai/audie"
 edition = "2021"
 license = "MIT"
 default-run = "fazer-ai-audie"

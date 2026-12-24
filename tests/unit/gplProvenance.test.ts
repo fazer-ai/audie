@@ -310,7 +310,7 @@ const provenance: Provenance = homebrewProvenance(
   (name) => formula(name, name === "espeak-ng" ? "1.52.0" : "1.3"),
 );
 
-const RELEASE = "https://github.com/fazer-ai/reader/releases/download/v1.0.0";
+const RELEASE = "https://github.com/fazer-ai/audie/releases/download/v1.0.0";
 const PREFIX = "fazer-ai-audie_1.0.0_aarch64-apple-darwin";
 
 describe("source asset names", () => {

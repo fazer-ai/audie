@@ -8,7 +8,7 @@ fazer.ai audie has its own [SemVer](https://semver.org/) line, starting at `0.1.
 
 ## Feed
 
-The app checks `https://github.com/fazer-ai/reader/releases/latest/download/latest.json` and installs only what is signed by the fazer.ai audie updater key (minisign key id `EAAD73EC5CF53D66`, public half in `src-tauri/tauri.conf.json` and pinned by the tests in `src-tauri/src/updates.rs`).
+The app checks `https://github.com/fazer-ai/audie/releases/latest/download/latest.json` and installs only what is signed by the fazer.ai audie updater key (minisign key id `EAAD73EC5CF53D66`, public half in `src-tauri/tauri.conf.json` and pinned by the tests in `src-tauri/src/updates.rs`).
 
 Installed apps fetch the feed and the installers anonymously, without a GitHub token or the browser's login. **While the repository is private, those downloads fail**, so a published release reaches no installed app. The repository stays private until launch and is made public by hand. The "Publish release" workflow refuses to publish while it is private.
 

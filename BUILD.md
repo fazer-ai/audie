@@ -44,7 +44,7 @@ sudo pacman -S base-devel alsa-lib pkgconf openssl vulkan-devel \
 
 ```bash
 # Clone the repository
-git clone https://github.com/fazer-ai/reader.git
+git clone https://github.com/fazer-ai/audie.git
 cd reader
 
 # Install frontend dependencies

@@ -8,7 +8,7 @@ assignees: ""
 
 ## Before You Submit
 
-**Please search [existing issues](https://github.com/fazer-ai/reader/issues) (including closed ones)** to see if this has already been requested or declined.
+**Please search [existing issues](https://github.com/fazer-ai/audie/issues) (including closed ones)** to see if this has already been requested or declined.
 
 ## Problem
 

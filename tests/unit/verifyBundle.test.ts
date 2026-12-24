@@ -89,7 +89,7 @@ function fakeInstaller() {
   }
   writeFileSync(
     join(espeak, "SOURCE.txt"),
-    `Source: https://github.com/fazer-ai/reader/releases/download/v1.0.0/${ASSET}\n`,
+    `Source: https://github.com/fazer-ai/audie/releases/download/v1.0.0/${ASSET}\n`,
   );
   const digest = `sha256:${createHash("sha256").update(sourceBytes).digest("hex")}`;
   writeFileSync(
@@ -202,7 +202,7 @@ describe("verify-bundle", () => {
         (f) =>
           writeFileSync(
             join(f.resources, "espeak-ng/SOURCE.txt"),
-            "Source: https://github.com/fazer-ai/reader/releases/download/v1.0.0/fazer-ai-audie_1.0.0_x86_64-pc-windows-msvc_gpl-sources.tar\n",
+            "Source: https://github.com/fazer-ai/audie/releases/download/v1.0.0/fazer-ai-audie_1.0.0_x86_64-pc-windows-msvc_gpl-sources.tar\n",
           ),
       ],
     ];

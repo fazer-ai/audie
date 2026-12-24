@@ -1,5 +1,5 @@
 //! In-app updates come from fazer.ai audie's own feed: the `latest.json` of
-//! the latest GitHub release of fazer-ai/reader, signed with the fazer.ai
+//! the latest GitHub release of fazer-ai/audie, signed with the fazer.ai
 //! reader updater key. The fork inherited Parrot's feed and public key, and
 //! with them the app would accept and install an upstream Parrot build, so
 //! the tests below pin both the feed and the key.
@@ -69,7 +69,7 @@ pub fn update_install_mode() -> UpdateInstallMode {
 
 /// Where the app looks for updates.
 #[cfg(test)]
-const FEED: &str = "https://github.com/fazer-ai/reader/releases/latest/download/latest.json";
+const FEED: &str = "https://github.com/fazer-ai/audie/releases/latest/download/latest.json";
 
 /// The fazer.ai audie updater public key (minisign key id
 /// EAAD73EC5CF53D66), as `tauri signer generate` writes it.

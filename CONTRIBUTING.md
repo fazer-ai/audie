@@ -35,7 +35,7 @@ Before you begin, ensure you have the following installed:
 3. **Add upstream remote**:
 
    ```bash
-   git remote add upstream git@github.com:fazer-ai/reader.git
+   git remote add upstream git@github.com:fazer-ai/audie.git
    ```
 
 4. **Install dependencies**:
@@ -85,7 +85,7 @@ For more details, see the Architecture section in [README.md](README.md).
 
 ### Before Submitting a Bug Report
 
-1. **Search existing issues** at [github.com/fazer-ai/reader/issues](https://github.com/fazer-ai/reader/issues)
+1. **Search existing issues** at [github.com/fazer-ai/audie/issues](https://github.com/fazer-ai/audie/issues)
 2. **Try the latest release** to see if the issue has been fixed
 3. **Enable debug mode** (`Cmd/Ctrl+Shift+D`) to gather diagnostic information
 
@@ -117,7 +117,7 @@ Feature ideas belong in GitHub Issues. Use the [Feature Request template](.githu
 
 ### Before Suggesting a Feature
 
-1. **Search existing issues** at [github.com/fazer-ai/reader/issues](https://github.com/fazer-ai/reader/issues) (open and closed)
+1. **Search existing issues** at [github.com/fazer-ai/audie/issues](https://github.com/fazer-ai/audie/issues) (open and closed)
 
 ### Submitting a Feature Request
 
@@ -135,10 +135,10 @@ Feature ideas belong in GitHub Issues. Use the [Feature Request template](.githu
 **This is critical:** Before writing any code, please do the following:
 
 1. **Search existing issues and PRs** - Check both open AND closed issues and pull requests. Someone may have already addressed this, or there may be a reason it was closed.
-   - [Open issues](https://github.com/fazer-ai/reader/issues)
-   - [Closed issues](https://github.com/fazer-ai/reader/issues?q=is%3Aissue+is%3Aclosed)
-   - [Open PRs](https://github.com/fazer-ai/reader/pulls)
-   - [Closed PRs](https://github.com/fazer-ai/reader/pulls?q=is%3Apr+is%3Aclosed)
+   - [Open issues](https://github.com/fazer-ai/audie/issues)
+   - [Closed issues](https://github.com/fazer-ai/audie/issues?q=is%3Aissue+is%3Aclosed)
+   - [Open PRs](https://github.com/fazer-ai/audie/pulls)
+   - [Closed PRs](https://github.com/fazer-ai/audie/pulls?q=is%3Apr+is%3Aclosed)
 
 2. **If something was previously closed** - If you want to revisit a closed issue or PR, you need to:
    - Provide a strong argument for why it should be reconsidered
@@ -201,7 +201,7 @@ Community feedback is essential to keeping fazer.ai audie the best it can be for
    ```
 
 7. **Create a Pull Request**:
-   - Go to the [fazer.ai audie repository](https://github.com/fazer-ai/reader)
+   - Go to the [fazer.ai audie repository](https://github.com/fazer-ai/audie)
    - Click "New Pull Request"
    - Select your fork and branch
    - Fill out the PR template completely, including:
@@ -294,7 +294,7 @@ Look for issues labeled `good first issue` or `help wanted` if you're new to the
 
 ## 📞 Getting Help
 
-- **Issues**: File bugs and questions at [GitHub Issues](https://github.com/fazer-ai/reader/issues)
+- **Issues**: File bugs and questions at [GitHub Issues](https://github.com/fazer-ai/audie/issues)
 
 ## 📜 License
 

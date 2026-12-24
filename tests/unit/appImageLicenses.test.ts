@@ -40,7 +40,7 @@ const elf = Buffer.concat([
 ]);
 
 const ASSET =
-  "https://github.com/fazer-ai/reader/releases/download/v1.0.0/fazer-ai-audie_1.0.0_x86_64-unknown-linux-gnu_appimage-sources.tar";
+  "https://github.com/fazer-ai/audie/releases/download/v1.0.0/fazer-ai-audie_1.0.0_x86_64-unknown-linux-gnu_appimage-sources.tar";
 
 /** An AppDir laid out the way linuxdeploy leaves it for the app. */
 function appDir() {

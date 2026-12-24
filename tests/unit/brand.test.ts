@@ -19,9 +19,9 @@ const readText = (path: string): string => {
 
 describe("brand", () => {
   test("About links point at the fazer.ai audie repository", () => {
-    expect(SOURCE_CODE_URL).toBe("https://github.com/fazer-ai/reader");
+    expect(SOURCE_CODE_URL).toBe("https://github.com/fazer-ai/audie");
     expect(THIRD_PARTY_LICENSES_URL).toBe(
-      "https://github.com/fazer-ai/reader#third-party-software",
+      "https://github.com/fazer-ai/audie#third-party-software",
     );
     const readme = readFileSync(join(root, "README.md"), "utf8");
     expect(readme).toContain("\n## Third-party software\n");

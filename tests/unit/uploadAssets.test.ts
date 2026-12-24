@@ -60,7 +60,7 @@ describe("upload-assets", () => {
     writeFileSync(tar, "tar");
     const gh = fakeGitHub([{ id: 7, name: "fazer.ai.audie_1.0.0_amd64.deb" }]);
     await uploadAssets({
-      repo: "fazer-ai/reader",
+      repo: "fazer-ai/audie",
       releaseId: "123",
       files: [deb, tar],
       token: "t",
@@ -69,27 +69,27 @@ describe("upload-assets", () => {
     expect(gh.calls).toEqual([
       {
         method: "GET",
-        url: "https://api.github.com/repos/fazer-ai/reader/releases/123",
+        url: "https://api.github.com/repos/fazer-ai/audie/releases/123",
         body: undefined,
       },
       {
         method: "GET",
-        url: "https://api.github.com/repos/fazer-ai/reader/releases/123/assets?per_page=100",
+        url: "https://api.github.com/repos/fazer-ai/audie/releases/123/assets?per_page=100",
         body: undefined,
       },
       {
         method: "DELETE",
-        url: "https://api.github.com/repos/fazer-ai/reader/releases/assets/7",
+        url: "https://api.github.com/repos/fazer-ai/audie/releases/assets/7",
         body: undefined,
       },
       {
         method: "POST",
-        url: "https://uploads.github.com/repos/fazer-ai/reader/releases/123/assets?name=fazer.ai.audie_1.0.0_amd64.deb",
+        url: "https://uploads.github.com/repos/fazer-ai/audie/releases/123/assets?name=fazer.ai.audie_1.0.0_amd64.deb",
         body: 9,
       },
       {
         method: "POST",
-        url: "https://uploads.github.com/repos/fazer-ai/reader/releases/123/assets?name=fazer-ai-audie_1.0.0_x86_64_gpl-sources.tar",
+        url: "https://uploads.github.com/repos/fazer-ai/audie/releases/123/assets?name=fazer-ai-audie_1.0.0_x86_64_gpl-sources.tar",
         body: 3,
       },
     ]);
@@ -104,7 +104,7 @@ describe("upload-assets", () => {
       const gh = fakeGitHub([]);
       await expect(
         uploadAssets({
-          repo: "fazer-ai/reader",
+          repo: "fazer-ai/audie",
           releaseId: "1",
           files,
           token: "t",
@@ -128,7 +128,7 @@ describe("upload-assets", () => {
         : new Response("boom", { status: 422 })) as typeof fetch;
     await expect(
       uploadAssets({
-        repo: "fazer-ai/reader",
+        repo: "fazer-ai/audie",
         releaseId: "1",
         files: [deb],
         token: "t",
@@ -154,7 +154,7 @@ describe("upload-assets", () => {
       { id: 8, name: "x_appimage-sources-bbbbbbbbbbbb.tar", state: "starter" },
     ]);
     await uploadAssets({
-      repo: "fazer-ai/reader",
+      repo: "fazer-ai/audie",
       releaseId: "1",
       files: [tar, other],
       token: "t",
@@ -187,7 +187,7 @@ describe("upload-assets", () => {
     ]);
     await expect(
       uploadAssets({
-        repo: "fazer-ai/reader",
+        repo: "fazer-ai/audie",
         releaseId: "1",
         files: [tar],
         token: "t",
@@ -210,7 +210,7 @@ describe("upload-assets", () => {
     );
     await expect(
       uploadAssets({
-        repo: "fazer-ai/reader",
+        repo: "fazer-ai/audie",
         releaseId: "1",
         files: [deb],
         token: "t",
@@ -228,7 +228,7 @@ describe("upload-assets", () => {
     const gh = fakeGitHub([], 3);
     await expect(
       uploadAssets({
-        repo: "fazer-ai/reader",
+        repo: "fazer-ai/audie",
         releaseId: "1",
         files: [deb],
         token: "t",
