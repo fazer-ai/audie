@@ -23,6 +23,13 @@
 //! from the capabilities, which the test below then requires. Keep it in
 //! sync with `UPDATES_ENABLED` in `src/lib/updates.ts`.
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use tauri::State;
+
+use crate::managers::tts::TTSManager;
+
 /// Whether in-app updates are available in this build.
 pub const ENABLED: bool = true;
 
@@ -67,6 +74,26 @@ pub fn update_install_mode() -> UpdateInstallMode {
     )
 }
 
+/// Longest an update waits for the voice model to finish loading.
+const MODEL_LOAD_WAIT: Duration = Duration::from_secs(30);
+
+/// Call right before installing a downloaded update: waits for a model that
+/// is still loading and makes the exit that follows safe while the engine is
+/// in use (see [`crate::exit_guard`]).
+#[tauri::command]
+#[specta::specta]
+pub async fn prepare_update_install(tts: State<'_, Arc<TTSManager>>) -> Result<(), String> {
+    let tts = tts.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if !tts.wait_while_model_loads(MODEL_LOAD_WAIT) {
+            log::warn!("Installing the update with the voice model still loading");
+        }
+        crate::exit_guard::skip_static_destructors();
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Where the app looks for updates.
 #[cfg(test)]
 const FEED: &str = "https://github.com/fazer-ai/audie/releases/latest/download/latest.json";
@@ -91,6 +118,22 @@ mod tests {
 
     fn config() -> serde_json::Value {
         serde_json::from_str(CONFIG).unwrap()
+    }
+
+    /// The executable links gtk-layer-shell, and without the dependency the
+    /// app does not open on a Fedora that lacks it. By library name: Fedora
+    /// and openSUSE call the package differently.
+    #[test]
+    fn the_linux_packages_require_gtk_layer_shell() {
+        let linux = config()["bundle"]["linux"].clone();
+        assert_eq!(
+            linux["rpm"]["depends"],
+            serde_json::json!(["libgtk-layer-shell.so.0()(64bit)"])
+        );
+        assert_eq!(
+            linux["deb"]["depends"],
+            serde_json::json!(["libgtk-layer-shell0"])
+        );
     }
 
     /// Parrot's feed and signing key would let the app install an upstream

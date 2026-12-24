@@ -140,7 +140,7 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
         return;
       }
 
-      await update.downloadAndInstall((event) => {
+      await update.download((event) => {
         switch (event.event) {
           case "Started":
             downloadedBytesRef.current = 0;
@@ -159,6 +159,13 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
             break;
         }
       });
+      // On Windows installing ends the app, which must not happen in the
+      // middle of a model load.
+      const prepared = await commands.prepareUpdateInstall();
+      if (prepared.status === "error") {
+        console.error("Failed to prepare the update:", prepared.error);
+      }
+      await update.install();
       await relaunch();
     } catch (error) {
       console.error("Failed to install update:", error);

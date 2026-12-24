@@ -778,6 +778,11 @@ impl TTSManager {
         self.slot.is_loading()
     }
 
+    /// Blocks while the selected model loads. Returns `false` on timeout.
+    pub fn wait_while_model_loads(&self, timeout: Duration) -> bool {
+        self.slot.wait_while_loading(Some(timeout))
+    }
+
     /// Returns all available Kokoro voices in sorted order.
     /// Triggers loading when needed and waits for the load cycle to finish.
     pub fn get_available_voices(&self) -> Result<Vec<String>> {
@@ -3011,7 +3016,7 @@ mod measurements {
     use crate::model_families::{family_for, LoadContext, SpeechEngine};
     use crate::settings::LanguageChoice;
     use crate::text_rules::{apply_text_rules_by_language, TextRules};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     fn env(key: &str) -> String {
         std::env::var(key).unwrap_or_else(|_| panic!("{key} not set"))
@@ -3165,6 +3170,46 @@ mod measurements {
         )
         .unwrap();
         (samples, rate)
+    }
+
+    /// Ends a process at different moments of a model load, as installing an
+    /// update does, and requires a clean exit each time. `EXIT_UNGUARDED=1`
+    /// leaves out the guard, to see the crash it prevents (Windows).
+    #[test]
+    #[ignore]
+    fn exit_while_loading() {
+        let mut failed = Vec::new();
+        for delay in (0..2000).step_by(25) {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact"])
+                .arg("managers::tts::measurements::exit_while_loading_child")
+                .env("EXIT_DELAY_MS", delay.to_string())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            if !status.success() {
+                failed.push((delay, status.to_string()));
+            }
+        }
+        println!("EXIT WHILE LOADING: {} of 80 failed", failed.len());
+        assert!(failed.is_empty(), "{failed:?}");
+    }
+
+    /// The process `exit_while_loading` starts.
+    #[test]
+    #[ignore]
+    fn exit_while_loading_child() {
+        let delay = env("EXIT_DELAY_MS").parse().unwrap();
+        std::thread::spawn(|| loop {
+            let cache = tempfile::tempdir().unwrap();
+            load(cache.path()).warmup();
+        });
+        std::thread::sleep(Duration::from_millis(delay));
+        if std::env::var_os("EXIT_UNGUARDED").is_none() {
+            crate::exit_guard::skip_static_destructors();
+        }
+        std::process::exit(0);
     }
 
     /// Time from the click to the first sound: loading the model (or not)
