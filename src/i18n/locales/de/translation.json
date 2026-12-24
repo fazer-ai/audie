@@ -62,6 +62,9 @@
       "grant": "Berechtigung erteilen",
       "granted": "Erteilt",
       "waiting": "Warten...",
+      "waitingHint": "Aktiviere den Schalter für fazer.ai reader in den Systemeinstellungen unter Datenschutz & Sicherheit > Bedienungshilfen. Danach geht es hier automatisch weiter.",
+      "retryHint": "Der Schalter ist an und nichts passiert? Frage erneut an und aktiviere ihn noch einmal.",
+      "retry": "Erneut anfragen",
       "allGranted": "Alles bereit!",
       "errors": {
         "checkFailed": "Berechtigungsprüfung fehlgeschlagen. Bitte erneut versuchen.",

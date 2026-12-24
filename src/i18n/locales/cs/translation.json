@@ -62,6 +62,9 @@
       "grant": "Udělit oprávnění",
       "granted": "Uděleno",
       "waiting": "Čekání...",
+      "waitingHint": "Zapněte přepínač pro fazer.ai reader v Nastavení systému v části Soukromí a zabezpečení > Zpřístupnění. Tato obrazovka pak bude pokračovat sama.",
+      "retryHint": "Přepínač je zapnutý a nic se nestalo? Požádejte znovu a zapněte ho ještě jednou.",
+      "retry": "Požádat znovu",
       "allGranted": "Vše připraveno!",
       "errors": {
         "checkFailed": "Nepodařilo se zkontrolovat oprávnění. Zkuste to prosím znovu.",

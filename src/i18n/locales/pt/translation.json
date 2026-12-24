@@ -62,6 +62,9 @@
       "grant": "Conceder permissão",
       "granted": "Concedida",
       "waiting": "Aguardando...",
+      "waitingHint": "Ligue a chave do fazer.ai reader nos Ajustes do Sistema, em Privacidade e Segurança > Acessibilidade. Esta tela avança sozinha.",
+      "retryHint": "A chave está ligada e nada aconteceu? Peça de novo e ligue a chave outra vez.",
+      "retry": "Pedir de novo",
       "allGranted": "Tudo pronto!",
       "errors": {
         "checkFailed": "Não foi possível verificar as permissões. Tente novamente.",
@@ -716,7 +719,7 @@
   "accessibility": {
     "permissionsRequired": "Permissões de acessibilidade necessárias",
     "permissionsDescription": "O fazer.ai reader precisa de permissões de acessibilidade para funcionar corretamente.",
-    "openSettings": "Abrir configurações do sistema",
+    "openSettings": "Abrir Ajustes do Sistema",
     "dismiss": "Dispensar"
   },
   "errors": {

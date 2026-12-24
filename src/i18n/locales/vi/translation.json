@@ -62,6 +62,9 @@
       "grant": "Cấp quyền",
       "granted": "Đã cấp",
       "waiting": "Đang chờ...",
+      "waitingHint": "Bật công tắc của fazer.ai reader trong Cài đặt hệ thống, mục Quyền riêng tư & Bảo mật > Trợ năng. Màn hình này sẽ tự chuyển tiếp.",
+      "retryHint": "Công tắc đã bật mà không có gì xảy ra? Hãy yêu cầu lại rồi bật công tắc lần nữa.",
+      "retry": "Yêu cầu lại",
       "allGranted": "Hoàn tất!",
       "errors": {
         "checkFailed": "Không thể kiểm tra quyền. Vui lòng thử lại.",
