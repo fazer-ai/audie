@@ -17,7 +17,7 @@ on:
         required: false
         type: string
       run-id:
-        description: "Build Test run whose Windows artifacts to test. Leave both empty to build the dispatched commit."
+        description: "Build Test run, or earlier run of this workflow, whose Windows artifacts to test. Leave both empty to build the dispatched commit."
         required: false
         type: string
       audio-only:
@@ -113,11 +113,15 @@ jobs:
             echo "$digest  $RUNNER_TEMP/setup/$name" | sha256sum -c -
           elif [ -n "$RUN_ID" ]; then
             workflow="$(gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json workflowName --jq .workflowName)"
-            if [ "$workflow" != "Build Test" ]; then
-              echo "::error::run $RUN_ID is a $workflow run, not Build Test"
-              exit 1
-            fi
-            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "fazer-ai-audie-test-${{ matrix.target }}" -D "$RUNNER_TEMP/artifact"
+            case "$workflow" in
+              "Build Test") prefix="fazer-ai-audie-test" ;;
+              "$GITHUB_WORKFLOW") prefix="fazer-ai-audie-smoke" ;;
+              *)
+                echo "::error::run $RUN_ID is a $workflow run, not Build Test or this workflow"
+                exit 1
+                ;;
+            esac
+            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "$prefix-${{ matrix.target }}" -D "$RUNNER_TEMP/artifact"
           fi
           if [ -z "$VERSION" ]; then
             find "$RUNNER_TEMP/artifact" -name "*-setup.exe" -exec cp {} "$RUNNER_TEMP/setup/" \;
@@ -162,6 +166,71 @@ jobs:
           }
           # Leave the machine clean for the next step.
           Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList "/S", "_?=$dir" -Wait
+
+      # What tauri-plugin-updater runs from the app: passive, restart, update.
+      # It is the installer half of an in-app update. The feed, the download
+      # and the signature are covered by the updater tests.
+      - name: Update the way the app does, with the former app open
+        if: inputs.version == ''
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP "fazer.ai.reader_0.3.1_${{ matrix.arch }}-setup.exe"
+          Start-Process -FilePath $old -ArgumentList "/S" -Wait
+          $formerDir = Join-Path $env:LOCALAPPDATA "fazer.ai reader"
+          $data = Join-Path $env:APPDATA "ai.fazer.reader"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data "kept.txt") "kept"
+          $app = Start-Process -FilePath "$formerDir\fazer-ai-reader.exe" -PassThru
+          Start-Sleep 8
+          if ($app.HasExited) { throw "0.3.1 did not stay open, the check below would prove less" }
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList "/P", "/R", "/UPDATE" -PassThru
+          if (-not $p.WaitForExit(180000)) { throw "the passive update did not finish" }
+          if ($p.ExitCode -ne 0) { throw "update exited with $($p.ExitCode)" }
+          if (Test-Path $formerDir) {
+            Get-ChildItem -Recurse -Force $formerDir | Select-Object -First 50 | ForEach-Object { Write-Output "left: $($_.FullName)" }
+            throw "$formerDir is still there after the update"
+          }
+          if (-not (Test-Path (Join-Path $data "kept.txt"))) { throw "the update removed the app data" }
+          Start-Sleep 8
+          $new = Get-Process -Name "fazer-ai-audie" -ErrorAction SilentlyContinue
+          if (-not $new) { throw "the update did not reopen the app" }
+          if (Get-Process -Name "fazer-ai-reader" -ErrorAction SilentlyContinue) { throw "the former app is still running" }
+          Write-Output "reopened: $($new.Path)"
+          $new | Stop-Process -Force
+          $dir = Join-Path $env:LOCALAPPDATA "fazer.ai audie"
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList "/S", "_?=$dir" -Wait
+
+      - name: Update the MSI from the last release with the former name
+        if: inputs.version == ''
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          function Entries {
+            Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
+              Where-Object { $_.DisplayName -like "fazer.ai *" }
+          }
+          function Install($msi) {
+            $p = Start-Process msiexec -ArgumentList "/i", "`"$msi`"", "/quiet", "/norestart", "/l*v", "`"$env:RUNNER_TEMP\msi.log`"" -Wait -PassThru
+            if ($p.ExitCode -ne 0) {
+              Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 40
+              throw "msiexec exited with $($p.ExitCode) for $msi"
+            }
+          }
+          $name = "fazer.ai.reader_0.3.1_${{ matrix.arch }}_en-US.msi"
+          $old = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -Uri "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v0.3.1/$name" -OutFile $old
+          $new = Get-ChildItem -Recurse (Join-Path $env:RUNNER_TEMP "artifact") -Filter "*.msi" | Select-Object -First 1
+          if (-not $new) { throw "no MSI in the build" }
+          Install $old
+          $before = @(Entries)
+          if ($before.Count -ne 1 -or $before[0].DisplayName -ne "fazer.ai reader") { throw "0.3.1 left: $($before.DisplayName -join ', ')" }
+          Install $new.FullName
+          $after = @(Entries)
+          Write-Output "installed: $($after.DisplayName -join ', ') $($after.DisplayVersion -join ', ')"
+          if ($after.Count -ne 1 -or $after[0].DisplayName -ne "fazer.ai audie") { throw "the update left: $($after.DisplayName -join ', ')" }
+          if (Test-Path "$env:ProgramFiles\fazer.ai reader\fazer-ai-reader.exe") { throw "the former executable is still there" }
+          Start-Process msiexec -ArgumentList "/x", $after[0].PSChildName, "/quiet", "/norestart" -Wait
 
       - name: Install it silently
         shell: pwsh
