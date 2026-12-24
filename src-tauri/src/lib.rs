@@ -156,9 +156,9 @@ fn build_console_filter() -> env_filter::Filter {
 /// says so, so it is never mistaken for an installed release.
 fn app_title() -> &'static str {
     if app_identity::is_dev() {
-        "fazer.ai reader (dev)"
+        "fazer.ai audie (dev)"
     } else {
-        "fazer.ai reader"
+        "fazer.ai audie"
     }
 }
 
@@ -511,7 +511,7 @@ pub fn run() {
                     }),
                     // File logs respect the user's settings (stored in FILE_LOG_LEVEL atomic)
                     Target::new(TargetKind::LogDir {
-                        file_name: Some("fazer-ai-reader".into()),
+                        file_name: Some("fazer-ai-audie".into()),
                     })
                     .filter(|metadata| {
                         let file_level = FILE_LOG_LEVEL.load(Ordering::Relaxed);

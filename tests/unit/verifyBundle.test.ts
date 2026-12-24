@@ -49,7 +49,7 @@ const data = JSON.parse(
   readFileSync(join(root, "licenses/espeak-ng-data/source.json"), "utf8"),
 );
 const dataBytes = Buffer.from("data source archive");
-const ASSET = "fazer-ai-reader_1.0.0_aarch64-apple-darwin_gpl-sources.tar";
+const ASSET = "fazer-ai-audie_1.0.0_aarch64-apple-darwin_gpl-sources.tar";
 const appLicense = readFileSync(join(root, "LICENSE"), "utf8");
 const onnxLicense = readFileSync(
   join(root, "licenses/onnxruntime/1.23.2/LICENSE"),
@@ -71,7 +71,7 @@ function fakeInstaller() {
     },
   );
   // The notices the build generated, and the copy the installer carries.
-  const noticesText = `fazer.ai reader: third-party software notices\n${appLicense}\neSpeak NG data\nMPL-2.0 crates\nONNX Runtime 1.23.2\n${onnxLicense}\nRust crates compiled\n`;
+  const noticesText = `fazer.ai audie: third-party software notices\n${appLicense}\neSpeak NG data\nMPL-2.0 crates\nONNX Runtime 1.23.2\n${onnxLicense}\nRust crates compiled\n`;
   const notices = join(dir, "generated-THIRD-PARTY-NOTICES.txt");
   writeFileSync(notices, noticesText);
   writeFileSync(join(resources, "THIRD-PARTY-NOTICES.txt"), noticesText);
@@ -89,7 +89,7 @@ function fakeInstaller() {
   }
   writeFileSync(
     join(espeak, "SOURCE.txt"),
-    `Source: https://github.com/fazer-ai/reader/releases/download/v1.0.0/${ASSET}\n`,
+    `Source: https://github.com/fazer-ai/audie/releases/download/v1.0.0/${ASSET}\n`,
   );
   const digest = `sha256:${createHash("sha256").update(sourceBytes).digest("hex")}`;
   writeFileSync(
@@ -202,7 +202,7 @@ describe("verify-bundle", () => {
         (f) =>
           writeFileSync(
             join(f.resources, "espeak-ng/SOURCE.txt"),
-            "Source: https://github.com/fazer-ai/reader/releases/download/v1.0.0/fazer-ai-reader_1.0.0_x86_64-pc-windows-msvc_gpl-sources.tar\n",
+            "Source: https://github.com/fazer-ai/audie/releases/download/v1.0.0/fazer-ai-audie_1.0.0_x86_64-pc-windows-msvc_gpl-sources.tar\n",
           ),
       ],
     ];
@@ -250,7 +250,7 @@ describe("verify-bundle", () => {
 
   test("an updater .app.tar.gz is unpacked and verified like the .app", async () => {
     const f = fakeInstaller();
-    const archive = join(f.dir, "fazer.ai reader.app.tar.gz");
+    const archive = join(f.dir, "fazer.ai audie.app.tar.gz");
     const made = Bun.spawnSync([
       "tar",
       "-czf",
@@ -379,25 +379,25 @@ describe("tarExtract", () => {
 
 describe("macOS signature", () => {
   test("the .app, the .dmg and the updater archive are checked", () => {
-    expect(isMacArtifact("bundle/macos/fazer.ai reader.app")).toBe(true);
-    expect(isMacArtifact("bundle/macos/fazer.ai reader.app/")).toBe(true);
-    expect(isMacArtifact("bundle/dmg/fazer.ai reader_0.1.3_aarch64.dmg")).toBe(
+    expect(isMacArtifact("bundle/macos/fazer.ai audie.app")).toBe(true);
+    expect(isMacArtifact("bundle/macos/fazer.ai audie.app/")).toBe(true);
+    expect(isMacArtifact("bundle/dmg/fazer.ai audie_0.1.3_aarch64.dmg")).toBe(
       true,
     );
-    expect(isMacArtifact("bundle/macos/fazer.ai reader.app.tar.gz")).toBe(true);
-    expect(isMacArtifact("fazer.ai.reader_0.1.3_amd64.AppImage")).toBe(false);
-    expect(isMacArtifact("fazer.ai.reader_0.1.3_x64-setup.exe")).toBe(false);
+    expect(isMacArtifact("bundle/macos/fazer.ai audie.app.tar.gz")).toBe(true);
+    expect(isMacArtifact("fazer.ai.audie_0.1.3_amd64.AppImage")).toBe(false);
+    expect(isMacArtifact("fazer.ai.audie_0.1.3_x64-setup.exe")).toBe(false);
   });
 
   test("finds the one .app at the root of a .dmg or an archive", () => {
     const dir = mkdtempSync(join(tmpdir(), "verify-app-"));
     dirs.push(dir);
-    mkdirSync(join(dir, "fazer.ai reader.app", "Contents"), {
+    mkdirSync(join(dir, "fazer.ai audie.app", "Contents"), {
       recursive: true,
     });
     symlinkSync("/Applications", join(dir, "Applications"));
-    expect(findApp(dir)).toBe(join(dir, "fazer.ai reader.app"));
-    const app = join(dir, "fazer.ai reader.app");
+    expect(findApp(dir)).toBe(join(dir, "fazer.ai audie.app"));
+    const app = join(dir, "fazer.ai audie.app");
     expect(findApp(app)).toBe(app);
     mkdirSync(join(dir, "other.app"));
     expect(findApp(dir)).toBeNull();
@@ -409,30 +409,30 @@ describe("macOS signature", () => {
     const dir = mkdtempSync(join(tmpdir(), "verify-app-"));
     dirs.push(dir);
     const staging = join(dir, "staging");
-    mkdirSync(join(staging, "fazer.ai reader.app", "Contents"), {
+    mkdirSync(join(staging, "fazer.ai audie.app", "Contents"), {
       recursive: true,
     });
-    const archive = join(dir, "fazer.ai reader.app.tar.gz");
+    const archive = join(dir, "fazer.ai audie.app.tar.gz");
     const pack = (...members: string[]) =>
       expect(
         Bun.spawnSync(["tar", "-czf", archive, "-C", staging, ...members])
           .exitCode,
       ).toBe(0);
-    pack("fazer.ai reader.app");
+    pack("fazer.ai audie.app");
     const one = unpack(archive);
     dirs.push(one.dir);
-    expect(macApp(archive, one.dir)).toBe(join(one.dir, "fazer.ai reader.app"));
+    expect(macApp(archive, one.dir)).toBe(join(one.dir, "fazer.ai audie.app"));
     mkdirSync(join(staging, "extra", "Contents", "Resources"), {
       recursive: true,
     });
-    pack("fazer.ai reader.app", "extra");
+    pack("fazer.ai audie.app", "extra");
     const two = unpack(archive);
     dirs.push(two.dir);
     expect(() => macApp(archive, two.dir)).toThrow(/must hold only the .app/);
     // A .dmg links /Applications next to the app.
     symlinkSync("/Applications", join(staging, "Applications"));
-    expect(macApp("fazer.ai reader.dmg", staging)).toBe(
-      join(staging, "fazer.ai reader.app"),
+    expect(macApp("fazer.ai audie.dmg", staging)).toBe(
+      join(staging, "fazer.ai audie.app"),
     );
   });
 
@@ -526,20 +526,20 @@ describe("macOS signature", () => {
   test("a bundle the signature does not seal is refused", () => {
     const calls: string[][] = [];
     expect(() =>
-      checkMacSignature("x/fazer.ai reader.app", (cmd) => {
+      checkMacSignature("x/fazer.ai audie.app", (cmd) => {
         calls.push(cmd);
         return {
           exitCode: 1,
           stderr:
-            "x/fazer.ai reader.app: code has no resources but signature indicates they must be present\n",
+            "x/fazer.ai audie.app: code has no resources but signature indicates they must be present\n",
         };
       }),
     ).toThrow(/code has no resources but signature indicates/);
     expect(calls).toEqual([
-      ["codesign", "--verify", "--deep", "--strict", "x/fazer.ai reader.app"],
+      ["codesign", "--verify", "--deep", "--strict", "x/fazer.ai audie.app"],
     ]);
     expect(() =>
-      checkMacSignature("x/fazer.ai reader.app", () => ({
+      checkMacSignature("x/fazer.ai audie.app", () => ({
         exitCode: 0,
         stderr: "",
       })),
@@ -549,7 +549,7 @@ describe("macOS signature", () => {
 
 describe("libraries loaded through @rpath", () => {
   const otool = [
-    "x/fazer-ai-reader:",
+    "x/fazer-ai-audie:",
     "\t@rpath/libonnxruntime.1.23.2.dylib (compatibility version 0.0.0, current version 1.23.2)",
     "\t/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit (compatibility version 45.0.0)",
     "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)",
@@ -591,7 +591,7 @@ describe("libraries loaded through @rpath", () => {
     const app = mkdtempSync(join(tmpdir(), "verify-rpath-"));
     dirs.push(app);
     mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
-    writeFileSync(join(app, "Contents", "MacOS", "fazer-ai-reader"), "");
+    writeFileSync(join(app, "Contents", "MacOS", "fazer-ai-audie"), "");
     let rpath: string | null = "@executable_path/../Frameworks";
     let libArch = "x86_64";
     const tools = {
@@ -600,7 +600,7 @@ describe("libraries loaded through @rpath", () => {
       archs: (file: string) => (file.endsWith(".dylib") ? libArch : "x86_64"),
     };
     expect(() => checkRpathLibraries(app, tools)).toThrow(
-      "fazer-ai-reader loads @rpath/libonnxruntime.1.23.2.dylib, which none of its run paths (@executable_path/../Frameworks) holds",
+      "fazer-ai-audie loads @rpath/libonnxruntime.1.23.2.dylib, which none of its run paths (@executable_path/../Frameworks) holds",
     );
     mkdirSync(join(app, "Contents", "Frameworks"));
     writeFileSync(
@@ -611,7 +611,7 @@ describe("libraries loaded through @rpath", () => {
     // An Apple Silicon library in the Intel app does not load.
     libArch = "arm64";
     expect(() => checkRpathLibraries(app, tools)).toThrow(
-      "libonnxruntime.1.23.2.dylib is arm64, but fazer-ai-reader is x86_64",
+      "libonnxruntime.1.23.2.dylib is arm64, but fazer-ai-audie is x86_64",
     );
     libArch = "x86_64";
     // The library is there, but the executable has no run path to it.
@@ -652,11 +652,11 @@ describe("minimum macOS", () => {
     mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
     // Mach-O 64-bit magic, then anything.
     const macho = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]);
-    writeFileSync(join(app, "Contents", "MacOS", "fazer-ai-reader"), macho);
+    writeFileSync(join(app, "Contents", "MacOS", "fazer-ai-audie"), macho);
     writeFileSync(join(espeak, "espeak-ng"), macho);
     writeFileSync(join(espeak, "phontab"), "not a binary");
     const minos: Record<string, string> = {
-      "fazer-ai-reader": "11.0",
+      "fazer-ai-audie": "11.0",
       "espeak-ng": "26.0",
     };
     const tools = {
@@ -666,11 +666,11 @@ describe("minimum macOS", () => {
       imports: () => "_malloc\n",
     };
     expect(() => checkMinimumMacos(app, tools)).toThrow(
-      "fazer-ai-reader needs macOS 11.0, espeak-ng needs macOS 26.0, the app promises 10.13 (LSMinimumSystemVersion)",
+      "fazer-ai-audie needs macOS 11.0, espeak-ng needs macOS 26.0, the app promises 10.13 (LSMinimumSystemVersion)",
     );
     minos["espeak-ng"] = "10.9";
     expect(() => checkMinimumMacos(app, tools)).toThrow(
-      "fazer-ai-reader needs macOS 11.0, the app promises 10.13 (LSMinimumSystemVersion)",
+      "fazer-ai-audie needs macOS 11.0, the app promises 10.13 (LSMinimumSystemVersion)",
     );
     tools.minimum = () => "13.0";
     expect(() => checkMinimumMacos(app, tools)).not.toThrow();
@@ -700,14 +700,14 @@ describe("minimum macOS", () => {
     dirs.push(app);
     mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
     const macho = new Uint8Array([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]);
-    writeFileSync(join(app, "Contents", "MacOS", "fazer-ai-reader"), macho);
+    writeFileSync(join(app, "Contents", "MacOS", "fazer-ai-audie"), macho);
     const tools = {
       minimum: () => "13.0",
       loadCommands: () => commands("13.0"),
       imports: () => "_malloc\n__ZNSt3__18to_charsEPcS0_d\n",
     };
     expect(() => checkMinimumMacos(app, tools)).toThrow(
-      "fazer-ai-reader imports floating point std::to_chars, which needs macOS 13.3, the app promises 13.0 (LSMinimumSystemVersion)",
+      "fazer-ai-audie imports floating point std::to_chars, which needs macOS 13.3, the app promises 13.0 (LSMinimumSystemVersion)",
     );
     tools.minimum = () => "13.4";
     expect(() => checkMinimumMacos(app, tools)).not.toThrow();

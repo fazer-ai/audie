@@ -40,7 +40,7 @@ const elf = Buffer.concat([
 ]);
 
 const ASSET =
-  "https://github.com/fazer-ai/reader/releases/download/v1.0.0/fazer-ai-reader_1.0.0_x86_64-unknown-linux-gnu_appimage-sources.tar";
+  "https://github.com/fazer-ai/audie/releases/download/v1.0.0/fazer-ai-audie_1.0.0_x86_64-unknown-linux-gnu_appimage-sources.tar";
 
 /** An AppDir laid out the way linuxdeploy leaves it for the app. */
 function appDir() {
@@ -48,9 +48,9 @@ function appDir() {
   put(join(dir, "AppRun"), "#!/bin/bash\n");
   put(join(dir, "AppRun.wrapped"), elf);
   put(join(dir, "apprun-hooks/linuxdeploy-plugin-gtk.sh"), "export X=1\n");
-  put(join(dir, "fazer.ai reader.desktop"), "[Desktop Entry]\n");
-  put(join(dir, "usr/bin/fazer-ai-reader"), elf);
-  put(join(dir, "usr/lib/fazer.ai reader/resources/espeak-ng/espeak-ng"), elf);
+  put(join(dir, "fazer.ai audie.desktop"), "[Desktop Entry]\n");
+  put(join(dir, "usr/bin/fazer-ai-audie"), elf);
+  put(join(dir, "usr/lib/fazer.ai audie/resources/espeak-ng/espeak-ng"), elf);
   put(join(dir, "usr/lib/libgstreamer-1.0.so.0"), elf);
   put(join(dir, "usr/lib/gstreamer-1.0/libgstplayback.so"), elf);
   put(join(dir, "usr/lib/libwebkit2gtk-4.1.so.0"), elf);
@@ -117,12 +117,12 @@ const dpkgS = [
 
 describe("AppImage inventory", () => {
   test("classifies the app's own files, linuxdeploy's and the packaged libraries", () => {
-    const main = "fazer-ai-reader";
-    expect(classify("usr/bin/fazer-ai-reader", main)).toBe("own");
+    const main = "fazer-ai-audie";
+    expect(classify("usr/bin/fazer-ai-audie", main)).toBe("own");
     expect(
-      classify("usr/lib/fazer.ai reader/resources/espeak-ng/espeak-ng", main),
+      classify("usr/lib/fazer.ai audie/resources/espeak-ng/espeak-ng", main),
     ).toBe("own");
-    expect(classify("fazer.ai reader.desktop", main)).toBe("own");
+    expect(classify("fazer.ai audie.desktop", main)).toBe("own");
     expect(classify(`${NOTICES_DIR}/LIBRARIES.txt`, main)).toBe("own");
     expect(classify("AppRun.wrapped", main)).toBe("linuxdeploy");
     expect(classify("apprun-hooks/linuxdeploy-plugin-gtk.sh", main)).toBe(
@@ -156,7 +156,7 @@ describe("AppImage inventory", () => {
     const dir = appDir();
     const inv = appImageInventory(
       dir,
-      { mainBinary: "fazer-ai-reader", assetUrl: ASSET },
+      { mainBinary: "fazer-ai-audie", assetUrl: ASSET },
       fakeRun(dpkgS),
     );
     const byPkg = Object.fromEntries(
@@ -187,7 +187,7 @@ describe("AppImage inventory", () => {
     expect(() =>
       appImageInventory(
         dir,
-        { mainBinary: "fazer-ai-reader", assetUrl: ASSET },
+        { mainBinary: "fazer-ai-audie", assetUrl: ASSET },
         fakeRun(dpkgS),
       ),
     ).toThrow(/libmystery\.so\.1/);
@@ -197,7 +197,7 @@ describe("AppImage inventory", () => {
     const dir = appDir();
     const inv = appImageInventory(
       dir,
-      { mainBinary: "fazer-ai-reader", assetUrl: ASSET },
+      { mainBinary: "fazer-ai-audie", assetUrl: ASSET },
       fakeRun(dpkgS),
     );
     writeAppImageNotices(dir, inv, { sysRoot: sysRoot() });
@@ -218,7 +218,7 @@ describe("AppImage inventory", () => {
 
     const sources = join(
       tempDir(),
-      "fazer-ai-reader_1.0.0_x86_64-unknown-linux-gnu_appimage-sources.tar",
+      "fazer-ai-audie_1.0.0_x86_64-unknown-linux-gnu_appimage-sources.tar",
     );
     mkdirSync(sources);
     for (const c of inv.provenance.components)
@@ -248,7 +248,7 @@ describe("AppImage inventory", () => {
     const dir = appDir();
     const inv = appImageInventory(
       dir,
-      { mainBinary: "fazer-ai-reader", assetUrl: ASSET },
+      { mainBinary: "fazer-ai-audie", assetUrl: ASSET },
       fakeRun(dpkgS),
     );
     writeAppImageNotices(dir, inv, { sysRoot: sysRoot() });
@@ -264,7 +264,7 @@ describe("AppImage inventory", () => {
     const dir = appDir();
     const inv = appImageInventory(
       dir,
-      { mainBinary: "fazer-ai-reader", assetUrl: ASSET },
+      { mainBinary: "fazer-ai-audie", assetUrl: ASSET },
       fakeRun(dpkgS),
     );
     const root = sysRoot();

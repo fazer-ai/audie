@@ -276,7 +276,7 @@ pub fn detect(repo: &HfRepo) -> anyhow::Result<Vec<ModelInfo>> {
     }
     let supported: Vec<_> = FAMILIES.iter().map(|f| f.layout()).collect();
     anyhow::bail!(
-        "{} has no model fazer.ai reader can run. Supported: {}.",
+        "{} has no model fazer.ai audie can run. Supported: {}.",
         repo.id,
         supported.join(" and ")
     )

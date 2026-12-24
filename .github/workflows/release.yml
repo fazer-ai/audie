@@ -192,7 +192,7 @@ jobs:
       sign-binaries: true
       require-updater-key: true
       require-macos-signing: true
-      asset-prefix: "fazer-ai-reader"
+      asset-prefix: "fazer-ai-audie"
       upload-artifacts: false
       release-id: ${{ needs.create-release.outputs.release-id }}
     secrets: inherit

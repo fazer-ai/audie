@@ -62,7 +62,10 @@ jobs:
           uname -m
           mkdir -p "$RUNNER_TEMP/dmg"
           if [ -n "$VERSION" ]; then
-            name="fazer.ai.reader_${VERSION}_${{ matrix.dmg-arch }}.dmg"
+            # The app was called fazer.ai reader up to 0.3.2.
+            product="fazer.ai.audie"
+            case "$VERSION" in 0.[0-2].* | 0.3.[0-2]) product="fazer.ai.reader" ;; esac
+            name="${product}_${VERSION}_${{ matrix.dmg-arch }}.dmg"
             curl -fsSL --proto '=https' -o "$RUNNER_TEMP/dmg/$name" \
               "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$name"
             # The digest GitHub records for the asset.
@@ -75,7 +78,7 @@ jobs:
               echo "::error::run $RUN_ID is a $workflow run, not Build Test"
               exit 1
             fi
-            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "fazer-ai-reader-test-${{ matrix.target }}" -D "$RUNNER_TEMP/artifact"
+            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "fazer-ai-audie-test-${{ matrix.target }}" -D "$RUNNER_TEMP/artifact"
             find "$RUNNER_TEMP/artifact" -name "*.dmg" -exec cp {} "$RUNNER_TEMP/dmg/" \;
           else
             echo "::error::give a version or a run-id"

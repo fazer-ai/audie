@@ -54,7 +54,7 @@
     },
     "permissions": {
       "title": "Autorisations requises",
-      "description": "fazer.ai reader a besoin de quelques autorisations pour fonctionner correctement.",
+      "description": "fazer.ai audie a besoin de quelques autorisations pour fonctionner correctement.",
       "accessibility": {
         "title": "Accès à l'accessibilité",
         "description": "Nécessaire pour coller du texte dans vos applications."
@@ -62,7 +62,7 @@
       "grant": "Accorder l'autorisation",
       "granted": "Accordé",
       "waiting": "En attente...",
-      "waitingHint": "Activez l'interrupteur de fazer.ai reader dans Réglages Système, sous Confidentialité et sécurité > Accessibilité. Cet écran avance tout seul.",
+      "waitingHint": "Activez l'interrupteur de fazer.ai audie dans Réglages Système, sous Confidentialité et sécurité > Accessibilité. Cet écran avance tout seul.",
       "retryHint": "L'interrupteur est activé et rien ne se passe ? Refaites la demande, puis activez-le à nouveau.",
       "retry": "Redemander",
       "allGranted": "Tout est prêt !",
@@ -113,7 +113,7 @@
     "general": {
       "title": "Général",
       "shortcut": {
-        "title": "Raccourcis fazer.ai reader",
+        "title": "Raccourcis fazer.ai audie",
         "description": "Configurer les raccourcis clavier pour la synthèse vocale",
         "loading": "Chargement des raccourcis...",
         "none": "Aucun raccourci configuré",
@@ -157,7 +157,7 @@
       },
       "inPlace": {
         "title": "Surligner dans l'app d'origine",
-        "description": "Sur Mac, surligne le mot lu directement sur le texte que vous avez sélectionné, dans l'app où il se trouve. Quand cette app ne le permet pas, le texte s'affiche dans la superposition. Dans Chrome et les navigateurs similaires, ainsi que dans les apps basées sur Electron, fazer.ai reader active le mode d’accessibilité du navigateur pendant la lecture, ce qui peut ralentir les pages lourdes."
+        "description": "Sur Mac, surligne le mot lu directement sur le texte que vous avez sélectionné, dans l'app où il se trouve. Quand cette app ne le permet pas, le texte s'affiche dans la superposition. Dans Chrome et les navigateurs similaires, ainsi que dans les apps basées sur Electron, fazer.ai audie active le mode d’accessibilité du navigateur pendant la lecture, ce qui peut ralentir les pages lourdes."
       },
       "highlightStyle": {
         "title": "Style du surlignage",
@@ -232,7 +232,7 @@
         "extraJsonHint": "Optional. JSON object added to every request, for options specific to the server.",
         "timeout": "Timeout (seconds)",
         "responseFormat": "Audio format",
-        "responseFormatHint": "With PCM, playback starts while the audio is still arriving. If the server does not support it, fazer.ai reader switches to WAV on its own.",
+        "responseFormatHint": "With PCM, playback starts while the audio is still arriving. If the server does not support it, fazer.ai audie switches to WAV on its own.",
         "formatPcm": "PCM (streaming)",
         "formatWav": "WAV (whole file)",
         "pcmSampleRate": "PCM sample rate (Hz)",
@@ -262,7 +262,7 @@
           "typedKeyOriginChanged": "The key you typed was for {{origin}}. Type it again to use it with this server.",
           "typedKeyBeforeUrl": "The key was typed before a valid address. Type it again after filling in the address."
         },
-        "keyCleanupPending": "An old key is still in the system credential store. fazer.ai reader tries to delete it again every time this screen opens.",
+        "keyCleanupPending": "An old key is still in the system credential store. fazer.ai audie tries to delete it again every time this screen opens.",
         "backend": {
           "requiredBaseUrl": "Fill in the base URL.",
           "requiredModel": "Fill in the model.",
@@ -338,9 +338,9 @@
         "browserHint": "Subscribing and managing open in your browser.",
         "callback": {
           "title": "All set",
-          "message": "Your fazer.ai account is connected. You can go back to fazer.ai reader.",
+          "message": "Your fazer.ai account is connected. You can go back to fazer.ai audie.",
           "failedTitle": "Could not connect",
-          "failedMessage": "Your fazer.ai account was not connected. Go back to fazer.ai reader to try again."
+          "failedMessage": "Your fazer.ai account was not connected. Go back to fazer.ai audie to try again."
         },
         "errors": {
           "offline": "Can't reach fazer.ai. Check your internet connection and try again.",
@@ -394,7 +394,7 @@
     },
     "preprocess": {
       "title": "LLM preprocessing",
-      "intro": "Before reading a passage aloud, fazer.ai reader can ask a language model to rewrite it the way it should be spoken: numbers, currency, dates, acronyms, links and markdown become plain words. If the model is slow or fails, the passage is read as it is.",
+      "intro": "Before reading a passage aloud, fazer.ai audie can ask a language model to rewrite it the way it should be spoken: numbers, currency, dates, acronyms, links and markdown become plain words. If the model is slow or fails, the passage is read as it is.",
       "enabled": "Preprocess with an LLM",
       "enabledDescription": "Rewrite each passage with the configured model before it is read aloud.",
       "privacyNote": "While this is on, the text you select is sent to the server configured below. Use a local server if the text must not leave this computer.",
@@ -433,7 +433,7 @@
       "retry": "Try again",
       "cache": {
         "title": "Preprocessing cache",
-        "description": "Passages the model already rewrote are kept on this computer. When you read the same text again, fazer.ai reader uses them instead of calling the model.",
+        "description": "Passages the model already rewrote are kept on this computer. When you read the same text again, fazer.ai audie uses them instead of calling the model.",
         "enabled": "Keep rewritten passages",
         "enabledDescription": "Reuses rewrites from earlier reads. Entries older than 30 days are deleted, and the cache stays under 50 MB.",
         "size": "Current size: {{size}}",
@@ -509,11 +509,11 @@
       },
       "autostart": {
         "label": "Lancer au démarrage",
-        "description": "Démarrer automatiquement fazer.ai reader lorsque vous vous connectez à votre ordinateur."
+        "description": "Démarrer automatiquement fazer.ai audie lorsque vous vous connectez à votre ordinateur."
       },
       "showTrayIcon": {
         "label": "Afficher l'icône de la barre",
-        "description": "Afficher l'icône de fazer.ai reader dans la barre système."
+        "description": "Afficher l'icône de fazer.ai audie dans la barre système."
       },
       "overlay": {
         "title": "Position de la fenêtre de lecture",
@@ -564,7 +564,7 @@
       },
       "updateChecks": {
         "label": "Vérifier les mises à jour",
-        "description": "Vérifier automatiquement les nouvelles versions de fazer.ai reader"
+        "description": "Vérifier automatiquement les nouvelles versions de fazer.ai audie"
       },
       "soundTheme": {
         "label": "Thème sonore",
@@ -601,11 +601,11 @@
       "title": "À propos",
       "version": {
         "title": "Version",
-        "description": "Version actuelle de fazer.ai reader"
+        "description": "Version actuelle de fazer.ai audie"
       },
       "appDataDirectory": {
         "title": "Emplacement des données de l'application",
-        "description": "Emplacement où fazer.ai reader stocke ses données"
+        "description": "Emplacement où fazer.ai audie stocke ses données"
       },
       "sourceCode": {
         "title": "Code source",
@@ -614,20 +614,20 @@
       },
       "licenses": {
         "title": "Licences",
-        "description": "fazer.ai reader est distribué sous licence MIT. Il inclut eSpeak NG et pcaudiolib (GPL-3.0-or-later) et télécharge le modèle de voix Kokoro (Apache-2.0).",
+        "description": "fazer.ai audie est distribué sous licence MIT. Il inclut eSpeak NG et pcaudiolib (GPL-3.0-or-later) et télécharge le modèle de voix Kokoro (Apache-2.0).",
         "button": "Voir les licences"
       },
       "supportDevelopment": {
         "title": "Soutenir le développement",
-        "description": "Aidez-nous à continuer à construire fazer.ai reader",
+        "description": "Aidez-nous à continuer à construire fazer.ai audie",
         "button": "Faire un don"
       },
       "acknowledgments": {
         "title": "Remerciements",
         "parrot": {
           "title": "Parrot",
-          "description": "The project fazer.ai reader was forked from",
-          "details": "fazer.ai reader is a fork of Parrot by Rishi Khare, released under the MIT License. Thanks for the read-aloud app this one is built on."
+          "description": "The project fazer.ai audie was forked from",
+          "details": "fazer.ai audie is a fork of Parrot by Rishi Khare, released under the MIT License. Thanks for the read-aloud app this one is built on."
         },
         "handy": {
           "title": "Handy",
@@ -718,7 +718,7 @@
   },
   "accessibility": {
     "permissionsRequired": "Autorisations d'accessibilité requises",
-    "permissionsDescription": "fazer.ai reader a besoin des autorisations d'accessibilité pour fonctionner correctement.",
+    "permissionsDescription": "fazer.ai audie a besoin des autorisations d'accessibilité pour fonctionner correctement.",
     "openSettings": "Ouvrir les Préférences Système",
     "dismiss": "Ignorer"
   },
@@ -729,11 +729,11 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "Une partie dont l'app a besoin pour lire à voix haute est manquante. Réinstallez fazer.ai reader pour la restaurer."
+    "speechEngineMissing": "Une partie dont l'app a besoin pour lire à voix haute est manquante. Réinstallez fazer.ai audie pour la restaurer."
   },
   "appLanguage": {
     "title": "Langue de l'application",
-    "description": "Changer la langue de l'interface de fazer.ai reader"
+    "description": "Changer la langue de l'interface de fazer.ai audie"
   },
   "overlay": {
     "speaking": "Lecture en cours...",

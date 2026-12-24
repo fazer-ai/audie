@@ -84,7 +84,7 @@ const TIMELINE = {
 
 const ENTRY = {
   id: 1,
-  file_name: "fazer-ai-reader-1-2-3.wav",
+  file_name: "fazer-ai-audie-1-2-3.wav",
   timestamp: 1766150000,
   saved: false,
   title: "Entry",

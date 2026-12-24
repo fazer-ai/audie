@@ -34,7 +34,8 @@ pub const FORMAT_VERSION: u32 = 1;
 
 const ENTRY_EXT: &str = "entry";
 const TMP_EXT: &str = "tmp";
-/// First line of an entry file.
+/// First line of an entry file. It keeps the app's first name, so entries
+/// written before the rename are still read.
 const MAGIC: &str = "fazer.ai-reader-preprocess-cache";
 /// Eviction trims the cache to this fraction of its limit, so it does not
 /// run again on the very next write.

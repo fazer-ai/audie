@@ -54,7 +54,7 @@
     },
     "permissions": {
       "title": "Permissões necessárias",
-      "description": "O fazer.ai reader precisa de algumas permissões para funcionar corretamente.",
+      "description": "O fazer.ai audie precisa de algumas permissões para funcionar corretamente.",
       "accessibility": {
         "title": "Acesso de acessibilidade",
         "description": "Necessário para ler o texto selecionado nos seus aplicativos."
@@ -62,7 +62,7 @@
       "grant": "Conceder permissão",
       "granted": "Concedida",
       "waiting": "Aguardando...",
-      "waitingHint": "Ligue a chave do fazer.ai reader nos Ajustes do Sistema, em Privacidade e Segurança > Acessibilidade. Esta tela avança sozinha.",
+      "waitingHint": "Ligue a chave do fazer.ai audie nos Ajustes do Sistema, em Privacidade e Segurança > Acessibilidade. Esta tela avança sozinha.",
       "retryHint": "A chave está ligada e nada aconteceu? Peça de novo e ligue a chave outra vez.",
       "retry": "Pedir de novo",
       "allGranted": "Tudo pronto!",
@@ -113,7 +113,7 @@
     "general": {
       "title": "Geral",
       "shortcut": {
-        "title": "Atalhos do fazer.ai reader",
+        "title": "Atalhos do fazer.ai audie",
         "description": "Configure os atalhos de teclado da leitura em voz alta",
         "loading": "Carregando atalhos...",
         "none": "Nenhum atalho configurado",
@@ -157,7 +157,7 @@
       },
       "inPlace": {
         "title": "Destacar no app de origem",
-        "description": "No Mac, destaca a palavra lida direto sobre o texto que você selecionou, no app em que ele está. Quando o app não permite, o texto aparece na sobreposição. No Chrome e em navegadores parecidos, e em apps feitos com Electron, o fazer.ai reader liga o modo de acessibilidade do navegador durante a leitura, o que pode deixar páginas pesadas mais lentas."
+        "description": "No Mac, destaca a palavra lida direto sobre o texto que você selecionou, no app em que ele está. Quando o app não permite, o texto aparece na sobreposição. No Chrome e em navegadores parecidos, e em apps feitos com Electron, o fazer.ai audie liga o modo de acessibilidade do navegador durante a leitura, o que pode deixar páginas pesadas mais lentas."
       },
       "highlightStyle": {
         "title": "Estilo do destaque",
@@ -232,7 +232,7 @@
         "extraJsonHint": "Opcional. Objeto JSON adicionado a cada requisição, para opções específicas do servidor.",
         "timeout": "Tempo limite (segundos)",
         "responseFormat": "Formato do áudio",
-        "responseFormatHint": "Com PCM, a reprodução começa enquanto o áudio ainda está chegando. Se o servidor não aceitar, o fazer.ai reader passa para WAV sozinho.",
+        "responseFormatHint": "Com PCM, a reprodução começa enquanto o áudio ainda está chegando. Se o servidor não aceitar, o fazer.ai audie passa para WAV sozinho.",
         "formatPcm": "PCM (streaming)",
         "formatWav": "WAV (arquivo inteiro)",
         "pcmSampleRate": "Taxa de amostragem do PCM (Hz)",
@@ -262,7 +262,7 @@
           "typedKeyOriginChanged": "A chave digitada era para {{origin}}. Digite de novo para usar neste servidor.",
           "typedKeyBeforeUrl": "A chave foi digitada antes de um endereço válido. Digite de novo depois de preencher o endereço."
         },
-        "keyCleanupPending": "Uma chave antiga ainda está no cofre de senhas do sistema. O fazer.ai reader tenta apagá-la de novo sempre que esta tela abre.",
+        "keyCleanupPending": "Uma chave antiga ainda está no cofre de senhas do sistema. O fazer.ai audie tenta apagá-la de novo sempre que esta tela abre.",
         "backend": {
           "requiredBaseUrl": "Preencha a URL base.",
           "requiredModel": "Preencha o modelo.",
@@ -338,9 +338,9 @@
         "browserHint": "Assinar e gerenciar abrem no navegador.",
         "callback": {
           "title": "Tudo certo",
-          "message": "Sua conta da fazer.ai está conectada. Pode voltar ao fazer.ai reader.",
+          "message": "Sua conta da fazer.ai está conectada. Pode voltar ao fazer.ai audie.",
           "failedTitle": "Não foi possível conectar",
-          "failedMessage": "A conta da fazer.ai não foi conectada. Volte ao fazer.ai reader para tentar de novo."
+          "failedMessage": "A conta da fazer.ai não foi conectada. Volte ao fazer.ai audie para tentar de novo."
         },
         "errors": {
           "offline": "Sem conexão com a fazer.ai. Confira a internet e tente de novo.",
@@ -394,7 +394,7 @@
     },
     "preprocess": {
       "title": "Pré-processamento com LLM",
-      "intro": "Antes de ler um trecho em voz alta, o fazer.ai reader pode pedir a um modelo de linguagem que reescreva o texto do jeito que ele deve ser falado: números, valores em dinheiro, datas, siglas, links e markdown viram palavras. Se o modelo demorar ou falhar, o trecho é lido como está.",
+      "intro": "Antes de ler um trecho em voz alta, o fazer.ai audie pode pedir a um modelo de linguagem que reescreva o texto do jeito que ele deve ser falado: números, valores em dinheiro, datas, siglas, links e markdown viram palavras. Se o modelo demorar ou falhar, o trecho é lido como está.",
       "enabled": "Pré-processar com LLM",
       "enabledDescription": "Reescreve cada trecho com o modelo configurado antes da leitura.",
       "privacyNote": "Com o recurso ligado, o texto que você seleciona é enviado ao servidor configurado abaixo. Use um servidor local se o texto não puder sair deste computador.",
@@ -433,7 +433,7 @@
       "retry": "Tentar de novo",
       "cache": {
         "title": "Cache do pré-processamento",
-        "description": "Os trechos que o modelo já reescreveu ficam guardados neste computador. Quando você lê o mesmo texto de novo, o fazer.ai reader usa o que está guardado e não chama o modelo outra vez.",
+        "description": "Os trechos que o modelo já reescreveu ficam guardados neste computador. Quando você lê o mesmo texto de novo, o fazer.ai audie usa o que está guardado e não chama o modelo outra vez.",
         "enabled": "Guardar trechos reescritos",
         "enabledDescription": "Reaproveita as reescritas de leituras anteriores. O que tem mais de 30 dias é apagado, e o cache não passa de 50 MB.",
         "size": "Tamanho atual: {{size}}",
@@ -509,11 +509,11 @@
       },
       "autostart": {
         "label": "Iniciar com o sistema",
-        "description": "Iniciar automaticamente o fazer.ai reader quando você fizer login no seu computador."
+        "description": "Iniciar automaticamente o fazer.ai audie quando você fizer login no seu computador."
       },
       "showTrayIcon": {
         "label": "Mostrar ícone na bandeja",
-        "description": "Exibir o ícone do fazer.ai reader na bandeja do sistema."
+        "description": "Exibir o ícone do fazer.ai audie na bandeja do sistema."
       },
       "overlay": {
         "title": "Posição da sobreposição",
@@ -564,7 +564,7 @@
       },
       "updateChecks": {
         "label": "Verificar atualizações",
-        "description": "Verificar automaticamente novas versões do fazer.ai reader"
+        "description": "Verificar automaticamente novas versões do fazer.ai audie"
       },
       "soundTheme": {
         "label": "Tema de som",
@@ -601,11 +601,11 @@
       "title": "Sobre",
       "version": {
         "title": "Versão",
-        "description": "Versão atual do fazer.ai reader"
+        "description": "Versão atual do fazer.ai audie"
       },
       "appDataDirectory": {
         "title": "Pasta de dados do app",
-        "description": "Local onde o fazer.ai reader armazena seus dados"
+        "description": "Local onde o fazer.ai audie armazena seus dados"
       },
       "sourceCode": {
         "title": "Código-fonte",
@@ -614,20 +614,20 @@
       },
       "licenses": {
         "title": "Licenças",
-        "description": "O fazer.ai reader é distribuído sob a licença MIT. Ele inclui o eSpeak NG e o pcaudiolib (GPL-3.0-or-later) e baixa o modelo de voz Kokoro (Apache-2.0).",
+        "description": "O fazer.ai audie é distribuído sob a licença MIT. Ele inclui o eSpeak NG e o pcaudiolib (GPL-3.0-or-later) e baixa o modelo de voz Kokoro (Apache-2.0).",
         "button": "Ver licenças"
       },
       "supportDevelopment": {
         "title": "Apoie o desenvolvimento",
-        "description": "Ajude-nos a continuar construindo o fazer.ai reader",
+        "description": "Ajude-nos a continuar construindo o fazer.ai audie",
         "button": "Doar"
       },
       "acknowledgments": {
         "title": "Agradecimentos",
         "parrot": {
           "title": "Parrot",
-          "description": "O projeto do qual o fazer.ai reader derivou",
-          "details": "O fazer.ai reader é um fork do Parrot, de Rishi Khare, distribuído sob a licença MIT. Obrigado pelo app de leitura em voz alta sobre o qual este foi construído."
+          "description": "O projeto do qual o fazer.ai audie derivou",
+          "details": "O fazer.ai audie é um fork do Parrot, de Rishi Khare, distribuído sob a licença MIT. Obrigado pelo app de leitura em voz alta sobre o qual este foi construído."
         },
         "handy": {
           "title": "Handy",
@@ -718,7 +718,7 @@
   },
   "accessibility": {
     "permissionsRequired": "Permissões de acessibilidade necessárias",
-    "permissionsDescription": "O fazer.ai reader precisa de permissões de acessibilidade para funcionar corretamente.",
+    "permissionsDescription": "O fazer.ai audie precisa de permissões de acessibilidade para funcionar corretamente.",
     "openSettings": "Abrir Ajustes do Sistema",
     "dismiss": "Dispensar"
   },
@@ -729,11 +729,11 @@
     "loadAppDirectory": "Não foi possível carregar a pasta do app",
     "loadLogDirectory": "Não foi possível carregar a pasta de logs",
     "modelRetired": "Esta voz não funciona mais: a OpenAI desligou o {{model}} em {{date}}. Escolha outro serviço em Modelos.",
-    "speechEngineMissing": "Está faltando uma parte que o app usa para ler em voz alta. Reinstale o fazer.ai reader para recuperá-la."
+    "speechEngineMissing": "Está faltando uma parte que o app usa para ler em voz alta. Reinstale o fazer.ai audie para recuperá-la."
   },
   "appLanguage": {
     "title": "Idioma do app",
-    "description": "Alterar o idioma da interface do fazer.ai reader"
+    "description": "Alterar o idioma da interface do fazer.ai audie"
   },
   "overlay": {
     "speaking": "Falando...",

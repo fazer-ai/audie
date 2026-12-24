@@ -54,7 +54,7 @@
     },
     "permissions": {
       "title": "需要权限",
-      "description": "fazer.ai reader 需要一些权限才能正常工作。",
+      "description": "fazer.ai audie 需要一些权限才能正常工作。",
       "accessibility": {
         "title": "辅助功能访问",
         "description": "需要将转录文本输入到您的应用程序中。"
@@ -62,7 +62,7 @@
       "grant": "授予权限",
       "granted": "已授予",
       "waiting": "等待中...",
-      "waitingHint": "请在系统设置的“隐私与安全性”>“辅助功能”中打开 fazer.ai reader 的开关。此页面会自动继续。",
+      "waitingHint": "请在系统设置的“隐私与安全性”>“辅助功能”中打开 fazer.ai audie 的开关。此页面会自动继续。",
       "retryHint": "开关已打开但没有反应？请重新请求，然后再次打开开关。",
       "retry": "重新请求",
       "allGranted": "全部完成！",
@@ -113,7 +113,7 @@
     "general": {
       "title": "通用",
       "shortcut": {
-        "title": "fazer.ai reader 快捷键",
+        "title": "fazer.ai audie 快捷键",
         "description": "配置启动语音转文字录制的键盘快捷键",
         "loading": "加载快捷键中...",
         "none": "未配置快捷键",
@@ -157,7 +157,7 @@
       },
       "inPlace": {
         "title": "在原应用中高亮",
-        "description": "在 Mac 上，直接在你选中的文字上、在其所在的应用中高亮正在朗读的词。如果该应用不支持，文字会改为显示在悬浮窗中。在 Chrome 等类似浏览器以及基于 Electron 的应用中，fazer.ai reader 会在朗读期间开启浏览器的辅助功能模式，这可能会让较重的网页变慢。"
+        "description": "在 Mac 上，直接在你选中的文字上、在其所在的应用中高亮正在朗读的词。如果该应用不支持，文字会改为显示在悬浮窗中。在 Chrome 等类似浏览器以及基于 Electron 的应用中，fazer.ai audie 会在朗读期间开启浏览器的辅助功能模式，这可能会让较重的网页变慢。"
       },
       "highlightStyle": {
         "title": "高亮样式",
@@ -232,7 +232,7 @@
         "extraJsonHint": "Optional. JSON object added to every request, for options specific to the server.",
         "timeout": "Timeout (seconds)",
         "responseFormat": "Audio format",
-        "responseFormatHint": "With PCM, playback starts while the audio is still arriving. If the server does not support it, fazer.ai reader switches to WAV on its own.",
+        "responseFormatHint": "With PCM, playback starts while the audio is still arriving. If the server does not support it, fazer.ai audie switches to WAV on its own.",
         "formatPcm": "PCM (streaming)",
         "formatWav": "WAV (whole file)",
         "pcmSampleRate": "PCM sample rate (Hz)",
@@ -262,7 +262,7 @@
           "typedKeyOriginChanged": "The key you typed was for {{origin}}. Type it again to use it with this server.",
           "typedKeyBeforeUrl": "The key was typed before a valid address. Type it again after filling in the address."
         },
-        "keyCleanupPending": "An old key is still in the system credential store. fazer.ai reader tries to delete it again every time this screen opens.",
+        "keyCleanupPending": "An old key is still in the system credential store. fazer.ai audie tries to delete it again every time this screen opens.",
         "backend": {
           "requiredBaseUrl": "Fill in the base URL.",
           "requiredModel": "Fill in the model.",
@@ -338,9 +338,9 @@
         "browserHint": "Subscribing and managing open in your browser.",
         "callback": {
           "title": "All set",
-          "message": "Your fazer.ai account is connected. You can go back to fazer.ai reader.",
+          "message": "Your fazer.ai account is connected. You can go back to fazer.ai audie.",
           "failedTitle": "Could not connect",
-          "failedMessage": "Your fazer.ai account was not connected. Go back to fazer.ai reader to try again."
+          "failedMessage": "Your fazer.ai account was not connected. Go back to fazer.ai audie to try again."
         },
         "errors": {
           "offline": "Can't reach fazer.ai. Check your internet connection and try again.",
@@ -394,7 +394,7 @@
     },
     "preprocess": {
       "title": "LLM preprocessing",
-      "intro": "Before reading a passage aloud, fazer.ai reader can ask a language model to rewrite it the way it should be spoken: numbers, currency, dates, acronyms, links and markdown become plain words. If the model is slow or fails, the passage is read as it is.",
+      "intro": "Before reading a passage aloud, fazer.ai audie can ask a language model to rewrite it the way it should be spoken: numbers, currency, dates, acronyms, links and markdown become plain words. If the model is slow or fails, the passage is read as it is.",
       "enabled": "Preprocess with an LLM",
       "enabledDescription": "Rewrite each passage with the configured model before it is read aloud.",
       "privacyNote": "While this is on, the text you select is sent to the server configured below. Use a local server if the text must not leave this computer.",
@@ -433,7 +433,7 @@
       "retry": "Try again",
       "cache": {
         "title": "Preprocessing cache",
-        "description": "Passages the model already rewrote are kept on this computer. When you read the same text again, fazer.ai reader uses them instead of calling the model.",
+        "description": "Passages the model already rewrote are kept on this computer. When you read the same text again, fazer.ai audie uses them instead of calling the model.",
         "enabled": "Keep rewritten passages",
         "enabledDescription": "Reuses rewrites from earlier reads. Entries older than 30 days are deleted, and the cache stays under 50 MB.",
         "size": "Current size: {{size}}",
@@ -509,11 +509,11 @@
       },
       "autostart": {
         "label": "开机启动",
-        "description": "登录计算机时自动启动 fazer.ai reader。"
+        "description": "登录计算机时自动启动 fazer.ai audie。"
       },
       "showTrayIcon": {
         "label": "显示托盘图标",
-        "description": "在系统托盘中显示 fazer.ai reader 图标。"
+        "description": "在系统托盘中显示 fazer.ai audie 图标。"
       },
       "overlay": {
         "title": "悬浮窗位置",
@@ -564,7 +564,7 @@
       },
       "updateChecks": {
         "label": "检查更新",
-        "description": "自动检查 fazer.ai reader 的新版本"
+        "description": "自动检查 fazer.ai audie 的新版本"
       },
       "soundTheme": {
         "label": "声音主题",
@@ -601,11 +601,11 @@
       "title": "关于",
       "version": {
         "title": "版本",
-        "description": "fazer.ai reader 的当前版本"
+        "description": "fazer.ai audie 的当前版本"
       },
       "appDataDirectory": {
         "title": "应用数据目录",
-        "description": "fazer.ai reader 存储数据的位置"
+        "description": "fazer.ai audie 存储数据的位置"
       },
       "sourceCode": {
         "title": "源代码",
@@ -614,20 +614,20 @@
       },
       "licenses": {
         "title": "许可证",
-        "description": "fazer.ai reader 采用 MIT 许可证发布。它附带 eSpeak NG 和 pcaudiolib (GPL-3.0-or-later)，并会下载 Kokoro 语音模型 (Apache-2.0)。",
+        "description": "fazer.ai audie 采用 MIT 许可证发布。它附带 eSpeak NG 和 pcaudiolib (GPL-3.0-or-later)，并会下载 Kokoro 语音模型 (Apache-2.0)。",
         "button": "查看许可证"
       },
       "supportDevelopment": {
         "title": "支持开发",
-        "description": "帮助我们继续开发 fazer.ai reader",
+        "description": "帮助我们继续开发 fazer.ai audie",
         "button": "捐赠"
       },
       "acknowledgments": {
         "title": "致谢",
         "parrot": {
           "title": "Parrot",
-          "description": "The project fazer.ai reader was forked from",
-          "details": "fazer.ai reader is a fork of Parrot by Rishi Khare, released under the MIT License. Thanks for the read-aloud app this one is built on."
+          "description": "The project fazer.ai audie was forked from",
+          "details": "fazer.ai audie is a fork of Parrot by Rishi Khare, released under the MIT License. Thanks for the read-aloud app this one is built on."
         },
         "handy": {
           "title": "Handy",
@@ -718,7 +718,7 @@
   },
   "accessibility": {
     "permissionsRequired": "需要辅助功能权限",
-    "permissionsDescription": "fazer.ai reader 需要辅助功能权限才能输入转录的文字。",
+    "permissionsDescription": "fazer.ai audie 需要辅助功能权限才能输入转录的文字。",
     "openSettings": "打开系统设置",
     "dismiss": "关闭"
   },
@@ -729,11 +729,11 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "缺少应用朗读所需的组件。请重新安装 fazer.ai reader 以恢复。"
+    "speechEngineMissing": "缺少应用朗读所需的组件。请重新安装 fazer.ai audie 以恢复。"
   },
   "appLanguage": {
     "title": "应用语言",
-    "description": "更改 fazer.ai reader 界面的语言"
+    "description": "更改 fazer.ai audie 界面的语言"
   },
   "overlay": {
     "speaking": "Speaking...",

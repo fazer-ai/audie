@@ -1,12 +1,12 @@
 [package]
-name = "fazer-ai-reader"
-version = "0.3.2"
-description = "fazer.ai reader"
+name = "fazer-ai-audie"
+version = "0.4.0"
+description = "fazer.ai audie"
 authors = ["fazer.ai"]
-repository = "https://github.com/fazer-ai/reader"
+repository = "https://github.com/fazer-ai/audie"
 edition = "2021"
 license = "MIT"
-default-run = "fazer-ai-reader"
+default-run = "fazer-ai-audie"
 
 # tts-rs is vendored here; a workspace member so CI runs its tests against
 # this lockfile (`cargo test -p tts-rs --features kokoro`).
@@ -22,7 +22,7 @@ incremental = true # Compile your binary in smaller steps.
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "fazer_ai_reader_lib"
+name = "fazer_ai_audie_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 # [[bin]]
@@ -98,6 +98,9 @@ libc = "0.2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2.7.0"
+# The crate behind tauri-plugin-autostart, to remove the login item of the
+# app's former name (app_identity.rs).
+auto-launch = "0.6.1"
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = "2.14.1"

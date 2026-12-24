@@ -19,7 +19,7 @@ fn history_file_name(now: DateTime<Utc>) -> String {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     format!(
-        "fazer-ai-reader-{}-{:09}-{}.wav",
+        "fazer-ai-audie-{}-{:09}-{}.wav",
         now.timestamp(),
         now.timestamp_subsec_nanos(),
         seq
@@ -859,7 +859,7 @@ mod tests {
         assert_ne!(first, second);
         for name in [&first, &second] {
             assert!(
-                name.starts_with(&format!("fazer-ai-reader-{}-", now.timestamp())),
+                name.starts_with(&format!("fazer-ai-audie-{}-", now.timestamp())),
                 "{name}"
             );
             assert!(name.ends_with(".wav"), "{name}");
@@ -1130,8 +1130,8 @@ mod tests {
     #[test]
     fn only_plain_wav_names_have_a_timeline() {
         assert_eq!(
-            timeline_file_name("fazer-ai-reader-1-2-3.wav").as_deref(),
-            Some("fazer-ai-reader-1-2-3.timeline.json")
+            timeline_file_name("fazer-ai-audie-1-2-3.wav").as_deref(),
+            Some("fazer-ai-audie-1-2-3.timeline.json")
         );
         for name in [
             "../outside.wav",

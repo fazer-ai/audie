@@ -20,7 +20,7 @@ describe("readError for a missing espeak-ng", () => {
       en.errors.speechEngineMissing,
       pt.errors.speechEngineMissing,
     ]) {
-      expect(text).toContain("fazer.ai reader");
+      expect(text).toContain("fazer.ai audie");
       expect(text).not.toMatch(/brew|apt-get|espeak/i);
     }
   });

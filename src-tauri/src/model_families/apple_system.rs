@@ -629,7 +629,7 @@ pub mod macos {
         // SAFETY: NSObject has no subclassing requirements, and this class
         // does not implement Drop.
         #[unsafe(super(NSObject))]
-        #[name = "FazerAiReaderSpeechEnd"]
+        #[name = "FazerAiAudieSpeechEnd"]
         #[ivars = Arc<Feed>]
         struct SpeechEnd;
 

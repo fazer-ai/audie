@@ -21,10 +21,10 @@ fn main() {
     };
     let text: &'static str = match std::env::var("MAC_VOICE_TEXT") {
         Ok(text) => Box::leak(text.into_boxed_str()),
-        Err(_) => "Olá, tudo bem? Esta é a voz do Mac lendo pelo fazer.ai reader.",
+        Err(_) => "Olá, tudo bem? Esta é a voz do Mac lendo pelo fazer.ai audie.",
     };
     assert!(
-        fazer_ai_reader_lib::mac_voice_probe(lang, text, true).is_err(),
+        fazer_ai_audie_lib::mac_voice_probe(lang, text, true).is_err(),
         "a read on the main thread must refuse, not wait on itself"
     );
 
@@ -84,12 +84,12 @@ fn read(
     lang: &'static str,
     text: &'static str,
     markers: bool,
-) -> Option<fazer_ai_reader_lib::MacVoiceProbe> {
+) -> Option<fazer_ai_audie_lib::MacVoiceProbe> {
     use objc2_foundation::{NSDate, NSRunLoop};
     use std::time::{Duration, Instant};
 
     let worker =
-        std::thread::spawn(move || fazer_ai_reader_lib::mac_voice_probe(lang, text, markers));
+        std::thread::spawn(move || fazer_ai_audie_lib::mac_voice_probe(lang, text, markers));
     let deadline = Instant::now() + Duration::from_secs(60);
     while !worker.is_finished() {
         assert!(Instant::now() < deadline, "the Mac voice did not finish");
@@ -108,7 +108,7 @@ fn read(
 /// The engine contract: words inside the text, in order of text and of
 /// time, inside the audio, at the read's rate, with no end.
 #[cfg(target_os = "macos")]
-fn check_words(probe: &fazer_ai_reader_lib::MacVoiceProbe, text: &str) {
+fn check_words(probe: &fazer_ai_audie_lib::MacVoiceProbe, text: &str) {
     let mut previous: Option<(usize, u64)> = None;
     for word in &probe.words {
         assert!(word.text.end <= text.len() && word.text.start < word.text.end);

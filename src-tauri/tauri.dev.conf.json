@@ -1,5 +1,5 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "fazer.ai reader dev",
+  "productName": "fazer.ai audie dev",
   "identifier": "ai.fazer.reader.dev"
 }

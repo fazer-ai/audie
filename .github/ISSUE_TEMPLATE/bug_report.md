@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Create a report to help us improve fazer.ai reader
+about: Create a report to help us improve fazer.ai audie
 title: "[BUG] "
 labels: ["bug"]
 assignees: ""
@@ -8,7 +8,7 @@ assignees: ""
 
 ## Before You Submit
 
-**Please search [existing issues](https://github.com/fazer-ai/reader/issues) to avoid duplicates.** Your bug may already be reported!
+**Please search [existing issues](https://github.com/fazer-ai/audie/issues) to avoid duplicates.** Your bug may already be reported!
 
 ## Bug Description
 

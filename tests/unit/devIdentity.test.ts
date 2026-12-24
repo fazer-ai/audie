@@ -20,7 +20,7 @@ describe("dev app identity", () => {
 
   test("the release identifier and product name are unchanged", () => {
     expect(release.identifier).toBe("ai.fazer.reader");
-    expect(release.productName).toBe("fazer.ai reader");
+    expect(release.productName).toBe("fazer.ai audie");
   });
 
   test("the dev overlay changes only the identifier and the product name", () => {

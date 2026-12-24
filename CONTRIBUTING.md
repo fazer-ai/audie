@@ -1,10 +1,10 @@
-# Contributing to fazer.ai reader
+# Contributing to fazer.ai audie
 
-Thank you for your interest in contributing to fazer.ai reader! This guide will help you get started with contributing to this open source text-to-speech application.
+Thank you for your interest in contributing to fazer.ai audie! This guide will help you get started with contributing to this open source text-to-speech application.
 
 ## 📖 Philosophy
 
-fazer.ai reader aims to be the most forkable text-to-speech app. The goal is to create both a useful tool and a foundation for others to build upon—a well-patterned, simple codebase that serves the community. We prioritize:
+fazer.ai audie aims to be the most forkable text-to-speech app. The goal is to create both a useful tool and a foundation for others to build upon—a well-patterned, simple codebase that serves the community. We prioritize:
 
 - **Simplicity**: Clear, maintainable code over clever solutions
 - **Extensibility**: Make it easy for others to fork and customize
@@ -28,14 +28,14 @@ Before you begin, ensure you have the following installed:
 2. **Clone your fork**:
 
    ```bash
-   git clone git@github.com:YOUR_USERNAME/reader.git
-   cd reader
+   git clone git@github.com:YOUR_USERNAME/audie.git
+   cd audie
    ```
 
 3. **Add upstream remote**:
 
    ```bash
-   git remote add upstream git@github.com:fazer-ai/reader.git
+   git remote add upstream git@github.com:fazer-ai/audie.git
    ```
 
 4. **Install dependencies**:
@@ -53,13 +53,13 @@ Before you begin, ensure you have the following installed:
 
 The dev app has its own identifier (`ai.fazer.reader.dev`), data folder, keychain entries and default shortcuts, so it runs next to an installed release without touching it. See [BUILD.md](BUILD.md#the-dev-app-runs-apart-from-an-installed-release).
 
-No model download is required for development. On first launch, fazer.ai reader prompts you to download the TTS model (~115 MB) in the app.
+No model download is required for development. On first launch, fazer.ai audie prompts you to download the TTS model (~115 MB) in the app.
 
 For detailed platform-specific setup instructions, see [BUILD.md](BUILD.md).
 
 ### Understanding the Codebase
 
-fazer.ai reader follows a clean architecture pattern:
+fazer.ai audie follows a clean architecture pattern:
 
 **Backend (Rust - `src-tauri/src/`):**
 
@@ -85,7 +85,7 @@ For more details, see the Architecture section in [README.md](README.md).
 
 ### Before Submitting a Bug Report
 
-1. **Search existing issues** at [github.com/fazer-ai/reader/issues](https://github.com/fazer-ai/reader/issues)
+1. **Search existing issues** at [github.com/fazer-ai/audie/issues](https://github.com/fazer-ai/audie/issues)
 2. **Try the latest release** to see if the issue has been fixed
 3. **Enable debug mode** (`Cmd/Ctrl+Shift+D`) to gather diagnostic information
 
@@ -117,7 +117,7 @@ Feature ideas belong in GitHub Issues. Use the [Feature Request template](.githu
 
 ### Before Suggesting a Feature
 
-1. **Search existing issues** at [github.com/fazer-ai/reader/issues](https://github.com/fazer-ai/reader/issues) (open and closed)
+1. **Search existing issues** at [github.com/fazer-ai/audie/issues](https://github.com/fazer-ai/audie/issues) (open and closed)
 
 ### Submitting a Feature Request
 
@@ -126,7 +126,7 @@ Feature ideas belong in GitHub Issues. Use the [Feature Request template](.githu
    - The problem you're trying to solve
    - Your proposed solution
    - Any alternatives you've considered
-   - How it fits with fazer.ai reader's philosophy
+   - How it fits with fazer.ai audie's philosophy
 
 ## 🔧 Making Code Contributions
 
@@ -135,18 +135,18 @@ Feature ideas belong in GitHub Issues. Use the [Feature Request template](.githu
 **This is critical:** Before writing any code, please do the following:
 
 1. **Search existing issues and PRs** - Check both open AND closed issues and pull requests. Someone may have already addressed this, or there may be a reason it was closed.
-   - [Open issues](https://github.com/fazer-ai/reader/issues)
-   - [Closed issues](https://github.com/fazer-ai/reader/issues?q=is%3Aissue+is%3Aclosed)
-   - [Open PRs](https://github.com/fazer-ai/reader/pulls)
-   - [Closed PRs](https://github.com/fazer-ai/reader/pulls?q=is%3Apr+is%3Aclosed)
+   - [Open issues](https://github.com/fazer-ai/audie/issues)
+   - [Closed issues](https://github.com/fazer-ai/audie/issues?q=is%3Aissue+is%3Aclosed)
+   - [Open PRs](https://github.com/fazer-ai/audie/pulls)
+   - [Closed PRs](https://github.com/fazer-ai/audie/pulls?q=is%3Apr+is%3Aclosed)
 
 2. **If something was previously closed** - If you want to revisit a closed issue or PR, you need to:
    - Provide a strong argument for why it should be reconsidered
    - Link to the original issue or PR in your description
 
-3. **Get community feedback for features** - PRs that build on an existing issue are **much more likely to be merged**. Open or link an issue first. This helps keep fazer.ai reader focused without becoming bloated.
+3. **Get community feedback for features** - PRs that build on an existing issue are **much more likely to be merged**. Open or link an issue first. This helps keep fazer.ai audie focused without becoming bloated.
 
-Community feedback is essential to keeping fazer.ai reader the best it can be for everyone. It helps prioritize what matters most and prevents feature creep.
+Community feedback is essential to keeping fazer.ai audie the best it can be for everyone. It helps prioritize what matters most and prevents feature creep.
 
 ### Development Workflow
 
@@ -201,7 +201,7 @@ Community feedback is essential to keeping fazer.ai reader the best it can be fo
    ```
 
 7. **Create a Pull Request**:
-   - Go to the [fazer.ai reader repository](https://github.com/fazer-ai/reader)
+   - Go to the [fazer.ai audie repository](https://github.com/fazer-ai/audie)
    - Click "New Pull Request"
    - Select your fork and branch
    - Fill out the PR template completely, including:
@@ -294,15 +294,15 @@ Look for issues labeled `good first issue` or `help wanted` if you're new to the
 
 ## 📞 Getting Help
 
-- **Issues**: File bugs and questions at [GitHub Issues](https://github.com/fazer-ai/reader/issues)
+- **Issues**: File bugs and questions at [GitHub Issues](https://github.com/fazer-ai/audie/issues)
 
 ## 📜 License
 
-By contributing to fazer.ai reader, you agree that your contributions will be licensed under the MIT License. See [LICENSE](LICENSE) for details.
+By contributing to fazer.ai audie, you agree that your contributions will be licensed under the MIT License. See [LICENSE](LICENSE) for details.
 
 ---
 
-**Thank you for contributing to fazer.ai reader!** Your efforts help make private, on-device text-to-speech more accessible and extensible for everyone.
+**Thank you for contributing to fazer.ai audie!** Your efforts help make private, on-device text-to-speech more accessible and extensible for everyone.
 
 ## Adding a TTS model family
 

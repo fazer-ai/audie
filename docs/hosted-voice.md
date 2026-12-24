@@ -15,7 +15,7 @@ PKCE with a loopback redirect (RFC 8252), the flow the gateway implements:
 Why this flow and not the others:
 
 - **No password in the app.** The person signs in on the gateway's page in their own browser, with whatever that page offers (password manager, social login, 2FA). The app never sees a password.
-- **No deep link.** A custom URL scheme (`fazer-ai-reader://`) needs registering with each operating system, differs on Linux by desktop environment and package format, and any other app can register the same scheme and receive the code. A loopback listener needs nothing installed, and PKCE ties the code to the app that asked for it.
+- **No deep link.** A custom URL scheme (`fazer-ai-audie://`) needs registering with each operating system, differs on Linux by desktop environment and package format, and any other app can register the same scheme and receive the code. A loopback listener needs nothing installed, and PKCE ties the code to the app that asked for it.
 - **Not the device code flow.** The gateway does not implement it, and it would add a code to type for no gain on a desktop with a browser.
 
 The sign-in waits up to 10 minutes (the code's lifetime on the gateway). **Cancel** on the screen, or a new sign-in, stops it. Once the code is exchanged, the app's window comes to the front.

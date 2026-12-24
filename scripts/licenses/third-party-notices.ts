@@ -238,7 +238,7 @@ export function generate(target: string): string {
     throw new Error(`cargo metadata failed: ${metadataRun.stderr.toString()}`);
   }
   const metadata: Metadata = JSON.parse(metadataRun.stdout.toString());
-  const crates = shippedCrates(metadata, "fazer-ai-reader");
+  const crates = shippedCrates(metadata, "fazer-ai-audie");
 
   const unlicensed = crates.filter(
     (c) =>
@@ -284,12 +284,12 @@ export function generate(target: string): string {
   const mpl = crates.filter((c) => isMpl(c.license));
   const npm = shippedNpm(root);
   const out = [
-    "fazer.ai reader: third-party software notices",
+    "fazer.ai audie: third-party software notices",
     "",
-    `Generated for ${target}. The fazer.ai reader source code is under the MIT`,
+    `Generated for ${target}. The fazer.ai audie source code is under the MIT`,
     "License, reproduced in full below. This file lists the software compiled",
     "or bundled into this build and reproduces its license and notice texts.",
-    section("fazer.ai reader, Parrot and Handy (MIT License)"),
+    section("fazer.ai audie, Parrot and Handy (MIT License)"),
     readFileSync(join(root, "LICENSE"), "utf8"),
     "eSpeak NG and pcaudiolib (GPL-3.0-or-later) ship as a separate program in",
     "resources/espeak-ng, with their license texts and exact source in",

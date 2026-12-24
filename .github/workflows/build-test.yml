@@ -43,6 +43,6 @@ jobs:
       # even if the branch moves while a job waits for a runner.
       ref: ${{ github.sha }}
       sign-binaries: false
-      asset-prefix: "fazer-ai-reader-test"
+      asset-prefix: "fazer-ai-audie-test"
       upload-artifacts: true
       is-debug-build: ${{ contains(matrix.args, '--debug') }}

@@ -310,8 +310,8 @@ const provenance: Provenance = homebrewProvenance(
   (name) => formula(name, name === "espeak-ng" ? "1.52.0" : "1.3"),
 );
 
-const RELEASE = "https://github.com/fazer-ai/reader/releases/download/v1.0.0";
-const PREFIX = "fazer-ai-reader_1.0.0_aarch64-apple-darwin";
+const RELEASE = "https://github.com/fazer-ai/audie/releases/download/v1.0.0";
+const PREFIX = "fazer-ai-audie_1.0.0_aarch64-apple-darwin";
 
 describe("source asset names", () => {
   // A sources directory as fetch-gpl-sources.ts leaves it.
@@ -336,7 +336,7 @@ describe("source asset names", () => {
     const one = named(sourcesDir("1.52.0"));
     const two = named(sourcesDir("1.52.0"));
     expect(one.name).toMatch(
-      /^fazer-ai-reader_1\.0\.0_aarch64-apple-darwin_gpl-sources-[0-9a-f]{12}\.tar$/,
+      /^fazer-ai-audie_1\.0\.0_aarch64-apple-darwin_gpl-sources-[0-9a-f]{12}\.tar$/,
     );
     expect(two.name).toBe(one.name);
     expect(readFileSync(two.path).equals(readFileSync(one.path))).toBe(true);
@@ -650,7 +650,7 @@ describe("build.yml", () => {
   test("the GPL sources become a release asset named after the build", () => {
     const names = step("Name the source assets");
     expect(names).toContain(
-      "SOURCE_ASSET_PREFIX=fazer-ai-reader_${VERSION}_${TARGET}",
+      "SOURCE_ASSET_PREFIX=fazer-ai-audie_${VERSION}_${TARGET}",
     );
     expect(names).toContain("releases/download/v${VERSION}");
     const collect = step("Collect GPL sources");

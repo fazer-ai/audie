@@ -11,9 +11,9 @@ fn main() {
 
     // Release smoke test: read one sentence headlessly and exit
     // (src-tauri/src/smoke.rs).
-    if let Some(code) = fazer_ai_reader_lib::smoke::from_env() {
+    if let Some(code) = fazer_ai_audie_lib::smoke::from_env() {
         std::process::exit(code);
     }
 
-    fazer_ai_reader_lib::run()
+    fazer_ai_audie_lib::run()
 }

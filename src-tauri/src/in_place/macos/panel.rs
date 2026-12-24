@@ -51,7 +51,7 @@ define_class!(
     // thread, and this class does not implement Drop.
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "FazerAiReaderMarkerText"]
+    #[name = "FazerAiAudieMarkerText"]
     #[ivars = RefCell<Option<Ink>>]
     struct MarkerText;
 

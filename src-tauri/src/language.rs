@@ -951,7 +951,7 @@ mod tests {
             "",
             "   ",
             "Oi. Hello there, my friend! Tudo bem? Yes, I am fine, thank you very much.\nE você?",
-            "Versão 2.0 do fazer.ai reader. Read the release notes before you update.",
+            "Versão 2.0 do fazer.ai audie. Read the release notes before you update.",
             "Ela disse \"I will be there at nine o'clock\" e desligou.",
         ] {
             let joined: String = segments(text, &PT_EN).into_iter().map(|s| s.text).collect();

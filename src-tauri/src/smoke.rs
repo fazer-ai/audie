@@ -21,7 +21,7 @@ use crate::model_families::EngineWord;
 
 pub const FLAG: &str = "--smoke-synthesize";
 pub const DEFAULT_VOICE: &str = "pf_dora";
-pub const DEFAULT_TEXT: &str = "Teste de leitura do fazer.ai reader.";
+pub const DEFAULT_TEXT: &str = "Teste de leitura do fazer.ai audie.";
 
 #[derive(Debug)]
 pub struct SmokeArgs {
@@ -78,7 +78,7 @@ pub fn bundled_espeak(exe: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
     #[cfg(target_os = "macos")]
     let roots = [dir.join("../Resources/resources")];
     #[cfg(target_os = "linux")]
-    let roots = [dir.join("../lib/fazer.ai reader/resources")];
+    let roots = [dir.join("../lib/fazer.ai audie/resources")];
     #[cfg(windows)]
     let roots = [dir.join("resources")];
     let bin_name = if cfg!(windows) {
@@ -441,19 +441,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("smoke-layout-{}", std::process::id()));
         #[cfg(target_os = "macos")]
         let (exe, res) = {
-            let app = dir.join("fazer.ai reader.app/Contents");
+            let app = dir.join("fazer.ai audie.app/Contents");
             (
-                app.join("MacOS/fazer-ai-reader"),
+                app.join("MacOS/fazer-ai-audie"),
                 app.join("Resources/resources"),
             )
         };
         #[cfg(target_os = "linux")]
         let (exe, res) = (
-            dir.join("usr/bin/fazer-ai-reader"),
-            dir.join("usr/lib/fazer.ai reader/resources"),
+            dir.join("usr/bin/fazer-ai-audie"),
+            dir.join("usr/lib/fazer.ai audie/resources"),
         );
         #[cfg(windows)]
-        let (exe, res) = (dir.join("fazer-ai-reader.exe"), dir.join("resources"));
+        let (exe, res) = (dir.join("fazer-ai-audie.exe"), dir.join("resources"));
         std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
         std::fs::create_dir_all(res.join("espeak-ng")).unwrap();
         std::fs::create_dir_all(res.join("espeak-ng-data")).unwrap();

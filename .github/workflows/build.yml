@@ -29,7 +29,7 @@ on:
       asset-prefix:
         required: false
         type: string
-        default: "fazer-ai-reader"
+        default: "fazer-ai-audie"
       upload-artifacts:
         required: false
         type: boolean
@@ -123,7 +123,7 @@ jobs:
           TARGET="${{ inputs.target }}"
           if [ -z "$TARGET" ]; then TARGET="${{ inputs.platform }}"; fi
           {
-            echo "SOURCE_ASSET_PREFIX=fazer-ai-reader_${VERSION}_${TARGET}"
+            echo "SOURCE_ASSET_PREFIX=fazer-ai-audie_${VERSION}_${TARGET}"
             echo "RELEASE_DOWNLOAD=https://github.com/${{ github.repository }}/releases/download/v${VERSION}"
           } >> "$GITHUB_ENV"
 
@@ -290,7 +290,7 @@ jobs:
           mkdir -p "$overrides"
           node -e '
             const { AZURE_SIGNING_ENDPOINT: e, AZURE_SIGNING_ACCOUNT: a, AZURE_SIGNING_PROFILE: c } = process.env;
-            const args = ["-e", e, "-a", a, "-c", c, "-d", "fazer.ai reader", "%1"];
+            const args = ["-e", e, "-a", a, "-c", c, "-d", "fazer.ai audie", "%1"];
             console.log(JSON.stringify({ bundle: { windows: { signCommand: { cmd: "trusted-signing-cli", args } } } }));
           ' > "$overrides/windows-signing.json"
           echo "EXTRA_TAURI_ARGS=${EXTRA_TAURI_ARGS:-} --config $overrides/windows-signing.json" >> "$GITHUB_ENV"

@@ -42,7 +42,7 @@ export const EXPECTED_FORMATS: Record<
     {
       label: "DMG",
       pattern:
-        /^fazer\.ai\.reader_\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?_x64\.dmg$/,
+        /^fazer\.ai\.audie_\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?_x64\.dmg$/,
     },
     { label: "macOS app archive", pattern: /_x86_64\.app\.tar\.gz$/ },
   ],

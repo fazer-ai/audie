@@ -59,26 +59,26 @@ describe("verifySignature", () => {
 
 describe("release feed", () => {
   const version = "1.2.3";
-  const repo = "fazer-ai/reader";
+  const repo = "fazer-ai/audie";
   const base = `https://github.com/${repo}/releases/download/v${version}/`;
   // One asset per platform, as tauri-action names them on the release. They
   // all carry the fixture bytes, so every signature is valid on its own.
   const assetFor: Record<string, string> = {
-    "darwin-aarch64": "fazer.ai.reader_aarch64.app.tar.gz",
-    "darwin-x86_64": "fazer.ai.reader_x86_64.app.tar.gz",
-    "linux-x86_64": "fazer.ai.reader_1.2.3_amd64.AppImage",
-    "linux-aarch64": "fazer.ai.reader_1.2.3_aarch64.AppImage",
-    "windows-x86_64": "fazer.ai.reader_1.2.3_x64-setup.exe",
-    "windows-aarch64": "fazer.ai.reader_1.2.3_arm64-setup.exe",
+    "darwin-aarch64": "fazer.ai.audie_aarch64.app.tar.gz",
+    "darwin-x86_64": "fazer.ai.audie_x86_64.app.tar.gz",
+    "linux-x86_64": "fazer.ai.audie_1.2.3_amd64.AppImage",
+    "linux-aarch64": "fazer.ai.audie_1.2.3_aarch64.AppImage",
+    "windows-x86_64": "fazer.ai.audie_1.2.3_x64-setup.exe",
+    "windows-aarch64": "fazer.ai.audie_1.2.3_arm64-setup.exe",
   };
   const otherAssets = [
-    "fazer.ai.reader_1.2.3_aarch64.dmg",
-    "fazer.ai.reader_1.2.3_x64.dmg",
-    "fazer.ai.reader_1.2.3_amd64.deb",
-    "fazer.ai.reader_1.2.3_amd64.deb.sig",
-    "fazer.ai.reader-1.2.3-1.x86_64.rpm",
-    "fazer.ai.reader_1.2.3_x64_en-US.msi",
-    "fazer.ai.reader_1.2.3_x64_en-US.msi.sig",
+    "fazer.ai.audie_1.2.3_aarch64.dmg",
+    "fazer.ai.audie_1.2.3_x64.dmg",
+    "fazer.ai.audie_1.2.3_amd64.deb",
+    "fazer.ai.audie_1.2.3_amd64.deb.sig",
+    "fazer.ai.audie-1.2.3-1.x86_64.rpm",
+    "fazer.ai.audie_1.2.3_x64_en-US.msi",
+    "fazer.ai.audie_1.2.3_x64_en-US.msi.sig",
   ];
   const assetNames = [
     ...Object.values(assetFor).flatMap((name) => [name, `${name}.sig`]),
@@ -116,7 +116,7 @@ describe("release feed", () => {
   test("refuses to make a feed without an installer or its signature", () => {
     const noSig = assetNames.filter((n) => !n.endsWith("_x64-setup.exe.sig"));
     expect(() => make(noSig)).toThrow(
-      "windows-x86_64: fazer.ai.reader_1.2.3_x64-setup.exe has no",
+      "windows-x86_64: fazer.ai.audie_1.2.3_x64-setup.exe has no",
     );
     const twice = [...assetNames, "other_1.2.3_amd64.AppImage"];
     expect(() => make(twice)).toThrow("linux-x86_64: expected one AppImage");
@@ -190,8 +190,8 @@ describe("release feed", () => {
       },
     };
     expect(check(swapped)).toEqual([
-      "windows-x86_64: fazer.ai.reader_1.2.3_arm64-setup.exe is not the NSIS setup for windows-x86_64",
-      "windows-aarch64: fazer.ai.reader_1.2.3_x64-setup.exe is not the NSIS setup for windows-aarch64",
+      "windows-x86_64: fazer.ai.audie_1.2.3_arm64-setup.exe is not the NSIS setup for windows-x86_64",
+      "windows-aarch64: fazer.ai.audie_1.2.3_x64-setup.exe is not the NSIS setup for windows-aarch64",
     ]);
   });
 
@@ -203,12 +203,12 @@ describe("release feed", () => {
         ...feed.platforms,
         "linux-x86_64": {
           ...feed.platforms["linux-x86_64"],
-          url: `${base}fazer.ai.reader_1.2.3_amd64.deb`,
+          url: `${base}fazer.ai.audie_1.2.3_amd64.deb`,
         },
       },
     };
     expect(check(deb)).toEqual([
-      "linux-x86_64: fazer.ai.reader_1.2.3_amd64.deb is not the AppImage for linux-x86_64",
+      "linux-x86_64: fazer.ai.audie_1.2.3_amd64.deb is not the AppImage for linux-x86_64",
     ]);
   });
 
@@ -282,8 +282,8 @@ describe("compareSemver", () => {
   });
 });
 
-test("the manual update page is the fazer.ai reader releases page", () => {
+test("the manual update page is the fazer.ai audie releases page", () => {
   expect(RELEASES_PAGE_URL).toBe(
-    "https://github.com/fazer-ai/reader/releases/latest",
+    "https://github.com/fazer-ai/audie/releases/latest",
   );
 });
