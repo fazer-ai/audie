@@ -54,7 +54,7 @@
     },
     "permissions": {
       "title": "Permisos Requeridos",
-      "description": "fazer.ai reader necesita algunos permisos para funcionar correctamente.",
+      "description": "fazer.ai audie necesita algunos permisos para funcionar correctamente.",
       "accessibility": {
         "title": "Acceso de Accesibilidad",
         "description": "Necesario para escribir el texto en tus aplicaciones."
@@ -110,7 +110,7 @@
     "general": {
       "title": "General",
       "shortcut": {
-        "title": "Atajos de fazer.ai reader",
+        "title": "Atajos de fazer.ai audie",
         "description": "Configura atajos de teclado para texto a voz",
         "loading": "Cargando atajos...",
         "none": "No hay atajos configurados",
@@ -154,7 +154,7 @@
       },
       "inPlace": {
         "title": "Resaltar en la app de origen",
-        "description": "En el Mac, resalta la palabra leída justo sobre el texto que seleccionaste, en la app donde está. Cuando esa app no lo permite, el texto aparece en la superposición. En Chrome y navegadores similares, y en apps creadas con Electron, fazer.ai reader activa el modo de accesibilidad del navegador mientras lee, lo que puede hacer más lentas las páginas pesadas."
+        "description": "En el Mac, resalta la palabra leída justo sobre el texto que seleccionaste, en la app donde está. Cuando esa app no lo permite, el texto aparece en la superposición. En Chrome y navegadores similares, y en apps creadas con Electron, fazer.ai audie activa el modo de accesibilidad del navegador mientras lee, lo que puede hacer más lentas las páginas pesadas."
       },
       "highlightStyle": {
         "title": "Estilo del resaltado",
@@ -229,7 +229,7 @@
         "extraJsonHint": "Optional. JSON object added to every request, for options specific to the server.",
         "timeout": "Timeout (seconds)",
         "responseFormat": "Audio format",
-        "responseFormatHint": "With PCM, playback starts while the audio is still arriving. If the server does not support it, fazer.ai reader switches to WAV on its own.",
+        "responseFormatHint": "With PCM, playback starts while the audio is still arriving. If the server does not support it, fazer.ai audie switches to WAV on its own.",
         "formatPcm": "PCM (streaming)",
         "formatWav": "WAV (whole file)",
         "pcmSampleRate": "PCM sample rate (Hz)",
@@ -259,7 +259,7 @@
           "typedKeyOriginChanged": "The key you typed was for {{origin}}. Type it again to use it with this server.",
           "typedKeyBeforeUrl": "The key was typed before a valid address. Type it again after filling in the address."
         },
-        "keyCleanupPending": "An old key is still in the system credential store. fazer.ai reader tries to delete it again every time this screen opens.",
+        "keyCleanupPending": "An old key is still in the system credential store. fazer.ai audie tries to delete it again every time this screen opens.",
         "backend": {
           "requiredBaseUrl": "Fill in the base URL.",
           "requiredModel": "Fill in the model.",
@@ -335,9 +335,9 @@
         "browserHint": "Subscribing and managing open in your browser.",
         "callback": {
           "title": "All set",
-          "message": "Your fazer.ai account is connected. You can go back to fazer.ai reader.",
+          "message": "Your fazer.ai account is connected. You can go back to fazer.ai audie.",
           "failedTitle": "Could not connect",
-          "failedMessage": "Your fazer.ai account was not connected. Go back to fazer.ai reader to try again."
+          "failedMessage": "Your fazer.ai account was not connected. Go back to fazer.ai audie to try again."
         },
         "errors": {
           "offline": "Can't reach fazer.ai. Check your internet connection and try again.",
@@ -391,7 +391,7 @@
     },
     "preprocess": {
       "title": "LLM preprocessing",
-      "intro": "Before reading a passage aloud, fazer.ai reader can ask a language model to rewrite it the way it should be spoken: numbers, currency, dates, acronyms, links and markdown become plain words. If the model is slow or fails, the passage is read as it is.",
+      "intro": "Before reading a passage aloud, fazer.ai audie can ask a language model to rewrite it the way it should be spoken: numbers, currency, dates, acronyms, links and markdown become plain words. If the model is slow or fails, the passage is read as it is.",
       "enabled": "Preprocess with an LLM",
       "enabledDescription": "Rewrite each passage with the configured model before it is read aloud.",
       "privacyNote": "While this is on, the text you select is sent to the server configured below. Use a local server if the text must not leave this computer.",
@@ -430,7 +430,7 @@
       "retry": "Try again",
       "cache": {
         "title": "Preprocessing cache",
-        "description": "Passages the model already rewrote are kept on this computer. When you read the same text again, fazer.ai reader uses them instead of calling the model.",
+        "description": "Passages the model already rewrote are kept on this computer. When you read the same text again, fazer.ai audie uses them instead of calling the model.",
         "enabled": "Keep rewritten passages",
         "enabledDescription": "Reuses rewrites from earlier reads. Entries older than 30 days are deleted, and the cache stays under 50 MB.",
         "size": "Current size: {{size}}",
@@ -506,11 +506,11 @@
       },
       "autostart": {
         "label": "Iniciar al Arranque",
-        "description": "Iniciar fazer.ai reader automáticamente cuando inicies sesión en tu computadora."
+        "description": "Iniciar fazer.ai audie automáticamente cuando inicies sesión en tu computadora."
       },
       "showTrayIcon": {
         "label": "Mostrar Icono de Bandeja",
-        "description": "Mostrar el icono de fazer.ai reader en la bandeja del sistema."
+        "description": "Mostrar el icono de fazer.ai audie en la bandeja del sistema."
       },
       "overlay": {
         "title": "Posición de Superposición",
@@ -561,7 +561,7 @@
       },
       "updateChecks": {
         "label": "Buscar Actualizaciones",
-        "description": "Buscar automáticamente nuevas versiones de fazer.ai reader"
+        "description": "Buscar automáticamente nuevas versiones de fazer.ai audie"
       },
       "soundTheme": {
         "label": "Tema de Sonido",
@@ -598,11 +598,11 @@
       "title": "Acerca de",
       "version": {
         "title": "Versión",
-        "description": "Versión actual de fazer.ai reader"
+        "description": "Versión actual de fazer.ai audie"
       },
       "appDataDirectory": {
         "title": "Directorio de Datos de la Aplicación",
-        "description": "Ubicación donde fazer.ai reader almacena sus datos"
+        "description": "Ubicación donde fazer.ai audie almacena sus datos"
       },
       "sourceCode": {
         "title": "Código Fuente",
@@ -611,20 +611,20 @@
       },
       "licenses": {
         "title": "Licencias",
-        "description": "fazer.ai reader se distribuye bajo la licencia MIT. Incluye eSpeak NG y pcaudiolib (GPL-3.0-or-later) y descarga el modelo de voz Kokoro (Apache-2.0).",
+        "description": "fazer.ai audie se distribuye bajo la licencia MIT. Incluye eSpeak NG y pcaudiolib (GPL-3.0-or-later) y descarga el modelo de voz Kokoro (Apache-2.0).",
         "button": "Ver licencias"
       },
       "supportDevelopment": {
         "title": "Apoyar el Desarrollo",
-        "description": "Ayúdanos a continuar construyendo fazer.ai reader",
+        "description": "Ayúdanos a continuar construyendo fazer.ai audie",
         "button": "Donar"
       },
       "acknowledgments": {
         "title": "Reconocimientos",
         "parrot": {
           "title": "Parrot",
-          "description": "The project fazer.ai reader was forked from",
-          "details": "fazer.ai reader is a fork of Parrot by Rishi Khare, released under the MIT License. Thanks for the read-aloud app this one is built on."
+          "description": "The project fazer.ai audie was forked from",
+          "details": "fazer.ai audie is a fork of Parrot by Rishi Khare, released under the MIT License. Thanks for the read-aloud app this one is built on."
         },
         "handy": {
           "title": "Handy",
@@ -715,7 +715,7 @@
   },
   "accessibility": {
     "permissionsRequired": "Se Requieren Permisos de Accesibilidad",
-    "permissionsDescription": "fazer.ai reader necesita permisos de accesibilidad para funcionar correctamente.",
+    "permissionsDescription": "fazer.ai audie necesita permisos de accesibilidad para funcionar correctamente.",
     "openSettings": "Abrir Ajustes del Sistema",
     "dismiss": "Descartar"
   },
@@ -726,11 +726,11 @@
     "loadAppDirectory": "Failed to load app directory",
     "loadLogDirectory": "Failed to load log directory",
     "modelRetired": "This voice no longer works: OpenAI shut down {{model}} on {{date}}. Pick another service in Models.",
-    "speechEngineMissing": "Falta una parte que la app necesita para leer en voz alta. Reinstala fazer.ai reader para recuperarla."
+    "speechEngineMissing": "Falta una parte que la app necesita para leer en voz alta. Reinstala fazer.ai audie para recuperarla."
   },
   "appLanguage": {
     "title": "Idioma de la aplicación",
-    "description": "Cambia el idioma de la interfaz de fazer.ai reader"
+    "description": "Cambia el idioma de la interfaz de fazer.ai audie"
   },
   "overlay": {
     "speaking": "Hablando...",

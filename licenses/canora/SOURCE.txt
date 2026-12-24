@@ -2,7 +2,7 @@ Canora Portuguese, by EmpirioLabs.ai LLC, a fine-tune of hexgrad/Kokoro-82M
 for Brazilian Portuguese: https://huggingface.co/empiriolabsai/canora-portuguese
 Revision 31b9c7c904c196c84c530df7d3211e64dc8cd4b4.
 
-Two parts of it reach fazer.ai reader:
+Two parts of it reach fazer.ai audie:
 
 - The model (onnx/model.onnx), its config.json and its voices beatriz and
   rafael are downloaded from that revision when the user picks the model in

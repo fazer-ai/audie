@@ -418,10 +418,10 @@ export function sourceText(
   const lines = [
     "Third-party software bundled in this directory",
     "",
-    "fazer.ai reader runs eSpeak NG as a separate program. Its source code is not",
+    "fazer.ai audie runs eSpeak NG as a separate program. Its source code is not",
     "modified. The exact source of every file here and of the eSpeak NG data,",
     "including distribution patches when the build used any, is attached to the",
-    "fazer.ai reader release this installer comes from, as one archive:",
+    "fazer.ai audie release this installer comes from, as one archive:",
     `  ${assetUrl}`,
     "Each archive inside it is also listed below with its upstream address.",
   ];

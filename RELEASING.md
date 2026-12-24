@@ -1,14 +1,14 @@
-# Releasing fazer.ai reader
+# Releasing fazer.ai audie
 
 How a release is built, checked and published, and what the in-app updater expects from it.
 
 ## Versioning
 
-fazer.ai reader has its own [SemVer](https://semver.org/) line, starting at `0.1.0`. It does not follow Parrot's `YY.MM.N` versions. Every gate compares versions by SemVer (`isSemver` and `compareSemver` in `scripts/release/verify-updater.mjs`), so `0.1.0` is a valid first release: with no published release yet, GitHub answers `releases/latest` with 404 and the Publish release workflow lets it through.
+fazer.ai audie has its own [SemVer](https://semver.org/) line, starting at `0.1.0`. It does not follow Parrot's `YY.MM.N` versions. Every gate compares versions by SemVer (`isSemver` and `compareSemver` in `scripts/release/verify-updater.mjs`), so `0.1.0` is a valid first release: with no published release yet, GitHub answers `releases/latest` with 404 and the Publish release workflow lets it through.
 
 ## Feed
 
-The app checks `https://github.com/fazer-ai/reader/releases/latest/download/latest.json` and installs only what is signed by the fazer.ai reader updater key (minisign key id `EAAD73EC5CF53D66`, public half in `src-tauri/tauri.conf.json` and pinned by the tests in `src-tauri/src/updates.rs`).
+The app checks `https://github.com/fazer-ai/reader/releases/latest/download/latest.json` and installs only what is signed by the fazer.ai audie updater key (minisign key id `EAAD73EC5CF53D66`, public half in `src-tauri/tauri.conf.json` and pinned by the tests in `src-tauri/src/updates.rs`).
 
 Installed apps fetch the feed and the installers anonymously, without a GitHub token or the browser's login. **While the repository is private, those downloads fail**, so a published release reaches no installed app. The repository stays private until launch and is made public by hand. The "Publish release" workflow refuses to publish while it is private.
 
@@ -74,9 +74,9 @@ If the smoke test fails, the release is already published: turn it back into a d
 
 Every installer carries eSpeak NG (GPL-3.0-or-later), and the AppImage carries LGPL libraries (GStreamer, WebKitGTK, GTK). Their exact sources go to the release next to the installers:
 
-- `fazer-ai-reader_<version>_<target>_gpl-sources-<digest>.tar`: the eSpeak NG and pcaudiolib source archives of that build and the pinned source of the eSpeak NG data. `resources/espeak-ng/SOURCE.txt` in each installer points at it.
-- `fazer-ai-reader_<version>_<target>_appimage-sources-<digest>.tar` (Linux): the Ubuntu source packages of every library in the AppImage. `usr/share/doc/fazer-ai-reader/appimage/LIBRARIES.txt` inside the AppImage points at it.
-- `fazer-ai-reader_<version>_<target>_sources.json`: the build's target, the SHA-256 of each source archive, and, for each verified installer, its SHA-256 and the archives it points at.
+- `fazer-ai-audie_<version>_<target>_gpl-sources-<digest>.tar`: the eSpeak NG and pcaudiolib source archives of that build and the pinned source of the eSpeak NG data. `resources/espeak-ng/SOURCE.txt` in each installer points at it.
+- `fazer-ai-audie_<version>_<target>_appimage-sources-<digest>.tar` (Linux): the Ubuntu source packages of every library in the AppImage. `usr/share/doc/fazer-ai-audie/appimage/LIBRARIES.txt` inside the AppImage points at it.
+- `fazer-ai-audie_<version>_<target>_sources.json`: the build's target, the SHA-256 of each source archive, and, for each verified installer, its SHA-256 and the archives it points at.
 
 The tar is packed reproducibly (`scripts/ci/pack-sources.ts`) before any notice is written, and the digest in the name is the tar's own SHA-256 (`scripts/ci/source-asset.ts`), so a rerun with the same sources makes the same bytes and the same name and keeps the asset already in the draft, after checking its SHA-256. A rerun with different bytes, a formula revision in `PROVENANCE.json` included, adds a new asset, never replacing one an installer points at. An asset with the right name and other bytes stops the upload. The uploader refuses to change a release that is not a draft, and the Release and Publish release workflows share one concurrency group per repository, so a build rerun cannot change a draft while it is being checked and published. The Release workflow ends with a `check-sources` job, and the Publish release workflow runs the same check before publishing: every target of the release matrix has a manifest with each installer format it builds, each installer matches a name only its target produces and is claimed by one manifest, every installer is fully uploaded and has the SHA-256 its manifest recorded (GitHub's asset digest), and every installer points at one GPL sources archive (and an AppImage at one AppImage sources archive) recorded in its own target's manifest and fully uploaded with the SHA-256 recorded there.
 
@@ -86,7 +86,7 @@ The app supports macOS 13.3 (Ventura) on Apple Silicon and 13.4 on Intel. On App
 
 ## Intel Macs
 
-Intel Macs get their own installer (`fazer.ai.reader_<version>_x64.dmg`, and `fazer.ai.reader_x86_64.app.tar.gz` for the updater as `darwin-x86_64` in `latest.json`), built on the `macos-15-intel` runner, so Homebrew gives x86_64 eSpeak NG and pcaudiolib and the smoke test runs natively. GitHub supports that image until about August 2027, after which this build needs another runner.
+Intel Macs get their own installer (`fazer.ai.audie_<version>_x64.dmg`, and `fazer.ai.audie_x86_64.app.tar.gz` for the updater as `darwin-x86_64` in `latest.json`), built on the `macos-15-intel` runner, so Homebrew gives x86_64 eSpeak NG and pcaudiolib and the smoke test runs natively. GitHub supports that image until about August 2027, after which this build needs another runner.
 
 ort-sys 2.0.0-rc.11 has no prebuilt ONNX Runtime for `x86_64-apple-darwin`, and Microsoft publishes no Intel Mac build after 1.23. The Intel build links Microsoft's library from its NuGet package (`Microsoft.ML.OnnxRuntime`), pinned with its SHA-256 in `scripts/ci/onnxruntime-macos-x64.json` and fetched by `scripts/ci/onnxruntime-macos-x64.ts`. `tauri.macos-x64.conf.json` ships it in `Contents/Frameworks` and sets the minimum macOS to the library's own (13.4). Signed ad hoc, the hardened runtime refuses a library with no Team ID, so without a Developer ID the build adds `tauri.macos-x64-adhoc.conf.json`, which turns off library validation for this build only. With a Developer ID, the app and the library share the Team ID, and the normal entitlements apply. Moving ONNX Runtime on Apple Silicon does not move it on Intel: the Intel pin stays on 1.23.x unless the library is built from source.
 

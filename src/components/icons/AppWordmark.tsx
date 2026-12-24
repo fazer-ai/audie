@@ -1,8 +1,8 @@
 import React from "react";
 
-// The fazer.ai reader logo is not drawn yet, so the app shows the name as
+// The fazer.ai audie logo is not drawn yet, so the app shows the name as
 // text, like the product page does. The brand is always lowercase.
-const APP_NAME = "fazer.ai reader";
+const APP_NAME = "fazer.ai audie";
 
 const AppWordmark = ({
   size = "md",

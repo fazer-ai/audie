@@ -1,8 +1,8 @@
 <div align="center">
 
-  <img src="src-tauri/icons/128x128@2x.png" alt="fazer.ai reader" width="120" />
+  <img src="src-tauri/icons/128x128@2x.png" alt="fazer.ai audie" width="120" />
 
-# fazer.ai reader
+# fazer.ai audie
 
 **Desktop text-to-speech with a voice that runs on your computer by default.**
 
@@ -20,9 +20,9 @@ English (US & UK) · Spanish · French · Hindi · Italian · Japanese · Portug
 
 ---
 
-## What is fazer.ai reader?
+## What is fazer.ai audie?
 
-fazer.ai reader reads selected text aloud from any app when you press a keyboard shortcut. The default voice runs on your computer with Kokoro-82M and works offline after a one-time download. No account is required.
+fazer.ai audie reads selected text aloud from any app when you press a keyboard shortcut. The default voice runs on your computer with Kokoro-82M and works offline after a one-time download. No account is required.
 
 fazer.ai forked Parrot and added **OpenAI-compatible server** support for speech, **LLM preprocessing** to rewrite text, a **Pronunciation dictionary** to set how words sound, and **Continue with a new selection** to pick what to hear next during playback. **fazer.ai voice** (coming soon) will run on fazer.ai servers and use your account minutes.
 
@@ -30,7 +30,7 @@ fazer.ai forked Parrot and added **OpenAI-compatible server** support for speech
 
 1. **Select text** in any application
 2. **Press the shortcut** (default: `Option+Space` on macOS, `Ctrl+Space` on Windows/Linux)
-3. A small overlay appears while fazer.ai reader prepares the audio, and each word is highlighted as it's spoken
+3. A small overlay appears while fazer.ai audie prepares the audio, and each word is highlighted as it's spoken
 4. Press `Option+P` on macOS or `Alt+P` on Windows/Linux to pause/resume (all shortcuts are customizable)
 
 ## Installation
@@ -39,7 +39,7 @@ Get the installer for macOS (Apple Silicon, macOS 13.3 or later, or Intel, macOS
 
 On first use, the app downloads about 115 MB for the default model and its voices. Local playback works offline once the download is complete.
 
-The app checks the fazer-ai/reader release feed. The macOS, Windows NSIS, and AppImage builds install updates in the app and accept only updates signed with the fazer.ai reader key. On `.deb` and `.rpm` installations, **Download Update** opens the release page. You can turn off **Check for Updates** in **Settings → Debug**.
+The app checks the fazer-ai/reader release feed. The macOS, Windows NSIS, and AppImage builds install updates in the app and accept only updates signed with the fazer.ai audie key. On `.deb` and `.rpm` installations, **Download Update** opens the release page. You can turn off **Check for Updates** in **Settings → Debug**.
 
 ## Features
 
@@ -117,7 +117,7 @@ All shortcuts are fully customizable in **Settings → General**.
 | Open settings           | `Cmd+,`        | `Ctrl+,`        |
 | Open debug panel        | `Cmd+Shift+D`  | `Ctrl+Shift+D`  |
 
-The pause/resume shortcut is only active while fazer.ai reader is playing. It can be customized or disabled in **Settings → General**.
+The pause/resume shortcut is only active while fazer.ai audie is playing. It can be customized or disabled in **Settings → General**.
 
 ## Settings Overview
 
@@ -149,33 +149,35 @@ For reliable text pasting on Linux, install the appropriate tool for your displa
 
 ### Global Shortcuts on Wayland
 
-fazer.ai reader's built-in global shortcut capture has limited support on Wayland. The recommended approach is to configure your desktop environment or window manager to send fazer.ai reader a signal instead (see [Unix Signal Control](#unix-signal-control) below).
+fazer.ai audie's built-in global shortcut capture has limited support on Wayland. The recommended approach is to configure your desktop environment or window manager to send fazer.ai audie a signal instead (see [Unix Signal Control](#unix-signal-control) below).
+
+Up to version 0.3.1 the app was called fazer.ai reader and its process `fazer-ai-reader`. A shortcut set up back then needs the new name below.
 
 **GNOME:**
 
 1. Open **Settings > Keyboard > Keyboard Shortcuts > Custom Shortcuts**
-2. Add a new shortcut with the command `pkill -USR2 -n fazer-ai-reader`
+2. Add a new shortcut with the command `pkill -USR2 -n fazer-ai-audie`
 
 **KDE Plasma:**
 
 1. Open **System Settings > Shortcuts > Custom Shortcuts**
-2. Create a new **Command/URL** shortcut with `pkill -USR2 -n fazer-ai-reader`
+2. Create a new **Command/URL** shortcut with `pkill -USR2 -n fazer-ai-audie`
 
 **Sway / i3:**
 
 ```ini
-bindsym $mod+o exec pkill -USR2 -n fazer-ai-reader
+bindsym $mod+o exec pkill -USR2 -n fazer-ai-audie
 ```
 
 **Hyprland:**
 
 ```ini
-bind = $mainMod, O, exec, pkill -USR2 -n fazer-ai-reader
+bind = $mainMod, O, exec, pkill -USR2 -n fazer-ai-audie
 ```
 
 ### Unix Signal Control
 
-You can also send signals directly to the fazer.ai reader process, useful for hotkey daemons that manage their own keybindings:
+You can also send signals directly to the fazer.ai audie process, useful for hotkey daemons that manage their own keybindings:
 
 | Signal    | Action     |
 | --------- | ---------- |
@@ -183,7 +185,7 @@ You can also send signals directly to the fazer.ai reader process, useful for ho
 | `SIGUSR2` | Toggle TTS |
 
 ```sh
-pkill -USR2 -n fazer-ai-reader   # toggle TTS
+pkill -USR2 -n fazer-ai-audie   # toggle TTS
 ```
 
 ### Other Linux Notes
@@ -225,7 +227,7 @@ bun run tauri build
 
 ## Architecture
 
-fazer.ai reader is built with [Tauri 2](https://tauri.app/), a Rust backend with a React/TypeScript frontend. The entire synthesis and audio pipeline runs in Rust, which keeps CPU and memory usage low even during continuous playback.
+fazer.ai audie is built with [Tauri 2](https://tauri.app/), a Rust backend with a React/TypeScript frontend. The entire synthesis and audio pipeline runs in Rust, which keeps CPU and memory usage low even during continuous playback.
 
 ```
 src-tauri/src/
@@ -249,7 +251,7 @@ src/
 
 ## Acknowledgments
 
-fazer.ai reader is a fork of [Parrot](https://github.com/rishiskhare/parrot) by [Rishi Khare](https://github.com/rishiskhare), released under the MIT License.
+fazer.ai audie is a fork of [Parrot](https://github.com/rishiskhare/parrot) by [Rishi Khare](https://github.com/rishiskhare), released under the MIT License.
 
 Parrot is a fork of [Handy](https://github.com/cjpais/Handy) by [CJ Pais](https://github.com/cjpais), released under the MIT License. The original project provided the Tauri architecture, audio pipeline, and UI foundation that made Parrot possible.
 
@@ -259,18 +261,18 @@ TTS synthesis is powered by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-8
 
 MIT. See [LICENSE](LICENSE) for full text.
 
-fazer.ai reader is a derivative work of [Parrot](https://github.com/rishiskhare/parrot) (© 2026 Rishi Khare), and Parrot of [Handy](https://github.com/cjpais/Handy) (© 2025 CJ Pais). All are distributed under the MIT License.
+fazer.ai audie is a derivative work of [Parrot](https://github.com/rishiskhare/parrot) (© 2026 Rishi Khare), and Parrot of [Handy](https://github.com/cjpais/Handy) (© 2025 CJ Pais). All are distributed under the MIT License.
 
 ## Third-party software
 
-The MIT License above covers the fazer.ai reader source code. The installers also carry third-party components under their own licenses. Every build, local or CI, generates `resources/THIRD-PARTY-NOTICES.txt` with the license and notice texts of what it ships ([`scripts/licenses/third-party-notices.ts`](scripts/licenses/third-party-notices.ts), run by `tauri build`).
+The MIT License above covers the fazer.ai audie source code. The installers also carry third-party components under their own licenses. Every build, local or CI, generates `resources/THIRD-PARTY-NOTICES.txt` with the license and notice texts of what it ships ([`scripts/licenses/third-party-notices.ts`](scripts/licenses/third-party-notices.ts), run by `tauri build`).
 
 | Component                                                        | What ships                                                                 | Version                                                                                                                                    | License                                                                                                                       | Source                                                                                  |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | [eSpeak NG](https://github.com/espeak-ng/espeak-ng)              | `espeak-ng` and `libespeak-ng` in `resources/espeak-ng/`                   | macOS: the Homebrew keg at build time. Linux: the Ubuntu 24.04 package. Windows: 1.51, official MSI pinned by checksum                     | GPL-3.0-or-later, with small parts under BSD-2-Clause, the Unicode data license and Apache-2.0                                | exact archives attached to each release, see below                                      |
 | eSpeak NG data                                                   | `resources/espeak-ng-data/`, tracked in this repository                    | 1.52.0, byte-identical to the Homebrew bottle ([`licenses/espeak-ng-data/`](licenses/espeak-ng-data/))                                     | GPL-3.0-or-later                                                                                                              | [1.52.0 source](https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz) |
 | [pcaudiolib](https://github.com/espeak-ng/pcaudiolib)            | `libpcaudio` in `resources/espeak-ng/` (macOS and Linux)                   | macOS: the Homebrew keg. Linux: the Ubuntu 24.04 package                                                                                   | GPL-3.0-or-later                                                                                                              | exact archives attached to each release                                                 |
-| GStreamer, WebKitGTK, GTK and their dependencies (AppImage only) | the libraries and GStreamer plugins linuxdeploy copies into the AppImage   | the Ubuntu 24.04 packages at build time, listed in `usr/share/doc/fazer-ai-reader/appimage/LIBRARIES.txt` inside the AppImage              | mostly LGPL-2.1-or-later, each package's terms in `copyright/` next to that file                                              | exact Ubuntu source packages attached to each release                                   |
+| GStreamer, WebKitGTK, GTK and their dependencies (AppImage only) | the libraries and GStreamer plugins linuxdeploy copies into the AppImage   | the Ubuntu 24.04 packages at build time, listed in `usr/share/doc/fazer-ai-audie/appimage/LIBRARIES.txt` inside the AppImage               | mostly LGPL-2.1-or-later, each package's terms in `copyright/` next to that file                                              | exact Ubuntu source packages attached to each release                                   |
 | ONNX Runtime                                                     | statically linked through the [`ort`](https://github.com/pykeio/ort) crate | the version `ort-sys` links per target (1.23.2 today), license and third-party notices in [`licenses/onnxruntime/`](licenses/onnxruntime/) | MIT                                                                                                                           | microsoft/onnxruntime                                                                   |
 | Rust crates                                                      | compiled into the app binary                                               | `src-tauri/Cargo.lock`                                                                                                                     | mostly MIT and Apache-2.0. The unmodified MPL-2.0 crates are listed in `THIRD-PARTY-NOTICES.txt` with version and source link | crates.io                                                                               |
 | npm packages                                                     | bundled into the interface                                                 | `bun.lock`                                                                                                                                 | MIT, ISC and Apache-2.0                                                                                                       | npm                                                                                     |
@@ -283,6 +285,6 @@ Downloaded on first use, not inside the installers:
 | Kokoro voices                                                                                             | `voices-v1.0.bin` from [thewh1teagle/kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) model-files-v1.0 (MIT)                                                | Apache-2.0 | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)                           |
 | [Canora Portuguese](https://huggingface.co/empiriolabsai/canora-portuguese) model and voices, when picked | `model.onnx`, `config.json` and the voices beatriz and rafael at revision `31b9c7c`, by EmpirioLabs.ai LLC (also the source of the phoneme rules ported in `tts-rs`) | Apache-2.0 | [empiriolabsai/canora-portuguese](https://huggingface.co/empiriolabsai/canora-portuguese) |
 
-**eSpeak NG and pcaudiolib.** fazer.ai reader runs `espeak-ng` as a separate program to turn text into phonemes and does not link it into the app. Its source code is not modified. On macOS and Linux the build rewrites the library search path of the binaries (`install_name_tool`, `patchelf`) so they load the libraries next to them.
+**eSpeak NG and pcaudiolib.** fazer.ai audie runs `espeak-ng` as a separate program to turn text into phonemes and does not link it into the app. Its source code is not modified. On macOS and Linux the build rewrites the library search path of the binaries (`install_name_tool`, `patchelf`) so they load the libraries next to them.
 
-The CI build records where each copied file came from before touching it ([`scripts/ci/espeak-provenance.ts`](scripts/ci/espeak-provenance.ts)): the Homebrew keg and formula, the Debian package and its exact source package (distro revision included), or the pinned MSI. Packaging fails when that does not close. Every installer then has the GPL texts (`COPYING`, `COPYING.pcaudiolib`), the other eSpeak NG license texts, a `SOURCE.txt` and a `PROVENANCE.json` in `resources/espeak-ng/`. The exact source archives (the upstream tarball, and on Linux the Ubuntu source package with its patches) are downloaded and checked by digest ([`.github/actions/gpl-sources`](.github/actions/gpl-sources/action.yml)) and attached to the release as one `fazer-ai-reader_<version>_<target>_gpl-sources-<digest>.tar` asset per build, named after its own SHA-256, which also holds the pinned source of the eSpeak NG data. `SOURCE.txt` points at that asset. The AppImage gets the same treatment for the libraries linuxdeploy copies into it ([`scripts/ci/appimage-licenses.ts`](scripts/ci/appimage-licenses.ts), `appimage-sources-<digest>.tar` asset). Nothing is uploaded until every final installer of the build (DMG and app, deb, rpm and AppImage, MSI and NSIS) passes [`scripts/release/verify-bundle.ts`](scripts/release/verify-bundle.ts): the notices are in it, `SOURCE.txt` points at this build's asset and the asset holds every source with the right digest, the data matches its provenance, and the packaged `espeak-ng` runs.
+The CI build records where each copied file came from before touching it ([`scripts/ci/espeak-provenance.ts`](scripts/ci/espeak-provenance.ts)): the Homebrew keg and formula, the Debian package and its exact source package (distro revision included), or the pinned MSI. Packaging fails when that does not close. Every installer then has the GPL texts (`COPYING`, `COPYING.pcaudiolib`), the other eSpeak NG license texts, a `SOURCE.txt` and a `PROVENANCE.json` in `resources/espeak-ng/`. The exact source archives (the upstream tarball, and on Linux the Ubuntu source package with its patches) are downloaded and checked by digest ([`.github/actions/gpl-sources`](.github/actions/gpl-sources/action.yml)) and attached to the release as one `fazer-ai-audie_<version>_<target>_gpl-sources-<digest>.tar` asset per build, named after its own SHA-256, which also holds the pinned source of the eSpeak NG data. `SOURCE.txt` points at that asset. The AppImage gets the same treatment for the libraries linuxdeploy copies into it ([`scripts/ci/appimage-licenses.ts`](scripts/ci/appimage-licenses.ts), `appimage-sources-<digest>.tar` asset). Nothing is uploaded until every final installer of the build (DMG and app, deb, rpm and AppImage, MSI and NSIS) passes [`scripts/release/verify-bundle.ts`](scripts/release/verify-bundle.ts): the notices are in it, `SOURCE.txt` points at this build's asset and the asset holds every source with the right digest, the data matches its provenance, and the packaged `espeak-ng` runs.

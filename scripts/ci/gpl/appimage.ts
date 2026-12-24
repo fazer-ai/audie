@@ -28,7 +28,7 @@ import {
 } from "./lib";
 
 /** Where the notices live inside the AppDir. */
-export const NOTICES_DIR = "usr/share/doc/fazer-ai-reader/appimage";
+export const NOTICES_DIR = "usr/share/doc/fazer-ai-audie/appimage";
 
 export type RunAll = (cmd: string[]) => { code: number; out: string };
 
@@ -210,7 +210,7 @@ export function appImageText(inv: AppImageInventory): string {
     "license texts they refer to are in common-licenses/.",
     "",
     "The exact source of every package below, Ubuntu patches included, is",
-    "attached to the fazer.ai reader release this AppImage comes from, as one",
+    "attached to the fazer.ai audie release this AppImage comes from, as one",
     "archive:",
     `  ${inv.assetUrl}`,
   ];
@@ -293,7 +293,7 @@ export function checkAppImage(
   appDir: string,
   sourcesDir: string,
   asset = basename(sourcesDir),
-  mainBinary = "fazer-ai-reader",
+  mainBinary = "fazer-ai-audie",
 ) {
   const notices = join(appDir, NOTICES_DIR);
   const provenancePath = join(notices, "PROVENANCE.json");

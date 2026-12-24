@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { SOURCE_CODE_URL, THIRD_PARTY_LICENSES_URL } from "@/lib/links";
 
@@ -18,7 +18,7 @@ const readText = (path: string): string => {
 };
 
 describe("brand", () => {
-  test("About links point at the fazer.ai reader repository", () => {
+  test("About links point at the fazer.ai audie repository", () => {
     expect(SOURCE_CODE_URL).toBe("https://github.com/fazer-ai/reader");
     expect(THIRD_PARTY_LICENSES_URL).toBe(
       "https://github.com/fazer-ai/reader#third-party-software",
@@ -111,8 +111,51 @@ describe("brand", () => {
       expect(row.description, locale).not.toBe(english.description);
       expect(row.button, locale).not.toBe(english.button);
       expect(row.description, locale).toContain("GPL-3.0-or-later");
-      expect(row.description, locale).toContain("fazer.ai reader");
+      expect(row.description, locale).toContain("fazer.ai audie");
     }
+  });
+
+  test("the app's former name is left only where an update needs it", () => {
+    const tracked = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: root })
+      .stdout.toString()
+      .split("\0")
+      .filter(Boolean);
+    const allowed = new Set([
+      // The rename itself: login item, installers, packages, smoke tests.
+      "src-tauri/src/app_identity.rs",
+      "src-tauri/windows/rename-from-reader.nsh",
+      "src-tauri/tauri.conf.json",
+      ".github/workflows/smoke-mac.yml",
+      ".github/workflows/smoke-windows.yml",
+      "README.md",
+      // Signed bytes: the fixture's signature covers the text.
+      "scripts/release/fixtures/payload.txt",
+      "tests/unit/brand.test.ts",
+    ]);
+    const offenders = tracked
+      .filter((path) => !allowed.has(path) && existsSync(join(root, path)))
+      .filter((path) =>
+        /fazer\.ai[ .]reader|fazer-ai-reader|fazer_ai_reader/.test(
+          readText(path),
+        ),
+      );
+    expect(offenders).toEqual([]);
+  });
+
+  test("an update from fazer.ai reader replaces it on Windows and Linux", () => {
+    const { bundle } = JSON.parse(readText("src-tauri/tauri.conf.json"));
+    // UUID v5 (DNS) of "fazer.ai reader.exe.app.x64", what Tauri derived from
+    // the former product name. Another one would install a second app.
+    expect(bundle.windows.wix.upgradeCode).toBe(
+      "ce9d1f34-e002-5ce7-a0c6-d5597f75438a",
+    );
+    const hooks = readText(
+      join("src-tauri", bundle.windows.nsis.installerHooks),
+    );
+    expect(hooks).toContain('!define FORMER_PRODUCTNAME "fazer.ai reader"');
+    expect(bundle.linux.deb.replaces).toEqual(["fazer-ai-reader"]);
+    expect(bundle.linux.deb.conflicts).toEqual(["fazer-ai-reader"]);
+    expect(bundle.linux.rpm.obsoletes).toEqual(["fazer-ai-reader"]);
   });
 
   test("the brand is written in lowercase in the translations", () => {
@@ -122,7 +165,7 @@ describe("brand", () => {
         join(localesDir, locale, "translation.json"),
         "utf8",
       );
-      expect(raw).not.toMatch(/Fazer\.ai|FAZER\.AI|fazer\.ai Reader/);
+      expect(raw).not.toMatch(/Fazer\.ai|FAZER\.AI|fazer\.ai Audie/);
     }
   });
 });

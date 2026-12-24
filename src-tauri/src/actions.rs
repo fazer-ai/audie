@@ -519,7 +519,7 @@ fn poll_until<T>(timeout: std::time::Duration, mut f: impl FnMut() -> Option<T>)
 /// app.
 #[cfg(not(target_os = "macos"))]
 fn selection_probe(millis: u128) -> String {
-    format!("__FAZER_AI_READER_SELECTION_PROBE_{millis}__")
+    format!("__FAZER_AI_AUDIE_SELECTION_PROBE_{millis}__")
 }
 
 /// Returns the copied text, or `None` if the copy left the probe sentinel (or nothing) behind.
@@ -943,7 +943,7 @@ mod probe_tests {
     #[test]
     fn selection_probe_names_the_app_not_parrot() {
         let probe = super::selection_probe(1234);
-        assert_eq!(probe, "__FAZER_AI_READER_SELECTION_PROBE_1234__");
+        assert_eq!(probe, "__FAZER_AI_AUDIE_SELECTION_PROBE_1234__");
         assert!(!probe.to_lowercase().contains("parrot"));
     }
 }

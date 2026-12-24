@@ -50,7 +50,7 @@ jobs:
       build-args: ${{ matrix.args }}
       ref: ${{ github.sha }}
       sign-binaries: false
-      asset-prefix: "fazer-ai-reader-smoke"
+      asset-prefix: "fazer-ai-audie-smoke"
       upload-artifacts: true
 
   smoke:
@@ -89,7 +89,7 @@ jobs:
         if: needs.build.result == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: fazer-ai-reader-smoke-${{ matrix.target }}
+          name: fazer-ai-audie-smoke-${{ matrix.target }}
           path: ${{ runner.temp }}/artifact
 
       - name: Get the installer
@@ -100,7 +100,10 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/setup"
           if [ -n "$VERSION" ]; then
-            name="fazer.ai.reader_${VERSION}_${{ matrix.arch }}-setup.exe"
+            # The app was called fazer.ai reader up to 0.3.1.
+            product="fazer.ai.audie"
+            case "$VERSION" in 0.[0-2].* | 0.3.[01]) product="fazer.ai.reader" ;; esac
+            name="${product}_${VERSION}_${{ matrix.arch }}-setup.exe"
             curl -fsSL --proto '=https' -o "$RUNNER_TEMP/setup/$name" \
               "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$name"
             # The digest GitHub records for the asset. jq on Windows ends
@@ -114,7 +117,7 @@ jobs:
               echo "::error::run $RUN_ID is a $workflow run, not Build Test"
               exit 1
             fi
-            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "fazer-ai-reader-test-${{ matrix.target }}" -D "$RUNNER_TEMP/artifact"
+            gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "fazer-ai-audie-test-${{ matrix.target }}" -D "$RUNNER_TEMP/artifact"
           fi
           if [ -z "$VERSION" ]; then
             find "$RUNNER_TEMP/artifact" -name "*-setup.exe" -exec cp {} "$RUNNER_TEMP/setup/" \;
@@ -126,6 +129,37 @@ jobs:
           fi
           echo "SETUP=$(cygpath -w "$SETUP")" >> "$GITHUB_ENV"
 
+      # The app was called fazer.ai reader up to 0.3.1. An update from it must
+      # leave one app: no former folder, uninstall entry or shortcut.
+      - name: Update from the last release with the former name
+        if: inputs.version == ''
+        shell: pwsh
+        run: |
+          $name = "fazer.ai.reader_0.3.1_${{ matrix.arch }}-setup.exe"
+          $old = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest -Uri "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v0.3.1/$name" -OutFile $old
+          $p = Start-Process -FilePath $old -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "0.3.1 installer exited with $($p.ExitCode)" }
+          $uninstall = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+          $programs = [Environment]::GetFolderPath("Programs")
+          $formerDir = Join-Path $env:LOCALAPPDATA "fazer.ai reader"
+          $formerLnk = Join-Path $programs "fazer.ai reader.lnk"
+          foreach ($path in "$formerDir\fazer-ai-reader.exe", "$uninstall\fazer.ai reader", $formerLnk) {
+            if (-not (Test-Path $path)) { throw "0.3.1 did not leave $path, the check below would prove nothing" }
+          }
+          # The arguments the in-app updater passes, silent instead of passive.
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList "/S", "/UPDATE" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "update exited with $($p.ExitCode)" }
+          foreach ($path in $formerDir, "$uninstall\fazer.ai reader", $formerLnk) {
+            if (Test-Path $path) { throw "$path is still there after the update" }
+          }
+          $dir = Join-Path $env:LOCALAPPDATA "fazer.ai audie"
+          foreach ($path in "$dir\fazer-ai-audie.exe", "$uninstall\fazer.ai audie", (Join-Path $programs "fazer.ai audie.lnk")) {
+            if (-not (Test-Path $path)) { throw "$path is missing after the update" }
+          }
+          # Leave the machine clean for the next step.
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList "/S", "_?=$dir" -Wait
+
       - name: Install it silently
         shell: pwsh
         run: |
@@ -133,7 +167,10 @@ jobs:
           # NSIS: /S is silent, /D= must come last and takes no quotes.
           $p = Start-Process -FilePath $env:SETUP -ArgumentList "/S", "/D=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
-          $exe = Join-Path $dir "fazer-ai-reader.exe"
+          $exe = Join-Path $dir "fazer-ai-audie.exe"
+          # The executable's name up to 0.3.1.
+          $former = Join-Path $dir "fazer-ai-reader.exe"
+          if (-not (Test-Path $exe) -and (Test-Path $former)) { $exe = $former }
           if (-not (Test-Path $exe)) {
             Get-ChildItem -Recurse $dir | Select-Object -First 50 | Format-Table FullName
             throw "no $exe after install"

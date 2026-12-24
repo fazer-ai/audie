@@ -136,7 +136,7 @@ describe("brand assets", () => {
     expect(offenders).toEqual([]);
     expect(read("index.html")).not.toMatch(/parrot/i);
     expect(JSON.parse(read("src-tauri/tauri.conf.json")).productName).toBe(
-      "fazer.ai reader",
+      "fazer.ai audie",
     );
   });
 

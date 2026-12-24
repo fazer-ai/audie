@@ -9,7 +9,7 @@ import {
 const root = resolve(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
-// fazer.ai reader has its own SemVer line, not Parrot's YY.MM.N: its first
+// fazer.ai audie has its own SemVer line, not Parrot's YY.MM.N: its first
 // public release is 0.1.0 (see RELEASING.md).
 describe("app version", () => {
   const tauri = JSON.parse(read("src-tauri/tauri.conf.json")).version;
@@ -26,7 +26,7 @@ describe("app version", () => {
     const crate = JSON.parse(read("package.json")).name;
     const entry = lock
       .split("\n[[package]]\n")
-      .find((block) => /^name = "(parrot|fazer-ai-reader)"$/m.test(block));
+      .find((block) => /^name = "(parrot|fazer-ai-audie)"$/m.test(block));
     expect(entry, `no app crate in Cargo.lock (${crate})`).toBeDefined();
     expect(entry).toContain(`version = "${tauri}"`);
   });

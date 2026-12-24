@@ -46,19 +46,19 @@ function fakeGitHub(
 
 describe("upload-assets", () => {
   test("asset names follow GitHub's renaming of spaces", () => {
-    expect(assetName("/x/fazer.ai reader_0.1.0_amd64.AppImage")).toBe(
-      "fazer.ai.reader_0.1.0_amd64.AppImage",
+    expect(assetName("/x/fazer.ai audie_0.1.0_amd64.AppImage")).toBe(
+      "fazer.ai.audie_0.1.0_amd64.AppImage",
     );
   });
 
   test("uploads each verified file to the draft, replacing a same-named asset", async () => {
     const dir = mkdtempSync(join(tmpdir(), "upload-"));
     dirs.push(dir);
-    const deb = join(dir, "fazer.ai reader_1.0.0_amd64.deb");
-    const tar = join(dir, "fazer-ai-reader_1.0.0_x86_64_gpl-sources.tar");
+    const deb = join(dir, "fazer.ai audie_1.0.0_amd64.deb");
+    const tar = join(dir, "fazer-ai-audie_1.0.0_x86_64_gpl-sources.tar");
     writeFileSync(deb, "deb bytes");
     writeFileSync(tar, "tar");
-    const gh = fakeGitHub([{ id: 7, name: "fazer.ai.reader_1.0.0_amd64.deb" }]);
+    const gh = fakeGitHub([{ id: 7, name: "fazer.ai.audie_1.0.0_amd64.deb" }]);
     await uploadAssets({
       repo: "fazer-ai/reader",
       releaseId: "123",
@@ -84,12 +84,12 @@ describe("upload-assets", () => {
       },
       {
         method: "POST",
-        url: "https://uploads.github.com/repos/fazer-ai/reader/releases/123/assets?name=fazer.ai.reader_1.0.0_amd64.deb",
+        url: "https://uploads.github.com/repos/fazer-ai/reader/releases/123/assets?name=fazer.ai.audie_1.0.0_amd64.deb",
         body: 9,
       },
       {
         method: "POST",
-        url: "https://uploads.github.com/repos/fazer-ai/reader/releases/123/assets?name=fazer-ai-reader_1.0.0_x86_64_gpl-sources.tar",
+        url: "https://uploads.github.com/repos/fazer-ai/reader/releases/123/assets?name=fazer-ai-audie_1.0.0_x86_64_gpl-sources.tar",
         body: 3,
       },
     ]);
@@ -98,7 +98,7 @@ describe("upload-assets", () => {
   test("a missing file or a directory uploads nothing", async () => {
     const dir = mkdtempSync(join(tmpdir(), "upload-"));
     dirs.push(dir);
-    const app = join(dir, "fazer.ai reader.app");
+    const app = join(dir, "fazer.ai audie.app");
     mkdirSync(app);
     for (const files of [[join(dir, "missing.deb")], [app]]) {
       const gh = fakeGitHub([]);

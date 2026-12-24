@@ -39,7 +39,7 @@ Meu notebook Dell não liga desde ontem.
 O Roberto Carlos fez show de fim de ano.
 A Natura comprou a Avon há alguns anos.
 O pull request foi aprovado depois do code review.
-O fazer.ai reader lê o texto selecionado em voz alta.
+O fazer.ai audie lê o texto selecionado em voz alta.
 A Ambev lançou uma cerveja sem álcool.
 O Felipe Massa correu pela Ferrari.
 O Supremo Tribunal Federal fica em Brasília.
@@ -77,7 +77,7 @@ A chave salva só é enviada para . Troque ou remova a chave para usar .
 A chave salva só é enviada para . Troque ou remova a chave para usar outro servidor.
 A chave será removida ao salvar.
 A conexão foi recusada no navegador.
-A conta da fazer.ai não foi conectada. Volte ao fazer.ai reader para tentar de novo.
+A conta da fazer.ai não foi conectada. Volte ao fazer.ai audie para tentar de novo.
 A entrada demorou demais. Tente de novo.
 A fazer.ai mandou uma resposta inesperada. Tente de novo.
 A fazer.ai respondeu com um erro (). Tente de novo.
@@ -93,11 +93,11 @@ Abrir pasta de áudio
 Acesso de acessibilidade
 Ainda não disponível no Windows, porque lá o app não consegue ler a seleção sem usar a área de transferência.
 Ainda não há assinatura para gerenciar.
-Ajude-nos a continuar construindo o fazer.ai reader
+Ajude-nos a continuar construindo o fazer.ai audie
 Ajuste o volume do feedback sonoro
 Algo deu errado ().
-Alterar o idioma da interface do fazer.ai reader
-Antes de ler um trecho em voz alta, o fazer.ai reader pode pedir a um modelo de linguagem que reescreva o texto do jeito que ele deve ser falado: números, valores em dinheiro, datas, siglas, links e markdown viram palavras. Se o modelo demorar ou falhar, o trecho é lido como está.
+Alterar o idioma da interface do fazer.ai audie
+Antes de ler um trecho em voz alta, o fazer.ai audie pode pedir a um modelo de linguagem que reescreva o texto do jeito que ele deve ser falado: números, valores em dinheiro, datas, siglas, links e markdown viram palavras. Se o modelo demorar ou falhar, o trecho é lido como está.
 Antes de uma voz em português do Brasil ler, troca valores, números, datas, horas, unidades, siglas e endereços pelo jeito que se fala. Funciona sem chave de LLM.
 Apaga registros antigos do histórico para economizar espaço
 Apagar histórico automaticamente
@@ -108,7 +108,7 @@ Assinar e gerenciar abrem no navegador.
 Atalho de leitura em voz alta
 Atalho de reproduzir/pausar
 Atalho não encontrado
-Atalhos do fazer.ai reader
+Atalhos do fazer.ai audie
 Automático (pelo idioma)
 Avançado. Objeto JSON opcional com opções de amostragem para um modelo específico, por exemplo {"reasoning_effort": "none"}. Permitidos: .
 Cache do pré-processamento
@@ -119,7 +119,7 @@ Chave de API
 Cole a chave
 Cole a nova chave
 Cole a nova chave ou cancele a troca.
-Com PCM, a reprodução começa enquanto o áudio ainda está chegando. Se o servidor não aceitar, o fazer.ai reader passa para WAV sozinho.
+Com PCM, a reprodução começa enquanto o áudio ainda está chegando. Se o servidor não aceitar, o fazer.ai audie passa para WAV sozinho.
 Com o recurso ligado, o texto que você seleciona é enviado ao servidor configurado abaixo. Use um servidor local se o texto não puder sair deste computador.
 Começar por um serviço
 Conectado à sua conta da fazer.ai
@@ -154,7 +154,7 @@ Esta voz não funciona mais: a OpenAI desligou o em . Escolha outro serviço em 
 Este modelo funciona automaticamente sem necessidade de configuração.
 Este modelo não permite escolher o idioma.
 Este serviço pede uma chave de API. Cole a sua no campo abaixo.
-Exibir o ícone do fazer.ai reader na bandeja do sistema.
+Exibir o ícone do fazer.ai audie na bandeja do sistema.
 Ficar sem chave
 Formato do áudio
 Funcionou: s de áudio em s.
@@ -167,7 +167,7 @@ Informe a URL base.
 Informe o nome do modelo.
 Informe uma URL base válida antes da chave de API. A chave fica vinculada a esse servidor.
 Informe uma URL http ou https válida.
-Iniciar automaticamente o fazer.ai reader quando você fizer login no seu computador.
+Iniciar automaticamente o fazer.ai audie quando você fizer login no seu computador.
 Iniciar com o sistema
 Iniciar na bandeja do sistema sem abrir a janela.
 Instruções que o modelo segue para reescrever cada trecho.
@@ -177,7 +177,7 @@ Ler o texto selecionado em voz alta. Pressione novamente para parar.
 Libera a memória de GPU/CPU quando o modelo fica sem uso pelo tempo definido
 Ligar ou desligar a regra
 Limite do histórico
-Local onde o fazer.ai reader armazena seus dados
+Local onde o fazer.ai audie armazena seus dados
 Manter a atual
 Manter a chave salva
 Manter as últimas
@@ -244,13 +244,13 @@ O chaveiro do sistema recusou a chave, então nada foi salvo. Detalhe:
 O cofre de senhas do sistema não aceitou a chave, então nada foi salvo ().
 O cofre de senhas do sistema não respondeu (). Desbloqueie e tente de novo.
 O download falhou. Tente novamente.
-O fazer.ai reader precisa de algumas permissões para funcionar corretamente.
-O fazer.ai reader precisa de permissões de acessibilidade para funcionar corretamente.
-O fazer.ai reader é distribuído sob a licença MIT. Ele inclui o eSpeak NG e o pcaudiolib (GPL-3.0-or-later) e baixa o modelo de voz Kokoro (Apache-2.0).
-O fazer.ai reader é um fork do Parrot, de Rishi Khare, distribuído sob a licença MIT. Obrigado pelo app de leitura em voz alta sobre o qual este foi construído.
+O fazer.ai audie precisa de algumas permissões para funcionar corretamente.
+O fazer.ai audie precisa de permissões de acessibilidade para funcionar corretamente.
+O fazer.ai audie é distribuído sob a licença MIT. Ele inclui o eSpeak NG e o pcaudiolib (GPL-3.0-or-later) e baixa o modelo de voz Kokoro (Apache-2.0).
+O fazer.ai audie é um fork do Parrot, de Rishi Khare, distribuído sob a licença MIT. Obrigado pelo app de leitura em voz alta sobre o qual este foi construído.
 O nome do modelo como o servidor o conhece, por exemplo qwen3:4b.
 O pagamento da assinatura não foi aprovado. Atualize o cartão em Gerenciar assinatura.
-O projeto do qual o fazer.ai reader derivou
+O projeto do qual o fazer.ai audie derivou
 O projeto original do qual o Parrot derivou
 O servidor foi removido, mas uma chave ainda não pôde ser apagada do cofre de senhas do sistema. Clique em Remover servidor para tentar de novo.
 O servidor foi removido, mas uma chave não pôde ser apagada do cofre de senhas do sistema (). Clique em Remover servidor para tentar de novo.
@@ -278,7 +278,7 @@ Os campos extras precisam ser um objeto JSON.
 Os minutos deste mês acabaram. Assine um plano ou troque para a voz local.
 Os minutos deste mês acabaram. Eles voltam em .
 Os minutos deste período acabaram.
-Os trechos que o modelo já reescreveu ficam guardados neste computador. Quando você lê o mesmo texto de novo, o fazer.ai reader usa o que está guardado e não chama o modelo outra vez.
+Os trechos que o modelo já reescreveu ficam guardados neste computador. Quando você lê o mesmo texto de novo, o fazer.ai audie usa o que está guardado e não chama o modelo outra vez.
 Ouvir o tema de som (toca o início e depois o fim)
 Para começar, escolha um modelo de voz
 Pasta de dados do app
@@ -327,7 +327,7 @@ Sintetiza um primeiro trecho mais curto para a fala começar antes, depois usa t
 Sua assinatura termina em .
 Sua assinatura termina no fim do período pago.
 Sua conta ainda não tem minutos. Assine para usar a voz da fazer.ai.
-Sua conta da fazer.ai está conectada. Pode voltar ao fazer.ai reader.
+Sua conta da fazer.ai está conectada. Pode voltar ao fazer.ai audie.
 Sua sessão expirou. Entre de novo em Modelos, Voz da fazer.ai.
 Sua sessão expirou. Entre de novo para continuar usando a voz da fazer.ai.
 Suporta apenas este idioma
@@ -344,7 +344,7 @@ Troque o modelo por um que você baixou no .
 URL base inválida ().
 Um endpoint compatível com a API da OpenAI. O caminho /chat/completions é acrescentado a ele.
 Um salvamento anterior ainda espera o chaveiro do sistema, então nada mudou. Tente de novo.
-Uma chave antiga ainda está no cofre de senhas do sistema. O fazer.ai reader tenta apagá-la de novo sempre que esta tela abre.
+Uma chave antiga ainda está no cofre de senhas do sistema. O fazer.ai audie tenta apagá-la de novo sempre que esta tela abre.
 Uma chave de API só pode ir por http sem criptografia para este computador. Use https para um servidor remoto.
 Uma voz mais natural, lida nos servidores da fazer.ai com os minutos da sua conta. O texto selecionado só sai do computador enquanto esta voz estiver em uso.
 Usar esta voz
@@ -354,9 +354,9 @@ Veja o código-fonte e contribua
 Velocidade da fala
 Velocidade de reprodução da voz sintetizada.
 Ver no GitHub
-Verificar automaticamente novas versões do fazer.ai reader
+Verificar automaticamente novas versões do fazer.ai audie
 Verificação de atualizações desativada
-Versão atual do fazer.ai reader
+Versão atual do fazer.ai audie
 Você digitou a chave antes de informar uma URL base válida. Confirme o uso da chave com o servidor atual antes de salvar.
 Você digitou a chave antes de informar uma URL base válida. Confirme o uso da chave com o servidor atual.
 Você já tem uma assinatura. Use Gerenciar assinatura.

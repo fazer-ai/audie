@@ -152,10 +152,10 @@ test.describe("fazer.ai voice", () => {
       page: {
         title: "All set",
         message:
-          "Your fazer.ai account is connected. You can go back to fazer.ai reader.",
+          "Your fazer.ai account is connected. You can go back to fazer.ai audie.",
         failed_title: "Could not connect",
         failed_message:
-          "Your fazer.ai account was not connected. Go back to fazer.ai reader to try again.",
+          "Your fazer.ai account was not connected. Go back to fazer.ai audie to try again.",
       },
     });
   });

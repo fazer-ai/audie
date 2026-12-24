@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "fazer.ai reader",
-  "mainBinaryName": "fazer-ai-reader",
+  "productName": "fazer.ai audie",
+  "mainBinaryName": "fazer-ai-audie",
   "version": "0.3.1",
   "identifier": "ai.fazer.reader",
   "build": {
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "fazer.ai reader",
+        "title": "fazer.ai audie",
         "width": 680,
         "height": 570,
         "minWidth": 680,
@@ -58,9 +58,13 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libgtk-layer-shell0"]
+        "depends": ["libgtk-layer-shell0"],
+        "provides": ["fazer-ai-reader"],
+        "conflicts": ["fazer-ai-reader"],
+        "replaces": ["fazer-ai-reader"]
       },
       "rpm": {
+        "obsoletes": ["fazer-ai-reader"],
         "compression": {
           "type": "none"
         }
@@ -70,7 +74,14 @@
         "files": {}
       }
     },
-    "windows": {}
+    "windows": {
+      "wix": {
+        "upgradeCode": "ce9d1f34-e002-5ce7-a0c6-d5597f75438a"
+      },
+      "nsis": {
+        "installerHooks": "windows/rename-from-reader.nsh"
+      }
+    }
   },
   "plugins": {
     "updater": {

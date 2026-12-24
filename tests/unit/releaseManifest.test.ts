@@ -20,7 +20,7 @@ afterEach(() => {
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const src = (target: string, kind: string, d: string) =>
-  `fazer-ai-reader_1.0.0_${target}_${kind}-${d.repeat(12)}.tar`;
+  `fazer-ai-audie_1.0.0_${target}_${kind}-${d.repeat(12)}.tar`;
 
 /** One build's installers on disk, and the manifest the build writes. */
 function build(target: string, names: string[], tag = "v1") {
@@ -58,37 +58,37 @@ function build(target: string, names: string[], tag = "v1") {
           },
         ]
       : []),
-    { name: `fazer-ai-reader_1.0.0_${target}_sources.json`, state: "uploaded" },
+    { name: `fazer-ai-audie_1.0.0_${target}_sources.json`, state: "uploaded" },
   ];
   return { manifest, assets, gpl, appimage };
 }
 
 const BUILDS: Record<string, string[]> = {
   "aarch64-apple-darwin": [
-    "fazer.ai reader_1.0.0_aarch64.dmg",
-    "fazer.ai reader_aarch64.app.tar.gz",
+    "fazer.ai audie_1.0.0_aarch64.dmg",
+    "fazer.ai audie_aarch64.app.tar.gz",
   ],
   "x86_64-apple-darwin": [
-    "fazer.ai reader_1.0.0_x64.dmg",
-    "fazer.ai reader_x86_64.app.tar.gz",
+    "fazer.ai audie_1.0.0_x64.dmg",
+    "fazer.ai audie_x86_64.app.tar.gz",
   ],
   "x86_64-unknown-linux-gnu": [
-    "fazer.ai reader_1.0.0_amd64.deb",
-    "fazer.ai reader-1.0.0-1.x86_64.rpm",
-    "fazer.ai reader_1.0.0_amd64.AppImage",
+    "fazer.ai audie_1.0.0_amd64.deb",
+    "fazer.ai audie-1.0.0-1.x86_64.rpm",
+    "fazer.ai audie_1.0.0_amd64.AppImage",
   ],
   "aarch64-unknown-linux-gnu": [
-    "fazer.ai reader_1.0.0_arm64.deb",
-    "fazer.ai reader-1.0.0-1.aarch64.rpm",
-    "fazer.ai reader_1.0.0_aarch64.AppImage",
+    "fazer.ai audie_1.0.0_arm64.deb",
+    "fazer.ai audie-1.0.0-1.aarch64.rpm",
+    "fazer.ai audie_1.0.0_aarch64.AppImage",
   ],
   "x86_64-pc-windows-msvc": [
-    "fazer.ai reader_1.0.0_x64_en-US.msi",
-    "fazer.ai reader_1.0.0_x64-setup.exe",
+    "fazer.ai audie_1.0.0_x64_en-US.msi",
+    "fazer.ai audie_1.0.0_x64-setup.exe",
   ],
   "aarch64-pc-windows-msvc": [
-    "fazer.ai reader_1.0.0_arm64_en-US.msi",
-    "fazer.ai reader_1.0.0_arm64-setup.exe",
+    "fazer.ai audie_1.0.0_arm64_en-US.msi",
+    "fazer.ai audie_1.0.0_arm64-setup.exe",
   ],
 };
 
@@ -99,7 +99,7 @@ function fullDraft() {
     assets: [
       ...builds.flatMap((b) => b.assets),
       { name: "latest.json", state: "uploaded" },
-      { name: "fazer.ai.reader_1.0.0_amd64.AppImage.sig", state: "uploaded" },
+      { name: "fazer.ai.audie_1.0.0_amd64.AppImage.sig", state: "uploaded" },
     ] as Asset[],
   };
 }
@@ -112,20 +112,20 @@ describe("release manifest", () => {
     );
     expect(b.manifest.target).toBe("x86_64-unknown-linux-gnu");
     expect(
-      b.manifest.installers["fazer.ai.reader_1.0.0_amd64.AppImage"],
+      b.manifest.installers["fazer.ai.audie_1.0.0_amd64.AppImage"],
     ).toEqual({
-      sha256: sha("fazer.ai reader_1.0.0_amd64.AppImage v1"),
+      sha256: sha("fazer.ai audie_1.0.0_amd64.AppImage v1"),
       sources: [b.gpl, b.appimage],
     });
     expect(
-      b.manifest.installers["fazer.ai.reader_1.0.0_amd64.deb"].sources,
+      b.manifest.installers["fazer.ai.audie_1.0.0_amd64.deb"].sources,
     ).toEqual([b.gpl]);
     // Each source archive with the SHA-256 of the verified tar.
     expect(b.manifest.sources).toEqual({
       [b.gpl]: sha(`${b.gpl} bytes`),
       [b.appimage]: sha(`${b.appimage} bytes`),
     });
-    expect(isManifest("fazer-ai-reader_1.0.0_x_sources.json")).toBe(true);
+    expect(isManifest("fazer-ai-audie_1.0.0_x_sources.json")).toBe(true);
   });
 
   // The download page links the Intel installer by this name.
@@ -134,18 +134,18 @@ describe("release manifest", () => {
     expect(intel).toBeDefined();
     const matches = (name: string) =>
       intel.filter((rule) => rule.pattern.test(name)).map((r) => r.label);
-    expect(matches("fazer.ai.reader_0.1.4_x64.dmg")).toEqual(["DMG"]);
+    expect(matches("fazer.ai.audie_0.1.4_x64.dmg")).toEqual(["DMG"]);
     // Any other name breaks the site's link.
     expect(matches("renamed_0.1.4_x64.dmg")).toEqual([]);
-    expect(matches("fazer.ai.reader_0.2.0-rc.1_x64.dmg")).toEqual(["DMG"]);
-    expect(matches("fazer.ai.reader_x86_64.app.tar.gz")).toEqual([
+    expect(matches("fazer.ai.audie_0.2.0-rc.1_x64.dmg")).toEqual(["DMG"]);
+    expect(matches("fazer.ai.audie_x86_64.app.tar.gz")).toEqual([
       "macOS app archive",
     ]);
     // Neither Mac target takes the other's installers.
-    expect(matches("fazer.ai.reader_0.1.4_aarch64.dmg")).toEqual([]);
+    expect(matches("fazer.ai.audie_0.1.4_aarch64.dmg")).toEqual([]);
     const arm = EXPECTED_FORMATS["aarch64-apple-darwin"];
     expect(
-      arm.some((r) => r.pattern.test("fazer.ai.reader_0.1.4_x64.dmg")),
+      arm.some((r) => r.pattern.test("fazer.ai.audie_0.1.4_x64.dmg")),
     ).toBe(false);
   });
 
@@ -195,7 +195,7 @@ describe("release manifest", () => {
     ];
     const problems = checkRelease(assets, manifests);
     expect(problems).toContain(
-      "fazer.ai.reader_1.0.0_amd64.AppImage in the release is not the installer its manifest recorded (sha256 differs)",
+      "fazer.ai.audie_1.0.0_amd64.AppImage in the release is not the installer its manifest recorded (sha256 differs)",
     );
     expect(problems).toHaveLength(3);
   });
@@ -206,8 +206,8 @@ describe("release manifest", () => {
       a.name.endsWith(".deb") ? { ...a, digest: undefined } : a,
     );
     expect(checkRelease(assets, d.manifests)).toEqual([
-      "fazer.ai.reader_1.0.0_amd64.deb has no digest to compare",
-      "fazer.ai.reader_1.0.0_arm64.deb has no digest to compare",
+      "fazer.ai.audie_1.0.0_amd64.deb has no digest to compare",
+      "fazer.ai.audie_1.0.0_arm64.deb has no digest to compare",
     ]);
   });
 
@@ -250,7 +250,7 @@ describe("release manifest", () => {
       a.name.endsWith("x64-setup.exe") ? { ...a, state: "starter" } : a,
     );
     expect(checkRelease(assets, d.manifests)).toEqual([
-      "fazer.ai.reader_1.0.0_x64-setup.exe is not fully uploaded (starter)",
+      "fazer.ai.audie_1.0.0_x64-setup.exe is not fully uploaded (starter)",
     ]);
   });
 
@@ -285,7 +285,7 @@ describe("release manifest", () => {
         d.manifests,
       ),
     ).toEqual([
-      "fazer.ai.reader_1.0.0_amd64.deb is in a sources manifest but not in the release",
+      "fazer.ai.audie_1.0.0_amd64.deb is in a sources manifest but not in the release",
     ]);
   });
 
@@ -315,19 +315,19 @@ describe("release manifest", () => {
         (x) => x.target === "x86_64-pc-windows-msvc",
       )!;
       const installers = { ...m.installers };
-      delete installers["fazer.ai.reader_1.0.0_arm64_en-US.msi"];
-      installers["fazer.ai.reader_1.0.0_x64_en-US.msi"] =
-        x64.installers["fazer.ai.reader_1.0.0_x64_en-US.msi"];
+      delete installers["fazer.ai.audie_1.0.0_arm64_en-US.msi"];
+      installers["fazer.ai.audie_1.0.0_x64_en-US.msi"] =
+        x64.installers["fazer.ai.audie_1.0.0_x64_en-US.msi"];
       return { ...m, installers };
     });
     const assets = d.assets.filter(
-      (a) => a.name !== "fazer.ai.reader_1.0.0_arm64_en-US.msi",
+      (a) => a.name !== "fazer.ai.audie_1.0.0_arm64_en-US.msi",
     );
     const problems = checkRelease(assets, manifests);
     for (const message of [
-      "fazer.ai.reader_1.0.0_x64_en-US.msi in the aarch64-pc-windows-msvc manifest is not an installer of that target",
+      "fazer.ai.audie_1.0.0_x64_en-US.msi in the aarch64-pc-windows-msvc manifest is not an installer of that target",
       "aarch64-pc-windows-msvc has no MSI installer",
-      "fazer.ai.reader_1.0.0_x64_en-US.msi is claimed by two manifests",
+      "fazer.ai.audie_1.0.0_x64_en-US.msi is claimed by two manifests",
     ])
       expect(problems).toContain(message);
   });
@@ -367,10 +367,10 @@ describe("release manifest", () => {
     const assets = d.assets.filter((a) => !a.name.endsWith(".tar"));
     const problems = checkRelease(assets, manifests);
     expect(problems).toContain(
-      "fazer.ai.reader_1.0.0_amd64.deb points at no GPL sources archive of its manifest",
+      "fazer.ai.audie_1.0.0_amd64.deb points at no GPL sources archive of its manifest",
     );
     expect(problems).toContain(
-      "fazer.ai.reader_1.0.0_amd64.AppImage points at no AppImage sources archive of its manifest",
+      "fazer.ai.audie_1.0.0_amd64.AppImage points at no AppImage sources archive of its manifest",
     );
     // One per installer (14), plus the two AppImages' second archive.
     expect(problems).toHaveLength(14 + 2);
@@ -410,7 +410,7 @@ describe("release manifest", () => {
         : m,
     );
     expect(checkRelease(d.assets, broken)).toContain(
-      "fazer.ai.reader_1.0.0_x64-setup.exe points at no GPL sources archive of its manifest",
+      "fazer.ai.audie_1.0.0_x64-setup.exe points at no GPL sources archive of its manifest",
     );
   });
 });

@@ -77,9 +77,9 @@ pub fn update_tray_menu(app: &AppHandle, locale: Option<&str>) {
 
     // Create common menu items
     let version_label = if crate::app_identity::is_dev() {
-        format!("fazer.ai reader v{} (Dev)", env!("CARGO_PKG_VERSION"))
+        format!("fazer.ai audie v{} (Dev)", env!("CARGO_PKG_VERSION"))
     } else {
-        format!("fazer.ai reader v{}", env!("CARGO_PKG_VERSION"))
+        format!("fazer.ai audie v{}", env!("CARGO_PKG_VERSION"))
     };
     let version_i = MenuItem::with_id(app, "version", &version_label, false, None::<&str>)
         .expect("failed to create version item");

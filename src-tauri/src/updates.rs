@@ -1,4 +1,4 @@
-//! In-app updates come from fazer.ai reader's own feed: the `latest.json` of
+//! In-app updates come from fazer.ai audie's own feed: the `latest.json` of
 //! the latest GitHub release of fazer-ai/reader, signed with the fazer.ai
 //! reader updater key. The fork inherited Parrot's feed and public key, and
 //! with them the app would accept and install an upstream Parrot build, so
@@ -71,7 +71,7 @@ pub fn update_install_mode() -> UpdateInstallMode {
 #[cfg(test)]
 const FEED: &str = "https://github.com/fazer-ai/reader/releases/latest/download/latest.json";
 
-/// The fazer.ai reader updater public key (minisign key id
+/// The fazer.ai audie updater public key (minisign key id
 /// EAAD73EC5CF53D66), as `tauri signer generate` writes it.
 #[cfg(test)]
 const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVBQUQ3M0VDNUNGNTNENjYKUldSbVBmVmM3SE90NmpjNG5SWnZZWDY1a3o2WG0rejVOV2YrSlExbDFzM3prV2k4S3dEbUdRb24K";
@@ -94,7 +94,7 @@ mod tests {
     }
 
     /// Parrot's feed and signing key would let the app install an upstream
-    /// Parrot build in place of fazer.ai reader.
+    /// Parrot build in place of fazer.ai audie.
     #[test]
     fn the_config_has_no_parrot_update_feed_or_key() {
         assert!(
@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn the_only_update_feed_is_the_fazer_ai_reader_release() {
+    fn the_only_update_feed_is_the_fazer_ai_audie_release() {
         if !ENABLED {
             return;
         }
@@ -118,7 +118,7 @@ mod tests {
     }
 
     #[test]
-    fn the_updater_trusts_only_the_fazer_ai_reader_key() {
+    fn the_updater_trusts_only_the_fazer_ai_audie_key() {
         if !ENABLED {
             return;
         }
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn only_an_appimage_installs_updates_in_place_on_linux() {
-        let appimage = Some(OsStr::new("/home/user/fazer.ai-reader.AppImage"));
+        let appimage = Some(OsStr::new("/home/user/fazer.ai-audie.AppImage"));
         assert_eq!(
             install_mode_for("linux", appimage),
             UpdateInstallMode::InApp

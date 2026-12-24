@@ -631,7 +631,7 @@ fn main() {
         let readme = fs::read_to_string(manifest_dir.join("../README.md")).expect("read README");
         let spoken = normalize_text_for_tts(&readme);
 
-        assert!(spoken.contains("fazer.ai reader"));
+        assert!(spoken.contains("fazer.ai audie"));
         assert!(!spoken.contains("```"));
         assert!(!spoken.contains("## "));
         assert!(!spoken.contains("**"));
