@@ -319,19 +319,6 @@ async triggerUpdateCheck() : Promise<Result<null, string>> {
 async updateInstallMode() : Promise<UpdateInstallMode> {
     return await TAURI_INVOKE("update_install_mode");
 },
-/**
- * Call right before installing a downloaded update: waits for a model that
- * is still loading and makes the exit that follows safe while the engine is
- * in use (see [`crate::exit_guard`]).
- */
-async prepareUpdateInstall() : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("prepare_update_install") };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
 async cancelOperation() : Promise<void> {
     await TAURI_INVOKE("cancel_operation");
 },

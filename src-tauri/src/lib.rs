@@ -5,7 +5,6 @@ mod audio_feedback;
 pub mod audio_toolkit;
 mod cli;
 mod commands;
-mod exit_guard;
 mod helpers;
 mod hosted;
 mod in_place;
@@ -388,7 +387,6 @@ fn specta_builder() -> Builder<tauri::Wry> {
         shortcut::handy_keys::stop_handy_keys_recording,
         trigger_update_check,
         updates::update_install_mode,
-        updates::prepare_update_install,
         commands::cancel_operation,
         commands::get_app_dir_path,
         commands::get_app_settings,

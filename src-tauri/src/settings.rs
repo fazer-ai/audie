@@ -8,9 +8,9 @@ use specta::Type;
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
-use tauri::AppHandle;
-use tauri_plugin_store::StoreExt;
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager, Runtime};
+use tauri_plugin_store::{Store, StoreExt};
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "lowercase")]
@@ -516,9 +516,7 @@ pub fn migrate_settings_file(app: &AppHandle) {
     let _guard = SETTINGS_WRITE_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
+    let store = settings_store(app);
     let Some(mut value) = store.get("settings") else {
         return;
     };
@@ -826,6 +824,26 @@ fn default_tts_continue_with_selection() -> bool {
 
 pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
+/// The settings store, kept for the life of the app (see [`settings_store`]).
+struct SettingsStore<R: Runtime>(Arc<Store<R>>);
+
+/// The store of the settings file. Keeps its own reference instead of asking
+/// the plugin each time: Tauri drops the plugin's when the app is about to
+/// exit (`cleanup_before_exit`), and other threads still read settings until
+/// the process ends. Installing an update on Windows runs that cleanup and
+/// only then starts the installer, so a panic there closed the app without
+/// updating it.
+fn settings_store<R: Runtime>(app: &AppHandle<R>) -> Arc<Store<R>> {
+    if let Some(kept) = app.try_state::<SettingsStore<R>>() {
+        return kept.0.clone();
+    }
+    let store = app
+        .store(SETTINGS_STORE_PATH)
+        .expect("Failed to initialize store");
+    app.manage(SettingsStore(store.clone()));
+    store
+}
+
 /// The default shortcuts of a release build: (read aloud, play/pause).
 fn release_default_shortcuts() -> (&'static str, &'static str) {
     if cfg!(target_os = "macos") {
@@ -1069,9 +1087,7 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     let _guard = SETTINGS_WRITE_LOCK
         .lock()
         .unwrap_or_else(|p| p.into_inner());
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
+    let store = settings_store(app);
 
     // The plaintext-key migration already ran in `migrate_settings_file`,
     // before any typed write.
@@ -1130,9 +1146,7 @@ fn migrate_settings(settings: &mut AppSettings) -> bool {
 /// Reads settings and applies in-memory migrations. Returns whether a
 /// migration changed them (the caller persists that under the write lock).
 fn load_settings(app: &AppHandle) -> (AppSettings, bool) {
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
+    let store = settings_store(app);
 
     settings_from_stored(store.get("settings").as_ref())
 }
@@ -1224,9 +1238,7 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
 static SETTINGS_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 fn save_settings(app: &AppHandle, settings: &AppSettings) {
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
+    let store = settings_store(app);
 
     let merged = merge_into_stored(store.get("settings"), settings);
     store.set("settings", merged);
@@ -1304,9 +1316,7 @@ const PRONUNCIATION_RULES_KEY: &str = "pronunciation_rules";
 static PRONUNCIATION_RULES_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn get_pronunciation_rules(app: &AppHandle) -> Vec<PronunciationRule> {
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
+    let store = settings_store(app);
     store
         .get(PRONUNCIATION_RULES_KEY)
         .map(crate::pronunciation::rules_from_json)
@@ -1324,9 +1334,7 @@ pub fn mutate_pronunciation_rules<R>(
         .unwrap_or_else(|e| e.into_inner());
     let mut rules = get_pronunciation_rules(app);
     let result = mutate(&mut rules)?;
-    let store = app
-        .store(SETTINGS_STORE_PATH)
-        .expect("Failed to initialize store");
+    let store = settings_store(app);
     store.set(
         PRONUNCIATION_RULES_KEY,
         serde_json::to_value(&rules).map_err(|e| e.to_string())?,
@@ -1360,6 +1368,20 @@ pub fn get_history_retention_period(app: &AppHandle) -> HistoryRetentionPeriod {
 
 #[cfg(test)]
 mod tests {
+    /// Installing an update clears Tauri's resources while a model may still
+    /// be loading, and the end of the load reads the settings.
+    #[test]
+    fn settings_are_still_readable_after_the_cleanup_before_exit() {
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_store::Builder::new().build())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let before = super::settings_store(app.handle());
+        app.handle().cleanup_before_exit();
+        let after = super::settings_store(app.handle());
+        assert!(std::sync::Arc::ptr_eq(&before, &after));
+    }
+
     #[test]
     fn dev_default_shortcuts_never_take_a_release_default() {
         let (release_speak, release_play_pause) = super::release_default_shortcuts();

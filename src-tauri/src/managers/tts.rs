@@ -778,11 +778,6 @@ impl TTSManager {
         self.slot.is_loading()
     }
 
-    /// Blocks while the selected model loads. Returns `false` on timeout.
-    pub fn wait_while_model_loads(&self, timeout: Duration) -> bool {
-        self.slot.wait_while_loading(Some(timeout))
-    }
-
     /// Returns all available Kokoro voices in sorted order.
     /// Triggers loading when needed and waits for the load cycle to finish.
     pub fn get_available_voices(&self) -> Result<Vec<String>> {
