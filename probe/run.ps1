@@ -48,7 +48,34 @@ $m = New-Object Windows.Forms.Timer; $m.Interval = 200; $m.Add_Tick({ if (Test-P
 [Windows.Forms.Application]::Run($f)
 '@
 function Box([string]$title, [string]$type, [string]$flag) { Forms ($box -creplace "TITLE", $title -creplace "TYPE", $type -creplace "SAMPLE", $txt -creplace "FLAG", $flag) }
+function Shot([string]$n) {
+  Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+  $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap($r.Width, $r.Height)
+  [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$root\out\$n.png"); $b.Dispose()
+}
+function Titles { Get-Process | Where-Object MainWindowTitle | ForEach-Object { "WINDOW $($_.Name): $($_.MainWindowTitle)" } }
 switch ($App) {
+  "acrobat" {
+    $e = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+    Start-Process $e -Wait -ArgumentList "--headless", "--user-data-dir=$env:RUNNER_TEMP\h", "--no-pdf-header-footer", "--print-to-pdf=$env:RUNNER_TEMP\probe-doc.pdf", ("file:///" + ($w -replace '\\', '/') + "/plain.html")
+    choco install adobereader -y --no-progress 2>&1 | Select-Object -Last 15
+    $a = (Get-ChildItem "C:\Program Files\Adobe", "C:\Program Files (x86)\Adobe" -Recurse -Include Acrobat.exe, AcroRd32.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName; "acrobat: $a"; Ver $a
+    foreach ($k in "Adobe Acrobat", "Acrobat Reader") { New-Item -Force "HKCU:\Software\Adobe\$k\DC\AdobeViewer" | Out-Null; Set-ItemProperty "HKCU:\Software\Adobe\$k\DC\AdobeViewer" EULA 1 -Type DWord }
+    Start-Process $a -ArgumentList "$env:RUNNER_TEMP\probe-doc.pdf"; Start-Sleep 25; Titles; Shot "acrobat-opened"
+    Probe "acrobat-drag" @("--title", "probe-doc", "--settle", "3000", "--click", "430,560", "--drag", "300,330,700,480", "--warm", "20000", "--has", "a"); Shot "acrobat-after-drag"
+    Probe "acrobat-all" @("--title", "probe-doc", "--settle", "500", "--click", "430,560", "--keys", "ctrl+a", "--wait", "2500", "--warm", "20000", "--has", "a"); Shot "acrobat-after-all"; Titles
+  }
+  "word" {
+    Invoke-WebRequest "https://officecdn.microsoft.com/pr/wsus/setup.exe" -OutFile "$env:RUNNER_TEMP\odt.exe"
+    Set-Content "$env:RUNNER_TEMP\c.xml" '<Configuration><Add OfficeClientEdition="64" Channel="Current"><Product ID="O365ProPlusRetail"><Language ID="en-us"/><ExcludeApp ID="Access"/><ExcludeApp ID="Excel"/><ExcludeApp ID="Groove"/><ExcludeApp ID="Lync"/><ExcludeApp ID="OneDrive"/><ExcludeApp ID="OneNote"/><ExcludeApp ID="Outlook"/><ExcludeApp ID="OutlookForWindows"/><ExcludeApp ID="PowerPoint"/><ExcludeApp ID="Publisher"/><ExcludeApp ID="Teams"/></Product></Add><Display Level="None" AcceptEULA="TRUE"/></Configuration>'
+    Start-Process "$env:RUNNER_TEMP\odt.exe" -Wait -ArgumentList "/configure", "$env:RUNNER_TEMP\c.xml"
+    $a = "C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE"; Ver $a
+    New-Item -Force "HKCU:\Software\Microsoft\Office\16.0\Common\General" | Out-Null; Set-ItemProperty "HKCU:\Software\Microsoft\Office\16.0\Common\General" ShownFirstRunOptin 1 -Type DWord
+    Set-Content "$env:RUNNER_TEMP\probe-word.html" ('<html><head><meta charset="utf-8"></head><body style="font:12pt Calibri">' + (((Get-Content $txt -Encoding utf8) | ForEach-Object { "<p>$_</p>" }) -join "`n") + '</body></html>') -Encoding utf8BOM
+    Start-Process $a -ArgumentList "/q", "$env:RUNNER_TEMP\probe-word.html"; Start-Sleep 30; Titles; Shot "word-opened"
+    Probe "word" (@("--title", "probe-word", "--settle", "2000", "--keys", "esc", "--click", "640,500", "--warm", "20000") + $sel); Shot "word-after"
+    Probe "word-all" @("--title", "probe-word", "--settle", "500", "--click", "640,500", "--keys", "ctrl+a", "--wait", "1500", "--warm", "20000"); Shot "word-after-all"; Titles
+  }
   "notepad" {
     Get-AppxPackage *Notepad* | ForEach-Object { "APPX $($_.Name) $($_.Version)" }
     Start-Process notepad.exe $txt
