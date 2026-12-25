@@ -1,0 +1,111 @@
+param([string]$App)
+$ErrorActionPreference = "Continue"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$env:PYTHONIOENCODING = "utf-8"
+$root = (Get-Location).Path; $w = "$root\probe\www"; $exe = "$root\bin\uiaprobe.exe"
+New-Item -ItemType Directory -Force out | Out-Null
+$txt = "$env:RUNNER_TEMP\sample.txt"; Copy-Item "$w\sample.txt" $txt
+Get-CimInstance Win32_OperatingSystem | ForEach-Object { "OS $($_.Caption) $($_.BuildNumber)" }
+try { Set-DisplayResolution -Width 1280 -Height 800 -Force -ErrorAction Stop } catch { "resolution: $_" }
+function Probe { param([string]$n, [string[]]$a) & $exe --out "$root\out\$n" --has "família" @a 2>&1 | Tee-Object -FilePath "$root\out\$n.txt" }
+function Ver($p) { "VERSION $p $((Get-Item $p).VersionInfo.ProductVersion)" }
+function Web([string]$name, [string]$path, [string[]]$flags, [string]$class) {
+  Ver $path
+  $url = "file:///" + ($w -replace '\\', '/')
+  Start-Process $path -ArgumentList ($flags + "$url/page.html")
+  Probe "$name-page" @("--title", "probe-page", "--class", $class, "--settle", "6000", "--click", "500,400", "--wait", "1500")
+  "-- a second client, a new process, on the same page"
+  Probe "$name-page-again" @("--title", "probe-", "--class", $class, "--again", "1", "--wheel", "0")
+  Start-Process $path -ArgumentList ($flags + "$url/plain.html")
+  Probe "$name-plain-selectall" @("--title", "probe-plain", "--class", $class, "--settle", "4000", "--click", "700,500", "--keys", "ctrl+a", "--wheel", "3")
+  Probe "$name-plain-drag" @("--title", "probe-plain", "--class", $class, "--settle", "500", "--click", "700,500", "--drag", "120,250,500,420", "--has", "a", "--wheel", "0")
+  Start-Process $path -ArgumentList ($flags + "$url/area.html")
+  Probe "$name-textarea" @("--title", "probe-area", "--class", $class, "--settle", "4000", "--click", "300,300", "--keys", "ctrl+home down ctrl+shift+end")
+}
+function Forms([string]$body) { $f = "$env:RUNNER_TEMP\f$(Get-Random).ps1"; Set-Content $f $body -Encoding utf8BOM; Start-Process powershell -WindowStyle Hidden -ArgumentList "-STA", "-ExecutionPolicy", "Bypass", "-File", $f }
+$sel = @("--keys", "ctrl+home down ctrl+shift+end")
+$box = @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form; $f.Text = "TITLE"; $f.Width = 860; $f.Height = 690
+$t = New-Object Windows.Forms.TYPE; $t.Multiline = $true; $t.Dock = "Fill"; $t.ScrollBars = "Vertical"; $t.Font = New-Object Drawing.Font("Segoe UI", 12)
+$t.Text = [IO.File]::ReadAllText("SAMPLE"); $f.Controls.Add($t)
+$m = New-Object Windows.Forms.Timer; $m.Interval = 200; $m.Add_Tick({ if (Test-Path "FLAG") { Remove-Item "FLAG"; [Threading.Thread]::Sleep(60000) } }); $m.Start()
+[Windows.Forms.Application]::Run($f)
+'@
+function Box([string]$title, [string]$type, [string]$flag) { Forms ($box -replace "TITLE", $title -replace "TYPE", $type -replace "SAMPLE", $txt -replace "FLAG", $flag) }
+switch ($App) {
+  "notepad" {
+    Get-AppxPackage *Notepad* | ForEach-Object { "APPX $($_.Name) $($_.Version)" }
+    Start-Process notepad.exe $txt
+    Probe "notepad" (@("--title", "sample", "--click", "400,400") + $sel)
+    "-- medium integrity client against a high integrity window"
+    Probe "notepad-from-medium" (@("--title", "sample", "--click", "400,400", "--medium", "1", "--wheel", "0") + $sel)
+  }
+  "edge" { Web "edge" "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" @("--no-first-run", "--new-window") "Chrome_WidgetWin_1" }
+  "chrome" { Web "chrome" "C:\Program Files\Google\Chrome\Application\chrome.exe" @("--no-first-run", "--no-default-browser-check", "--new-window") "Chrome_WidgetWin_1" }
+  "firefox" { Web "firefox" "C:\Program Files\Mozilla Firefox\firefox.exe" @("-new-window") "MozillaWindowClass" }
+  "edgepdf" {
+    $e = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"; Ver $e
+    $u = "file:///" + ($w -replace '\\', '/') + "/plain.html"
+    Start-Process $e -Wait -ArgumentList "--headless", "--user-data-dir=$env:RUNNER_TEMP\h", "--no-pdf-header-footer", "--print-to-pdf=$env:RUNNER_TEMP\probe-doc.pdf", $u
+    Get-Item "$env:RUNNER_TEMP\probe-doc.pdf"
+    Start-Process $e -ArgumentList "--no-first-run", "--new-window", "file:///$($env:RUNNER_TEMP -replace '\\','/')/probe-doc.pdf"
+    Probe "edge-pdf" @("--title", "probe-", "--class", "Chrome_WidgetWin_1", "--settle", "9000", "--click", "430,560", "--keys", "ctrl+a", "--warm", "20000")
+  }
+  "vscode" {
+    Invoke-WebRequest "https://update.code.visualstudio.com/latest/win32-x64-archive/stable" -OutFile "$env:RUNNER_TEMP\c.zip"
+    7z x "$env:RUNNER_TEMP\c.zip" "-o$env:RUNNER_TEMP\code" -y | Select-Object -Last 2
+    $c = "$env:RUNNER_TEMP\code\Code.exe"; Ver $c
+    foreach ($m in "auto", "on") {
+      $d = "$env:RUNNER_TEMP\vs-$m"; New-Item -ItemType Directory -Force "$d\User" | Out-Null
+      Set-Content "$d\User\settings.json" "{""editor.accessibilitySupport"":""$m"",""editor.wordWrap"":""on"",""workbench.startupEditor"":""none"",""security.workspace.trust.enabled"":false,""update.mode"":""none"",""telemetry.telemetryLevel"":""off"",""chat.disableAIFeatures"":true,""window.title"":""vs-$m `${activeEditorShort}"",""workbench.secondarySideBar.defaultVisibility"":""hidden""}"
+      Start-Process $c -ArgumentList "--user-data-dir=$d", "--extensions-dir=$d\ext", "--disable-extensions", "--skip-welcome", "--skip-release-notes", "-n", $txt
+      Probe "vscode-$m-editor" (@("--title", "vs-$m", "--settle", "15000", "--click", "500,400") + $sel)
+      Copy-Item $txt "$env:RUNNER_TEMP\doc.md"
+    }
+  }
+  "conhost" {
+    Start-Process conhost.exe -ArgumentList "cmd.exe /k title probe-conhost & chcp 65001 & type $txt"
+    Probe "conhost" @("--class", "ConsoleWindowClass", "--title", "probe-conhost", "--click", "300,300", "--keys", "ctrl+a", "--has", "rolagem")
+  }
+  "wt" {
+    $wt = (Get-Command wt.exe -ErrorAction SilentlyContinue).Source; "wt: $wt"
+    if (-not $wt) {
+      Invoke-WebRequest "https://github.com/microsoft/terminal/releases/download/v1.22.11141.0/Microsoft.WindowsTerminal_1.22.11141.0_x64.zip" -OutFile "$env:RUNNER_TEMP\wt.zip"
+      Expand-Archive "$env:RUNNER_TEMP\wt.zip" "$env:RUNNER_TEMP\wt"; $wt = (Get-ChildItem -Recurse "$env:RUNNER_TEMP\wt" -Filter WindowsTerminal.exe)[0].FullName
+    }
+    Start-Process $wt -ArgumentList "cmd.exe", "/k", "chcp 65001 & type $txt"
+    Probe "wt" @("--class", "CASCADIA_HOSTING_WINDOW_CLASS", "--settle", "6000", "--click", "300,300", "--keys", "ctrl+shift+a", "--has", "rolagem")
+  }
+  "native" {
+    Box "probe-richedit" "RichTextBox" "$env:RUNNER_TEMP\nohang"
+    Probe "richedit50" (@("--title", "probe-richedit", "--click", "400,400") + $sel)
+    Box "probe-edit" "TextBox" "$env:RUNNER_TEMP\nohang2"
+    Probe "win32-edit" (@("--title", "probe-edit", "--click", "400,400") + $sel)
+    Forms (@'
+Add-Type -AssemblyName PresentationFramework
+$w = New-Object Windows.Window; $w.Title = "probe-wpf"; $w.Width = 860; $w.Height = 690
+$t = New-Object Windows.Controls.TextBox; $t.TextWrapping = "Wrap"; $t.AcceptsReturn = $true; $t.VerticalScrollBarVisibility = "Auto"; $t.FontSize = 17
+$t.Text = [IO.File]::ReadAllText("SAMPLE"); $w.Content = $t; $w.ShowDialog()
+'@ -replace "SAMPLE", $txt)
+    Probe "wpf" (@("--title", "probe-wpf", "--click", "400,400") + $sel)
+    foreach ($k in "default", "short") {
+      $flag = "$env:RUNNER_TEMP\hang-$k"
+      Box "probe-hang-$k" "RichTextBox" $flag
+      $x = @("--title", "probe-hang-$k", "--click", "400,400", "--hang", $flag) + $sel
+      if ($k -eq "short") { $x += @("--timeout", "300,300") }
+      Probe "hang-$k" $x
+    }
+  }
+  "libreoffice" {
+    choco install libreoffice-fresh -y --no-progress | Select-Object -Last 4
+    $s = "C:\Program Files\LibreOffice\program\soffice.exe"; Ver $s
+    & "C:\Program Files\LibreOffice\program\soffice.com" --headless "--infilter=Text (encoded):UTF8" --convert-to odt --outdir $env:RUNNER_TEMP $txt
+    Start-Process $s -ArgumentList "--nologo", "--norestore", "--writer", "$env:RUNNER_TEMP\sample.odt"
+    Probe "libreoffice" (@("--title", "sample.odt", "--settle", "15000", "--keys", "esc esc", "--click", "430,400") + @())
+    Probe "libreoffice-sel" (@("--title", "sample.odt", "--settle", "500") + $sel)
+  }
+}
+Add-Type -AssemblyName System.Drawing
+Get-ChildItem out -Filter *.bmp | ForEach-Object { $b = [Drawing.Image]::FromFile($_.FullName); $b.Save(($_.FullName -replace 'bmp$', 'png')); $b.Dispose(); Remove-Item $_.FullName }
+exit 0
