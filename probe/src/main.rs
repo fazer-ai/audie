@@ -204,7 +204,7 @@ fn deep(uia: &IUIAutomation, h: HWND, out: &str) {
             let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) else { continue };
             let sel = p.GetSelection().and_then(|a| if a.Length()? > 0 { text(&a.GetElement(0)?) } else { Ok("<none>".into()) });
             let q = Instant::now();
-            let f = if needle.is_empty() { Ok(vec![]) } else { p.DocumentRange().and_then(|d| d.FindText(&BSTR::from(needle.as_str()), false, false)).and_then(|r| rects(&r)) };
+            let f = if needle.is_empty() { Ok(vec![]) } else { p.DocumentRange().and_then(|d| d.FindText(&BSTR::from(needle.as_str()), false, false)).and_then(|r| { for n in 0..20 { let v = rects(&r)?; if !v.is_empty() { println!("DEEP rects on try {n}"); return Ok(v) } sleep(Duration::from_millis(50)); } Ok(vec![]) }) };
             println!("DEEP {i} {} sel={:.60?} find={f:?} {}ms", describe(&e), sel, ms(q));
             if let Ok(f) = f { if !f.is_empty() { shot(&format!("{out}-find.bmp"), &f.iter().map(|r| (ir(r), [255, 0, 0])).collect::<Vec<_>>()); } }
         }

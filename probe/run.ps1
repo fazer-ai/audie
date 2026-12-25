@@ -58,6 +58,13 @@ switch ($App) {
   }
   "edge" { Web "edge" "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" @("--no-first-run", "--new-window") "Chrome_WidgetWin_1" }
   "chrome" { Web "chrome" "C:\Program Files\Google\Chrome\Application\chrome.exe" @("--no-first-run", "--no-default-browser-check", "--new-window") "Chrome_WidgetWin_1" }
+  "electron" {
+    New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\el" | Out-Null; Push-Location "$env:RUNNER_TEMP\el"; npm init -y | Out-Null; npm i electron 2>&1 | Select-Object -Last 2; node node_modules/electron/install.js; Pop-Location
+    $e = "$env:RUNNER_TEMP\el\node_modules\electron\dist\electron.exe"; "VERSION electron $(Get-Content "$env:RUNNER_TEMP\el\node_modules\electron\dist\version")"
+    Start-Process $e -ArgumentList "file:///$($w -replace '\\', '/')/plain.html"
+    Probe "electron-drag" @("--title", "probe-plain", "--settle", "6000", "--click", "700,500", "--drag", "120,250,500,420", "--has", "a")
+    Probe "electron-again" @("--title", "probe-plain", "--again", "1", "--click", "700,500", "--drag", "120,250,500,420", "--has", "a")
+  }
   "chromeheavy" { Web "chromeheavy" "C:\Program Files\Google\Chrome\Application\chrome.exe" @("--no-first-run", "--no-default-browser-check", "--new-window") "Chrome_WidgetWin_1" }
   "firefox" { New-Item -ItemType Directory -Force "C:\Program Files\Mozilla Firefox\distribution" | Out-Null
     Set-Content "C:\Program Files\Mozilla Firefox\distribution\policies.json" '{"policies":{"SkipTermsOfUse":true,"DisableTelemetry":true,"OverrideFirstRunPage":"","OverridePostUpdatePage":"","DontCheckDefaultBrowser":true}}'
