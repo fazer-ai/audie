@@ -18,14 +18,14 @@ CHROME = ['google-chrome', '--no-first-run', '--no-default-browser-check', '--pa
 CMDS = {'texteditor': ['gnome-text-editor', '-s', W + '/doc.txt'], 'chrome': CHROME + ['file://' + W + '/doc.html'],
         'chrome-x11': CHROME + ['--ozone-platform=x11', 'file://' + W + '/doc.html'],
         'firefox': ['firefox', '--new-instance', '--profile', W + '/ff', 'file://' + W + '/doc.html'],
-        'code': ['code', '--no-sandbox', '--wait', '--disable-workspace-trust', '--skip-welcome', '--user-data-dir', W + '/code', W + '/doc.txt'],
+        'gedit': ['gedit', '-s', W + '/doc.txt'], 'code': ['code', '--no-sandbox', '--wait', '--disable-workspace-trust', '--skip-welcome', '--user-data-dir', W + '/code', W + '/doc.txt'],
         'writer': ['soffice', '--writer', '--norestore', '--nologo', W + '/doc.txt']}
 OURS = ('COVERWINDOW', 'AUDIEOVER')
 def app_window():
     ws = [w for w in ev('return T.windows()') if w['type'] == 0 and not w['or'] and w['title'] and w['title'] not in OURS]
     return max(ws, key=lambda w: w['frame'][2] * w['frame'][3], default=None)
 def launch(app):
-    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', f'--unit=probe-{app}', '-E', 'WAYLAND_DISPLAY=wayland-9', '-E', 'DISPLAY=' + os.environ['DISPLAY'],
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', f'--unit=probe-{app}', '-E', 'WAYLAND_DISPLAY=wayland-9', '-E', 'GSK_RENDERER=cairo', '-E', 'GDK_DEBUG=gl-disable', '-E', 'DISPLAY=' + os.environ['DISPLAY'],
                     '-E', 'XAUTHORITY=' + os.environ.get('XAUTHORITY', ''), '-p', f'StandardOutput=append:{OUT}/app.log', '-p', f'StandardError=append:{OUT}/app.log'] + CMDS[app])
     for _ in range(90):
         time.sleep(1); w = app_window()

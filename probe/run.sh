@@ -24,16 +24,24 @@ systemctl --user import-environment XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SES
 dbus-update-activation-environment --systemd --all >/dev/null 2>&1
 mkdir -p ~/.local/share/gnome-shell/extensions
 cp -r "$HERE/audie-tools@probe" ~/.local/share/gnome-shell/extensions/
-gsettings set org.gnome.shell enabled-extensions "['audie-tools@probe']"
+[ $APP = noext ] && gsettings set org.gnome.shell enabled-extensions "[]" || gsettings set org.gnome.shell enabled-extensions "['audie-tools@probe']"
+# headless there is no gnome-session: stand in for the targets it would reach
+U=~/.config/systemd/user; mkdir -p $U
+for t in gnome-session-x11-services-ready gnome-session-x11-services; do printf '[Unit]\nDescription=probe\n' >$U/$t.target; done
+printf '[Unit]\nBindsTo=graphical-session.target\nAfter=graphical-session-pre.target\n' >$U/probe-session.target
+systemctl --user daemon-reload; systemctl --user start probe-session.target; systemctl --user is-active graphical-session.target
 systemctl --user start pipewire.socket pipewire wireplumber
 gsettings set org.gnome.shell welcome-dialog-last-shown-version 99
 echo "default toolkit-accessibility: $(gsettings get org.gnome.desktop.interface toolkit-accessibility); experimental-features default: $(gsettings get org.gnome.mutter experimental-features)"
 [ $APP = portal ] || systemctl --user mask xdg-desktop-portal.service xdg-desktop-portal-gnome.service xdg-desktop-portal-gtk.service 2>/dev/null
-shell_start() { systemd-run --user --quiet --collect --unit=probe-shell -p StandardOutput=append:$OUT/shell.log -p StandardError=append:$OUT/shell.log -E XDG_SESSION_TYPE=wayland gnome-shell --mode=ubuntu --headless --virtual-monitor 1600x1000 --wayland-display wayland-9; }
+shell_start() { systemd-run --user --quiet --collect --unit=probe-shell -p StandardOutput=append:$OUT/shell.log -p StandardError=append:$OUT/shell.log -E XDG_SESSION_TYPE=wayland gnome-shell --mode=ubuntu --headless --virtual-monitor 1600x1000 $MON2 --wayland-display wayland-9; }
+MON2=""; case $APP in *-2mon) MON2="--virtual-monitor 1280x800"; APP=${APP%-2mon} ;; esac
 shell_start
-for i in $(seq 40); do gdbus call --session -d ai.fazer.ProbeTools -o /ai/fazer/ProbeTools -m ai.fazer.ProbeTools.Eval 'return 1' >/dev/null 2>&1 && break; sleep 1; done
+[ $APP = noext ] && sleep 12
+for i in $(seq $([ $APP = noext ] && echo 1 || echo 40)); do gdbus call --session -d ai.fazer.ProbeTools -o /ai/fazer/ProbeTools -m ai.fazer.ProbeTools.Eval 'return 1' >/dev/null 2>&1 && break; sleep 1; done
 echo "shell up after $i s"
-case $APP in native) S=native.py ;; portal) S=portal.py ;; *) S=shelltree.py ;; esac
+case $APP in native) S=native.py ;; noext) S=noext.py ;; portal) S=portal.py ;; *) S=shelltree.py ;; esac
 timeout 600 /usr/bin/python3 "$HERE/$S" "$APP" 2>&1 | tee "$OUT/result.txt"
 grep -v "^$" "$OUT/shell.log" | grep -i "probe\|JS ERROR\|Xwayland\|X11 display" | head -30
+journalctl --user --no-pager -n 400 >"$OUT/journal.log" 2>&1
 exit 0

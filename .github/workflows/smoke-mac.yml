@@ -3,7 +3,7 @@ name: "Mac reading smoke test"
 on:
   workflow_dispatch:
     inputs:
-      cases: { required: false, type: string, default: '["texteditor","firefox","chrome","native","portal"]' }
+      cases: { required: false, type: string, default: '["texteditor","gedit","firefox","chrome","chrome-x11","firefox-2mon","noext","native","portal"]' }
       os: { required: false, type: string, default: '["ubuntu-24.04","ubuntu-26.04"]' }
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
         os: ${{ fromJSON(inputs.os) }}
         case: ${{ fromJSON(inputs.cases) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
