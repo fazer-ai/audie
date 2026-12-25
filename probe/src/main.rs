@@ -150,7 +150,7 @@ fn text(r: &IUIAutomationTextRange) -> R<String> { unsafe { Ok(String::from_utf1
 fn variant(v: &VARIANT, uia: &IUIAutomation) -> String {
     unsafe { if let Ok(m) = uia.ReservedMixedAttributeValue() { if v.Anonymous.Anonymous.vt.0 == 13 && v.Anonymous.Anonymous.Anonymous.punkVal.as_ref().map(|u| u.as_raw()) == Some(m.as_raw()) { return "MIXED".into() } }
         if v.Anonymous.Anonymous.vt.0 == 13 { return "NOTSUPPORTED".into() } }
-    if let Ok(s) = BSTR::try_from(v) { return s.to_string() }
+    unsafe { if v.Anonymous.Anonymous.vt.0 == 8 { return v.Anonymous.Anonymous.Anonymous.bstrVal.to_string() } }
     if let Ok(s) = f64::try_from(v) { return format!("{s}") }
     if let Ok(s) = i32::try_from(v) { return format!("{s}") }
     "?".into()
