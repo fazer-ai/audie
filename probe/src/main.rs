@@ -206,6 +206,44 @@ fn sub(sel: &IUIAutomationTextRange, from: i32, len: i32) -> R<IUIAutomationText
         Ok(r)
     }
 }
+fn squash(s: &str) -> String { s.chars().filter(|c| !c.is_whitespace() && *c != '\u{fffc}').collect() }
+/// Moves `end` of `r` until its text is `target` (whitespace apart), checking what the app gives.
+fn settle(r: &IUIAutomationTextRange, target: &str, end: TextPatternRangeEndpoint) -> R<bool> {
+    let want = squash(target);
+    let out = if end == TextPatternRangeEndpoint_End { 1 } else { -1 };
+    for _ in 0..10 {
+        let t = text(r)?; let got = squash(&t);
+        let d = want.graphemes(true).count() as i32 - got.graphemes(true).count() as i32;
+        let edge = if out == 1 { t.chars().last() } else { t.chars().next() };
+        let by = if got == want { if edge.map_or(false, char::is_whitespace) { -1 } else { return Ok(true) } } else if d != 0 { d } else if got.len() < want.len() { 1 } else { -1 };
+        unsafe { if r.MoveEndpointByUnit(end, TextUnit_Character, by * out)? == 0 { return Ok(false) } }
+    }
+    Ok(false)
+}
+/// The words in order: each one stepped from the end of the one before, checked against the text.
+fn walk(sel: &IUIAutomationTextRange, raw: &str, words: &[(usize, &str)], lat: &mut Vec<f64>) -> Vec<Option<IUIAutomationTextRange>> {
+    let mut out = vec![]; let mut at = 0;
+    let Ok(cur) = sel.clone_range() else { return out };
+    for (i, w) in words {
+        let q = Instant::now();
+        let step = || -> R<Option<IUIAutomationTextRange>> { unsafe {
+            cur.MoveEndpointByRange(TextPatternRangeEndpoint_End, &cur, TextPatternRangeEndpoint_Start)?;
+            cur.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, count(&raw[at..i + w.len()], "grapheme"))?;
+            if !settle(&cur, &raw[at..i + w.len()], TextPatternRangeEndpoint_End)? { return Ok(None) }
+            let r = cur.Clone()?;
+            r.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &cur, TextPatternRangeEndpoint_End)?;
+            r.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -count(w, "grapheme"))?;
+            if !settle(&r, w, TextPatternRangeEndpoint_Start)? { return Ok(None) }
+            cur.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &r, TextPatternRangeEndpoint_End)?;
+            Ok(Some(r))
+        } };
+        match step() { Ok(Some(r)) => { at = i + w.len(); out.push(Some(r)) } x => { if out.iter().filter(|o| o.is_none()).count() < 3 { println!("  walk lost at {w:?}: {:?} cur={:?}", x.err(), text(&cur)); } out.push(None) } }
+        lat.push(ms(q));
+    }
+    out
+}
+trait CloneRange { fn clone_range(&self) -> R<IUIAutomationTextRange>; }
+impl CloneRange for IUIAutomationTextRange { fn clone_range(&self) -> R<IUIAutomationTextRange> { unsafe { self.Clone() } } }
 fn stats(v: &mut Vec<f64>) -> String {
     if v.is_empty() { return "none".into() }
     v.sort_by(|a, b| a.total_cmp(b));
@@ -234,7 +272,7 @@ fn integrity(lower: bool) {
         let mut b = [0u64; 32]; let mut n = 0;
         GetTokenInformation(t, TokenIntegrityLevel, Some(b.as_mut_ptr() as *mut _), 256, &mut n).unwrap();
         let l = &*(b.as_ptr() as *const TOKEN_MANDATORY_LABEL);
-        println!("own integrity rid=0x{:x}", *GetSidSubAuthority(l.Label.Sid, 0));
+        println!("EnableLUA see log; own integrity rid=0x{:x}", *GetSidSubAuthority(l.Label.Sid, 0));
     }
 }
 
@@ -376,9 +414,11 @@ fn main() {
             println!("FINDTEXT in order {ok}/{} {}", words.len().min(60), stats(&mut lf));
         }
         // rectangles
-        let m = best.0; let mut ranges = vec![]; let (mut lr, mut empty) = (vec![], 0); let mut marks = vec![];
-        for (n, (i, w)) in words.iter().enumerate() {
-            let Ok(r) = sub(&sel, count(&raw[..*i], m), count(w, m)) else { continue };
+        let mut lw = vec![]; let walked = walk(&sel, &raw, &words, &mut lw);
+        println!("WALK exact {}/{} per word {}", walked.iter().filter(|o| o.is_some()).count(), words.len(), stats(&mut lw));
+        let mut ranges = vec![]; let (mut lr, mut empty) = (vec![], 0); let mut marks = vec![];
+        for (n, ((_, w), r)) in words.iter().zip(walked).enumerate() {
+            let Some(r) = r else { continue };
             let q = Instant::now(); let rc = rects(&r); lr.push(ms(q));
             match rc { Ok(rc) if !rc.is_empty() => { if n < 30 { println!("  rect {w:?} {:?}", rc.iter().map(ir).collect::<Vec<_>>()) }
                     for x in &rc { marks.push((ir(x), if n % 2 == 0 { [255, 0, 0] } else { [0, 0, 255] })) } }
@@ -406,10 +446,10 @@ fn main() {
         let wheel: i32 = s("wheel").parse().unwrap_or(1);
         if wheel > 0 {
             unsafe { let _ = SetCursorPos(wr.left + 420, wr.top + 400); }
-            sleep(Duration::from_millis(100)); for _ in 0..wheel { mouse(MOUSEEVENTF_WHEEL, -120); sleep(Duration::from_millis(60)); }
+            sleep(Duration::from_millis(100));
             // how long the rectangles take to follow
-            let probe = ranges.last().map(|(_, r)| r.clone()); let was = probe.as_ref().and_then(|r| rects(r).ok());
-            let q = Instant::now(); let mut moves = vec![]; let mut prev = was;
+            let probe = ranges.get(ranges.len() / 2).map(|(_, r)| r.clone()); let was = probe.as_ref().and_then(|r| rects(r).ok());
+            let q = Instant::now(); for _ in 0..wheel { mouse(MOUSEEVENTF_WHEEL, -120); sleep(Duration::from_millis(5)); } let mut moves = vec![]; let mut prev = was;
             while q.elapsed() < Duration::from_millis(1500) { let n = probe.as_ref().and_then(|r| rects(r).ok()); if n != prev { moves.push(ms(q)); prev = n; } sleep(Duration::from_millis(10)); }
             println!("SCROLL rectangle changes at ms {:?}", moves);
             let (mut marks, mut e, mut stale) = (vec![], 0, 0);
