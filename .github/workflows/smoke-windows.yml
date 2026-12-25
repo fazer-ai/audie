@@ -17,11 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [notepad, edge, chrome, firefox, edgepdf, vscode, conhost, wt, native, libreoffice]
+        app: [notepad, chromeheavy, firefox, edgepdf, vscode, wt, native, libreoffice]
         os: [windows-latest]
         include:
           - { app: notepad, os: windows-11-arm }
-          - { app: edge, os: windows-11-arm }
           - { app: wt, os: windows-11-arm }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

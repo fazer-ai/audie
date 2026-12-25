@@ -187,6 +187,31 @@ fn find(uia: &IUIAutomation, log: bool) -> R<Option<(IUIAutomationElement, IUIAu
         Ok(None)
     }
 }
+/// Every element of the window with a TextPattern: its selection, and where the copied text is found in it.
+fn deep(uia: &IUIAutomation, h: HWND, out: &str) {
+    combo("ctrl+c"); sleep(Duration::from_millis(400));
+    let copied = clip_read().unwrap_or_default();
+    let needle = copied.split(['\r', '\n']).map(str::trim).find(|l| l.split(' ').count() > 2).unwrap_or("").split(' ').take(4).collect::<Vec<_>>().join(" ");
+    println!("DEEP copied needle {needle:?}");
+    let run = || -> R<()> { unsafe {
+        let q = Instant::now();
+        let w = uia.ElementFromHandle(h)?;
+        let c = uia.CreatePropertyCondition(UIA_IsTextPatternAvailablePropertyId, &VARIANT::from(true))?;
+        let all = w.FindAll(TreeScope_Subtree, &c)?;
+        println!("DEEP {} text elements in {}ms", all.Length()?, ms(q));
+        for i in 0..all.Length()?.min(25) {
+            let e = all.GetElement(i)?;
+            let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) else { continue };
+            let sel = p.GetSelection().and_then(|a| if a.Length()? > 0 { text(&a.GetElement(0)?) } else { Ok("<none>".into()) });
+            let q = Instant::now();
+            let f = if needle.is_empty() { Ok(vec![]) } else { p.DocumentRange().and_then(|d| d.FindText(&BSTR::from(needle.as_str()), false, false)).and_then(|r| rects(&r)) };
+            println!("DEEP {i} {} sel={:.60?} find={f:?} {}ms", describe(&e), sel, ms(q));
+            if let Ok(f) = f { if !f.is_empty() { shot(&format!("{out}-find.bmp"), &f.iter().map(|r| (ir(r), [255, 0, 0])).collect::<Vec<_>>()); } }
+        }
+        Ok(())
+    } };
+    if let Err(e) = run() { println!("DEEP error {e}") }
+}
 fn norm(s: &str) -> String { s.replace("\r\n", "\n").replace('\r', "\n").replace('\u{a0}', " ").replace('\u{fffc}', "") }
 fn count(s: &str, m: &str) -> i32 {
     (match m {
@@ -282,11 +307,17 @@ fn main() {
     for c in v.chunks(2) { a.insert(c[0].trim_start_matches("--").into(), c.get(1).cloned().unwrap_or_default()); }
     let s = |k: &str| a.get(k).cloned().unwrap_or_default();
     let nums = |k: &str| -> Vec<i32> { s(k).split(',').filter_map(|x| x.parse().ok()).collect() };
-    unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
     let out = s("out");
     println!("==== {out}");
-    integrity(a.contains_key("medium"));
-    // window
+    if s("medium") == "1" {
+        // a child, so its token is medium from its first window call on
+        integrity(true);
+        let mut v = v.clone(); let i = v.iter().position(|x| x == "--medium").unwrap(); v[i + 1] = "2".into();
+        let r = std::process::Command::new(std::env::current_exe().unwrap()).args(&v).output().unwrap();
+        println!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr)); return
+    }
+    integrity(false);
+    unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
     let (title, class) = (s("title").to_lowercase(), s("class").to_lowercase());
     let start = Instant::now();
     let win = loop {
@@ -308,6 +339,7 @@ fn main() {
             let _ = SetWindowPos(win.hwnd, Some(HWND_TOP), 20, 10, 860, 690, SWP_SHOWWINDOW);
             combo("alt");
             let _ = SetForegroundWindow(win.hwnd);
+            for _ in 0..5 { sleep(Duration::from_millis(500)); if GetForegroundWindow() == win.hwnd { break } combo("esc"); let _ = SetForegroundWindow(win.hwnd); }
         }
         sleep(Duration::from_millis(700));
     }
@@ -367,7 +399,7 @@ fn main() {
         sleep(Duration::from_millis(50));
     }
     let sel_ok = hit.is_some();
-    if !sel_ok { println!("RESULT no usable selection"); let _ = find(&uia, true); hit = find(&uia, false).ok().flatten(); }
+    if !sel_ok { println!("RESULT no usable selection"); let _ = find(&uia, true); deep(&uia, win.hwnd, &out); hit = find(&uia, false).ok().flatten(); }
     if let Some((el, pat, sel, _)) = hit {
         println!("element {}", describe(&el));
         let raw = text(&sel).unwrap_or_default();
