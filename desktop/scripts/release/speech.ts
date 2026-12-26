@@ -19,7 +19,7 @@ export async function buildSpeech(target: string) {
     ],
     {
       cwd: DESKTOP,
-      env: { AUDIE_SPEECH_LIBRARIES: LIBRARIES },
+      env: { AUDIE_SPEECH_LIBRARIES: LIBRARIES, ...compilerOf(target) },
       show: true,
     },
   );
@@ -36,6 +36,17 @@ export async function buildSpeech(target: string) {
         ]),
       ),
     },
+  };
+}
+
+/** The engine refuses the compiler of Visual Studio on ARM, and takes clang, which Visual Studio's own
+ * generator does not run. */
+export function compilerOf(target: string): Record<string, string> {
+  if (target !== "aarch64-pc-windows-msvc") return {};
+  return {
+    CC_aarch64_pc_windows_msvc: "clang-cl",
+    CXX_aarch64_pc_windows_msvc: "clang-cl",
+    CMAKE_GENERATOR_aarch64_pc_windows_msvc: "Ninja",
   };
 }
 
