@@ -25,7 +25,7 @@ import {
 } from "./identity";
 import { notarizeImage } from "./macos";
 import { hostTarget, writeNotices } from "./notices";
-import { buildSpeech, FEATURES } from "./speech";
+import { buildSpeech, compilerOf, FEATURES } from "./speech";
 import { DESKTOP, main, ReleaseError, ROOT, run, WORK } from "./system";
 import { verifyFile } from "./verify";
 
@@ -75,7 +75,12 @@ async function build(target: Target, signed: boolean) {
       ...(speech ? [...FEATURES, "--config", JSON.stringify(speech)] : []),
       ...(signed ? [] : ["--no-sign"]),
     ],
-    { cwd: ROOT, env: linux ? toolsEnv(arch) : {}, show: true },
+    {
+      cwd: ROOT,
+      // The compiler too: the app compiles the speech engine again.
+      env: { ...compilerOf(target), ...(linux ? toolsEnv(arch) : {}) },
+      show: true,
+    },
   );
   if (linux) await checkTools(arch);
 
