@@ -1,0 +1,16 @@
+// Refuses a chain of more than 20 consecutive `.use()` calls anywhere in src/.
+// At 33 calls the type of the chain gets deep enough that the INCREMENTAL `tsc`
+// (`bun check`, cache in node_modules/.cache/tsc)
+// fails with TS2589 and no file or position, on the first run after an edit to
+// the file or anything it imports, while a cold check (CI) passes (#358). The
+// fix is to group the plugins into nested instances, each with its own short
+// chain. The pattern spells out 21 calls, so it matches any chain of 21 or
+// more; requiring `$o` not to be a `.use()` call itself anchors the match at
+// the start of the chain, so a longer chain is reported once, not once per
+// suffix.
+language js;
+
+`$o.use($u1).use($u2).use($u3).use($u4).use($u5).use($u6).use($u7).use($u8).use($u9).use($u10).use($u11).use($u12).use($u13).use($u14).use($u15).use($u16).use($u17).use($u18).use($u19).use($u20).use($u21)` as $chain where {
+    not $o <: `$_.use($_)`,
+    register_diagnostic(span = $chain, message = "More than 20 chained .use() calls: at 33 the incremental tsc failed with TS2589 (no file, no position). Group them into nested Elysia instances (AGENTS.md, section `Grouping the API's .use() chain`).")
+}

@@ -1,0 +1,15 @@
+[package]
+name = "audie-platform"
+description = "What the app asks of the system, with no system in it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-user-text.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

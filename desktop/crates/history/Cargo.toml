@@ -1,0 +1,25 @@
+[package]
+name = "audie-history"
+description = "What the app remembers: readings and dictations, and the importer from audie 0.4.1 and older"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-contract.workspace = true
+audie-text.workspace = true
+audie-timeline.workspace = true
+audie-user-text.workspace = true
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
+rusqlite_migration = "2.9.0"
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3.27.0"
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,32 @@
+[package]
+name = "audie-tts-onnx"
+description = "Kokoro-82M and Canora Portuguese over ONNX Runtime, with the time of each word"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-speech.workspace = true
+# A release candidate, so the version is exact. Only what the CPU needs: no ndarray, no dylibs.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+    "api-17",
+    "download-binaries",
+    "std",
+    "tls-native",
+    "tracing",
+] }
+thiserror.workspace = true
+tracing.workspace = true
+audie-stretch.workspace = true
+# The voice archive is stored, not compressed.
+zip = { version = "9.10.0", default-features = false }
+
+[dev-dependencies]
+audie-user-text.workspace = true
+hound = "3.5.1"
+tempfile = "3"
+
+[lints]
+workspace = true

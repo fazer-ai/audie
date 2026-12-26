@@ -1,0 +1,12 @@
+[serve.static]
+plugins = ["bun-plugin-tailwind"]
+
+[test]
+preload = ["./tests/setup.ts"]
+root = "./tests"
+
+# The waiting window of dependency updates, in seconds (3 days). A security fix newer than it goes in
+# minimumReleaseAgeExcludes as name@version.
+[install]
+minimumReleaseAge = 259200
+minimumReleaseAgeExcludes = []

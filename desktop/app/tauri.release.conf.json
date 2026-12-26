@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "fazer.ai audie",
+  "identifier": "ai.fazer.reader",
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "category": "Productivity",
+    "copyright": "Copyright (c) 2026 FAZER.AI LTDA",
+    "homepage": "https://github.com/fazer-ai/audie",
+    "shortDescription": "Dictation, and reading aloud with the words marked",
+    "longDescription": "Turns what you say into text, and reads the text you select aloud, with the word being spoken marked over the app it came from. The voices and the dictation models run on this computer.",
+    "resources": {
+      "../target/packaging/espeak-ng/": "espeak-ng/",
+      "../target/packaging/licenses/": "licenses/"
+    },
+    "linux": {
+      "deb": {
+        "provides": ["fazer-ai-reader"],
+        "conflicts": ["fazer-ai-reader"],
+        "replaces": ["fazer-ai-reader"]
+      }
+    },
+    "windows": {
+      "wix": { "upgradeCode": "ce9d1f34-e002-5ce7-a0c6-d5597f75438a" },
+      "nsis": {
+        "installerHooks": "../packaging/windows/rename-from-reader.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "../packaging/windows/installer-header.bmp",
+        "sidebarImage": "../packaging/windows/installer-sidebar.bmp",
+        "languages": ["English", "PortugueseBR"]
+      }
+    }
+  }
+}

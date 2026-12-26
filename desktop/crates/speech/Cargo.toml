@@ -1,0 +1,16 @@
+[package]
+name = "audie-speech"
+description = "What a speech engine does, with no engine in it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-user-text.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

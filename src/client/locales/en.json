@@ -1,0 +1,17 @@
+{
+  "common": {
+    "close": "Close",
+    "discardChanges": "Discard changes?",
+    "discardChangesBody": "You have unsaved changes. If you leave now, they will be lost.",
+    "discardChangesConfirm": "Discard",
+    "dismiss": "Dismiss",
+    "hidePassword": "Hide password",
+    "hideValue": "Hide value",
+    "keepEditing": "Keep editing",
+    "loadError": "Could not load data.",
+    "rateLimited": "Too many requests. Wait a moment and try again.",
+    "showHelp": "Show help",
+    "showPassword": "Show password",
+    "showValue": "Show value"
+  }
+}

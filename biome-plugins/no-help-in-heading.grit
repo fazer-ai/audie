@@ -1,0 +1,33 @@
+// Flags a `<HelpPopover>` anywhere inside an `<h1>`..`<h6>` (#356).
+//
+// A heading takes its accessible name from its content, and the `?` is a
+// `role="button"` with an `aria-label`, which name-from-content includes. So
+// `<h2>Ask your meetings <HelpPopover label="Ask your meetings" /></h2>` is
+// announced as "Ask your meetings Show help: Ask your meetings". The component
+// cannot fix it from the inside: it cannot rename the heading around it, and
+// hiding the trigger from assistive tech would hide the control.
+//
+// Correct pattern: the `?` beside the heading, in a row that holds both:
+//
+//   <div className="flex items-center gap-1.5">
+//     <h2>{title}</h2>
+//     <HelpPopover content={help} label={title} />
+//   </div>
+//
+// Scope (configured in `biome.jsonc`): `src/client/**`.
+//
+// Limitations: GritQL has no scope analysis, so a `?` rendered by a child
+// component inside the heading escapes detection; so does a heading that is
+// not a literal `h1`..`h6` (a `role="heading"` element, a wrapper component).
+//
+// Suppress with `// biome-ignore lint/plugin/no-help-in-heading: <reason>`.
+language js;
+
+`<$h $...>$children</$h>` where {
+    $h <: r"h[1-6]",
+    $children <: contains `<HelpPopover $... />` as $help,
+    register_diagnostic(
+        span = $help,
+        message = "A `HelpPopover` inside a heading becomes part of the heading's accessible name, announced as 'Title Show help: Title'. Put the `?` beside the heading, in a row that holds both. See docs/help-and-tooltips.md."
+    )
+}

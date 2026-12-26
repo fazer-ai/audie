@@ -1,0 +1,183 @@
+//! The clipboard, borrowed: whatever goes on it comes off, and what the user had goes back.
+//!
+//! Who wrote last is told by the change count alone, so every decision is about it. When it moved
+//! in a way that was not expected, somebody else wrote. Then the clipboard is neither read nor
+//! restored: losing the old contents is bad, but reading text the user never selected, or writing
+//! over what they have just copied, is worse.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use audie_platform::PlatformError;
+use audie_user_text::UserText;
+
+use crate::access;
+use crate::host::{App, Contents, Host, Letter};
+use crate::keys;
+
+const COPY_TIMEOUT: Duration = Duration::from_millis(300);
+const COPY_POLL: Duration = Duration::from_millis(10);
+
+/// How long pasted text stays. The key press is only queued, and an app that gets to it after the
+/// restore pastes the old contents. No signal says it was read: clipboard histories read too.
+const PASTE_STAYS: Duration = Duration::from_secs(1);
+
+const SNAPSHOT_ATTEMPTS: usize = 3;
+
+/// What has to go back after a paste.
+struct Owed {
+    contents: Contents,
+    /// The count our own write left. Any other means the clipboard is no longer ours.
+    count: isize,
+    due: Instant,
+}
+
+/// One transaction at a time. Two at once would each take the other's text for the user's.
+#[derive(Default)]
+pub(crate) struct Clipboard {
+    owed: Mutex<Option<Owed>>,
+}
+
+impl Clipboard {
+    /// Waits for the last paste to be over and gives the clipboard back.
+    pub(crate) fn settle(&self, host: &impl Host) {
+        drop(self.settled(host));
+    }
+
+    fn settled(&self, host: &impl Host) -> MutexGuard<'_, Option<Owed>> {
+        let mut slot = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(owed) = slot.take() {
+            host.sleep(owed.due.saturating_duration_since(host.now()));
+            give_back(host, &owed.contents, owed.count);
+        }
+        slot
+    }
+
+    /// Copies what is selected in `target`. `None` when it copied no text.
+    pub(crate) fn copy_from(
+        &self,
+        host: &impl Host,
+        target: &App,
+    ) -> Result<Option<UserText>, PlatformError> {
+        let _alone = self.settled(host);
+        keys::wait_for_release(host);
+        in_front(host, target)?;
+        let (contents, before) = snapshot(host)?;
+        // Reading a large clipboard takes time, and the user may have moved to another app.
+        in_front(host, target)?;
+        let pressed = keys::press(host, Letter::C);
+        let copied = wait_for_copy(host, target, before, pressed.is_ok());
+        if copied.landed {
+            give_back(host, &contents, before.wrapping_add(1));
+        }
+        pressed.and(copied.text)
+    }
+
+    /// Pastes `text` in `target`. What the clipboard had goes back on the next [`Self::settle`].
+    pub(crate) fn paste_into(
+        &self,
+        host: &impl Host,
+        target: &App,
+        text: &UserText,
+    ) -> Result<(), PlatformError> {
+        let mut slot = self.settled(host);
+        keys::wait_for_release(host);
+        in_front(host, target)?;
+        let (contents, _) = snapshot(host)?;
+        host.write_passing(text);
+        let count = host.change_count();
+        let pasted = in_front(host, target).and_then(|()| keys::press(host, Letter::V));
+        if pasted.is_ok() {
+            *slot = Some(Owed {
+                contents,
+                count,
+                due: host.now() + PASTE_STAYS,
+            });
+        } else {
+            give_back(host, &contents, count);
+        }
+        pasted
+    }
+}
+
+/// Everything on the clipboard and the count it had.
+fn snapshot(host: &impl Host) -> Result<(Contents, isize), PlatformError> {
+    for _ in 0..SNAPSHOT_ATTEMPTS {
+        let count = host.change_count();
+        let contents = host.contents().map_err(|_| PlatformError::Failed {
+            detail: "the system does not let the clipboard be read".to_owned(),
+        })?;
+        if host.change_count() == count {
+            return Ok((contents, count));
+        }
+    }
+    Err(PlatformError::Failed {
+        detail: "the clipboard kept changing".to_owned(),
+    })
+}
+
+fn give_back(host: &impl Host, contents: &Contents, ours: isize) {
+    if host.change_count() == ours {
+        host.replace(contents);
+    } else {
+        tracing::debug!("another app wrote to the clipboard, so it stays as it is");
+    }
+}
+
+/// Keys go to whoever is in front, so this runs right before pressing them.
+pub(crate) fn in_front(host: &impl Host, target: &App) -> Result<(), PlatformError> {
+    if host.front_app().as_ref() != Some(target) {
+        return Err(moved());
+    }
+    if !access::covers(host, target) {
+        return Err(PlatformError::NotAllowed);
+    }
+    Ok(())
+}
+
+fn moved() -> PlatformError {
+    PlatformError::Failed {
+        detail: "another app came to the front".to_owned(),
+    }
+}
+
+struct Copied {
+    text: Result<Option<UserText>, PlatformError>,
+    /// The copy is on the clipboard, with nothing written after it when last seen.
+    landed: bool,
+}
+
+/// The copy is the write right after `before`, seen with the target still in front.
+///
+/// A key press that failed gets one look and no reading: the app may have copied all the same.
+fn wait_for_copy(host: &impl Host, target: &App, before: isize, pressed: bool) -> Copied {
+    let ours = before.wrapping_add(1);
+    let deadline = host.now() + COPY_TIMEOUT;
+    let mut landed = false;
+    let text = loop {
+        // The count comes first: with the target in front after it, the write was the target's.
+        let count = host.change_count();
+        if host.front_app().as_ref() != Some(target) {
+            break Err(moved());
+        }
+        if count == ours {
+            landed = true;
+        } else if count != before {
+            break Err(PlatformError::Failed {
+                detail: "another app wrote to the clipboard".to_owned(),
+            });
+        }
+        if pressed && landed {
+            // Apps empty the clipboard before writing, so no text yet is not an answer.
+            let text = host.text().filter(|text| !text.is_blank());
+            if text.is_some() && host.change_count() == ours {
+                break Ok(text);
+            }
+        }
+        if !pressed || host.now() >= deadline {
+            break Ok(None);
+        }
+        host.sleep(COPY_POLL);
+    };
+    Copied { text, landed }
+}
