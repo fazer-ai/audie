@@ -173,6 +173,10 @@ jobs:
       CARGO_TARGET_DIR: C:\t
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Before the compiler: on ARM, PowerShell crashed here with the variables of Visual Studio.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
       - name: Install the Vulkan SDK
         run: |
           $ErrorActionPreference = "Stop"
@@ -192,9 +196,6 @@ jobs:
           cmd /c "`"$studio\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.compiler }} >nul && set" | ForEach-Object {
             if ($_ -match '^([^=]+)=(.*)$' -and $before[$matches[1]] -ne $matches[2]) { $_ >> $env:GITHUB_ENV }
           }
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: rustup target add ${{ matrix.target }}
         working-directory: desktop
