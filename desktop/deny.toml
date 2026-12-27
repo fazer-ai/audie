@@ -10,7 +10,9 @@ targets = [
 ]
 
 [advisories]
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0724", reason = "zbus 6 moves to 6.9.0 once its waiting window passes, on 2026-12-29. zbus 5 comes only from tauri-plugin-single-instance, whose last version (2.5.5) has no fixed one. A program of the same person can cut the app off from D-Bus, no more. Look again on 2026-12-29" },
+]
 
 [bans]
 multiple-versions = "allow"
