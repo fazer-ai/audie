@@ -30,7 +30,7 @@ describe("a program for macOS", () => {
     const homebrew = "/opt/homebrew/opt/pcaudiolib/lib/libpcaudio.0.dylib";
     const runtime = "libonnxruntime.1.23.2.dylib";
     expect(foreignLibraries(listed, [runtime])).toEqual([homebrew]);
-    expect(foreignLibraries(listed, [])).toEqual([
+    expect(foreignLibraries(listed, ["another.dylib"])).toEqual([
       homebrew,
       `@rpath/${runtime}`,
     ]);
