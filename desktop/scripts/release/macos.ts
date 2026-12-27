@@ -16,6 +16,9 @@ const NEWER_LIBCXX: [RegExp, string][] = [
 export async function checkMacApp(app: string) {
   const minimum = await plistValue(app, "LSMinimumSystemVersion");
   const problems: string[] = [];
+  const inside = readdirSync(path.join(app, "Contents"), { recursive: true })
+    .map(String)
+    .flatMap((file) => /^Frameworks\/([^/]+)$/.exec(file)?.[1] ?? []);
   for (const file of programsIn(path.join(app, "Contents"))) {
     const name = path.relative(app, file);
     const [commands, libraries, symbols] = await Promise.all([
@@ -27,7 +30,7 @@ export async function checkMacApp(app: string) {
     if (Bun.semver.order(full(needed), full(minimum)) > 0) {
       problems.push(`${name} needs macOS ${needed}, the app says ${minimum}`);
     }
-    for (const library of foreignLibraries(libraries)) {
+    for (const library of foreignLibraries(libraries, inside)) {
       problems.push(`${name} loads ${library}, which no other Mac has`);
     }
   }
@@ -84,11 +87,15 @@ export function neededMacos(commands: string, symbols: string): string {
   );
 }
 
-/** From `otool -L`: what is neither of the system nor inside the app. */
-export function foreignLibraries(libraries: string): string[] {
+/** From `otool -L`: what is neither of the system nor one of the libraries `inside` the app. */
+export function foreignLibraries(
+  libraries: string,
+  inside: string[],
+): string[] {
   return [...libraries.matchAll(/^\t(\S+) \(/gm)]
     .map(([, library = ""]) => library)
-    .filter((library) => !/^(\/usr\/lib|\/System|@rpath)\//.test(library));
+    .filter((library) => !/^(\/usr\/lib|\/System)\//.test(library))
+    .filter((library) => !inside.some((name) => library === `@rpath/${name}`));
 }
 
 /** `13.4` as the three numbers a version has here. */

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Metadata, shippedCrates } from "./notices";
+import { type Metadata, shippedCrates, textsFor } from "./notices";
 
 type Edge = [name: string, kind: string | null];
 
@@ -58,4 +58,11 @@ test("credits what is compiled into the app, and only that", () => {
     "vendored 1.0.0",
     "deep 1.0.0",
   ]);
+});
+
+test("each Mac has the notices of the ONNX Runtime it carries", () => {
+  const runtimes = (target: string) =>
+    textsFor(target).flatMap(({ onnxRuntime }) => onnxRuntime ?? []);
+  expect(runtimes("x86_64-apple-darwin")).toEqual(["1.23.2", "1.23.2"]);
+  expect(runtimes("aarch64-apple-darwin")).toEqual(["1.31.0", "1.31.0"]);
 });

@@ -19,15 +19,20 @@ describe("a program for macOS", () => {
     expect(neededMacos(commands, symbols)).toBe("14.0");
   });
 
-  test("loads only what every Mac has", () => {
+  test("loads only what every Mac or the app has", () => {
     const listed = [
       "app:",
       "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)",
       "\t/System/Library/Frameworks/AppKit.framework/AppKit (compatibility)",
       "\t/opt/homebrew/opt/pcaudiolib/lib/libpcaudio.0.dylib (compatibility)",
+      "\t@rpath/libonnxruntime.1.23.2.dylib (compatibility version 0.0.0)",
     ].join("\n");
-    expect(foreignLibraries(listed)).toEqual([
-      "/opt/homebrew/opt/pcaudiolib/lib/libpcaudio.0.dylib",
+    const homebrew = "/opt/homebrew/opt/pcaudiolib/lib/libpcaudio.0.dylib";
+    const runtime = "libonnxruntime.1.23.2.dylib";
+    expect(foreignLibraries(listed, [runtime])).toEqual([homebrew]);
+    expect(foreignLibraries(listed, [])).toEqual([
+      homebrew,
+      `@rpath/${runtime}`,
     ]);
   });
 });

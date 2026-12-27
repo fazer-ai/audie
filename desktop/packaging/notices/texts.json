@@ -2,14 +2,28 @@
   "onnxRuntime": "1.31.0",
   "texts": [
     {
+      "onnxRuntime": "1.31.0",
       "title": "ONNX Runtime 1.31.0",
       "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.0/LICENSE",
       "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
     },
     {
+      "onnxRuntime": "1.31.0",
       "title": "ONNX Runtime 1.31.0: software it contains",
       "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.0/ThirdPartyNotices.txt",
       "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
+    },
+    {
+      "onnxRuntime": "1.23.2",
+      "title": "ONNX Runtime 1.23.2",
+      "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/LICENSE",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+    },
+    {
+      "onnxRuntime": "1.23.2",
+      "title": "ONNX Runtime 1.23.2: software it contains",
+      "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/ThirdPartyNotices.txt",
+      "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
     },
     {
       "title": "Canora Portuguese, whose pronunciation rules are ported here",

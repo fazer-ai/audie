@@ -7,6 +7,7 @@ How the app becomes the packages people install, and how an installed app moves 
 | System | To install | To update itself |
 | --- | --- | --- |
 | macOS 13.4 or newer, Apple Silicon | `fazer.ai.audie_<version>_aarch64.dmg` | `fazer.ai.audie_aarch64.app.tar.gz` |
+| macOS 13.4 or newer, Intel | `fazer.ai.audie_<version>_x64.dmg` | `fazer.ai.audie_x86_64.app.tar.gz` |
 | Windows 10 or newer | `_x64-setup.exe`, `_arm64-setup.exe`, and an `.msi` of each for companies | the same `-setup.exe` |
 | Ubuntu 24.04 or newer | `_amd64.deb`, `_arm64.deb` | none: the `.deb` is updated by installing the next one |
 | Other Linux | `_amd64.AppImage`, `_aarch64.AppImage` | the same `.AppImage` |
@@ -60,11 +61,19 @@ The AppImage carries WebKitGTK and other libraries of Ubuntu, most of them LGPL.
 
 ## The speech engine
 
-On macOS the engine (ggml) is inside the program and uses Metal. On Windows and Linux it is a set of libraries that travel with the app, which `speech.ts` builds: one for Vulkan and one or more for the CPU. The app picks when it starts, so it opens without Vulkan and on x86 processors from before AVX2.
+On macOS the engine (ggml) is inside the program and uses Metal, or only the processor on Intel, where the shaders never finish compiling with some graphics cards. On Windows and Linux it is a set of libraries that travel with the app, which `speech.ts` builds: one for Vulkan and one or more for the CPU. The app picks when it starts, so it opens without Vulkan and on x86 processors from before AVX2.
 
 On Linux they are in the folder `speech` of the resources, and the program looks for them there (`desktop/app/build.rs`). On Windows they are beside the program, with the files of the Visual C++ runtime that they and the app need, since a new Windows does not have them.
 
 `cargo build` without the feature `vulkan` puts the engine inside the program, for the processor of the machine that builds. That is only for development.
+
+## Macs with Intel
+
+The voices run on ONNX Runtime, which comes compiled inside the crate `ort` for every system but this one: Microsoft no longer builds it for Intel Macs. The last version it built, 1.23.2, is in its NuGet package `Microsoft.ML.OnnxRuntime`. `intel.ts` downloads it, refuses a file with another digest than the one in `onnxruntime-intel.json`, and puts the library in `Contents/Frameworks` of the app. The app asks only for the API of 1.17, so the same code runs on both versions.
+
+- **The version does not move there.** The other systems follow the crate, and Intel stays on 1.23.2, with its own notices in `notices/texts.json`. When the code needs a newer API, or a model needs a newer version, this version of the app ends.
+- **The machine goes away.** The workflow builds it on `macos-15-intel`, the last one with Intel that GitHub offers, until around August 2027.
+- **The processor.** The engine of the dictation is built with AVX2, FMA and BMI2, which every Mac that opens macOS 13 has. On another one the dictation says that the processor is too old.
 
 ## Cutting a release
 
@@ -90,5 +99,4 @@ Every system builds on the machines of GitHub, which are new for each job. Windo
 
 ## What is missing
 
-- **macOS on Intel.** ONNX Runtime is no longer published for it, so there is no version for it from 0.5.0 on. Who has 0.4.1 there stays on it.
 - **Signature of the Windows installers.** The updates are signed with our key, but Windows shows an unknown publisher on the first install. Tauri signs them when `bundle.windows.signCommand` is set.

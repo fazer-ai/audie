@@ -71,7 +71,7 @@ No macOS, as vozes do sistema também leem sem baixar nada.
 
 ## Onde roda
 
-- **macOS 13.4 ou mais novo, com Apple silicon.** O audie pede permissão de Acessibilidade para ler a seleção e digitar. Para ditar, permita o acesso ao microfone.
+- **macOS 13.4 ou mais novo, com Apple silicon ou Intel.** O audie pede permissão de Acessibilidade para ler a seleção e digitar. Para ditar, permita o acesso ao microfone.
 - **Windows 10 e 11, 64 bits.** O ditado usa a placa de vídeo via Vulkan quando possível. Caso contrário, usa o processador.
 - **Ubuntu 24.04 ou mais novo com GNOME.** No 24.04, os atalhos ficam nas Configurações do GNOME e você toca uma vez para começar o ditado e outra para terminar. No 26.04, a barra e a marcação de palavras ficam desligadas até o XWayland 24.1.11. Versões anteriores da série 24.1 podem encerrar sua sessão quando uma dessas janelas abre.
 

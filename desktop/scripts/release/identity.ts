@@ -50,6 +50,10 @@ export const FILES = {
     { ending: "_aarch64.dmg", limit: 60 },
     { ending: "_aarch64.app.tar.gz", limit: 60, updates: "darwin-aarch64" },
   ],
+  "x86_64-apple-darwin": [
+    { ending: "_x64.dmg", limit: 60 },
+    { ending: "_x86_64.app.tar.gz", limit: 60, updates: "darwin-x86_64" },
+  ],
   "aarch64-unknown-linux-gnu": [
     { ending: "_arm64.deb", limit: 60 },
     { ending: "_aarch64.AppImage", limit: 180, updates: "linux-aarch64" },

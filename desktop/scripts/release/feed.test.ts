@@ -70,6 +70,7 @@ describe("latest.json", () => {
     ]);
     expect(Object.fromEntries(urls)).toEqual({
       "darwin-aarch64": "fazer.ai.audie_aarch64.app.tar.gz",
+      "darwin-x86_64": "fazer.ai.audie_x86_64.app.tar.gz",
       "linux-aarch64": "fazer.ai.audie_1.2.3_aarch64.AppImage",
       "linux-x86_64": "fazer.ai.audie_1.2.3_amd64.AppImage",
       "windows-aarch64": "fazer.ai.audie_1.2.3_arm64-setup.exe",
@@ -96,8 +97,16 @@ describe("latest.json", () => {
 
   test("is refused with files signed for another version", async () => {
     const found = await problems(release("1.2.2"));
-    expect(found).toHaveLength(5);
+    expect(found).toHaveLength(6);
     expect(found[0]).toContain("not bound to 1.2.3");
+  });
+
+  test("is refused without the installer for Macs with Intel", async () => {
+    const files = release();
+    files.delete("fazer.ai.audie_1.2.3_x64.dmg");
+    expect(await problems(release(), files)).toEqual([
+      "fazer.ai.audie_1.2.3_x64.dmg is missing",
+    ]);
   });
 
   test("is refused without the sources the licenses ask for", async () => {

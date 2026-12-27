@@ -23,6 +23,7 @@ import {
   type ReleaseFile,
   type Target,
 } from "./identity";
+import { INTEL_MAC, prepareIntel } from "./intel";
 import { notarizeImage } from "./macos";
 import { hostTarget, writeNotices } from "./notices";
 import { buildSpeech, compilerOf, FEATURES } from "./speech";
@@ -55,6 +56,7 @@ async function build(target: Target, signed: boolean) {
     );
   }
   const arch: Arch = target.startsWith("aarch64") ? "aarch64" : "x86_64";
+  const intel = target === INTEL_MAC ? await prepareIntel() : null;
   await buildEspeak(arch);
   await writeNotices(target);
 
@@ -73,12 +75,17 @@ async function build(target: Target, signed: boolean) {
       ...[...CLI, "build", "--ci", "--target", target],
       ...["--config", "desktop/app/tauri.release.conf.json"],
       ...(speech ? [...FEATURES, "--config", JSON.stringify(speech)] : []),
+      ...(intel ? ["--config", JSON.stringify(intel.config)] : []),
       ...(signed ? [] : ["--no-sign"]),
     ],
     {
       cwd: ROOT,
       // The compiler too: the app compiles the speech engine again.
-      env: { ...compilerOf(target), ...(linux ? toolsEnv(arch) : {}) },
+      env: {
+        ...compilerOf(target),
+        ...(linux ? toolsEnv(arch) : {}),
+        ...intel?.env,
+      },
       show: true,
     },
   );

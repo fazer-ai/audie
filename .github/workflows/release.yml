@@ -94,10 +94,17 @@ jobs:
 
   macos:
     needs: check
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, target: aarch64-apple-darwin }
+          # The last machine with Intel that GitHub offers, until around August 2027.
+          - { runner: macos-15-intel, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     env:
-      TARGET: aarch64-apple-darwin
+      TARGET: ${{ matrix.target }}
       MACOSX_DEPLOYMENT_TARGET: "13.4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -141,9 +148,20 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: APPLE_API_KEY_PATH="$RUNNER_TEMP/key.p8" bun desktop/scripts/release/build.ts --target "$TARGET"
+      - name: Show which processors the speech engine was built for
+        run: grep -hE '^(GGML_(NATIVE|SSE42|AVX|F16C|FMA|BMI)|CMAKE_C(XX)?_FLAGS:)' $(find desktop/target -path '*transcribe-cpp-sys*' -name CMakeCache.txt) | sort -u
+      - name: Open the app and see it stay open
+        run: |
+          mkdir -p "$RUNNER_TEMP/opened"
+          tar -xzf desktop/target/packaging/release/*.app.tar.gz -C "$RUNNER_TEMP/opened"
+          "$RUNNER_TEMP/opened/fazer.ai audie.app/Contents/MacOS/fazer-ai-audie" > "$RUNNER_TEMP/app.log" 2>&1 &
+          app=$!
+          sleep 20
+          cat "$RUNNER_TEMP/app.log"
+          kill "$app"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: aarch64-apple-darwin
+          name: ${{ matrix.target }}
           path: desktop/target/packaging/release
           if-no-files-found: error
 
