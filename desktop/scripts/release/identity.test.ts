@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import manifest from "../../../package.json";
 import app from "../../app/tauri.conf.json";
 import linux from "../../app/tauri.linux.conf.json";
 import release from "../../app/tauri.release.conf.json";
@@ -34,4 +35,9 @@ test("the version comes from Cargo.toml alone", () => {
   expect(appVersion()).toMatch(/^\d+\.\d+\.\d+$/);
   expect(app).not.toHaveProperty("version");
   expect(release).not.toHaveProperty("version");
+});
+
+// The build stops when they differ, long after the pull request.
+test("package.json has the same version", () => {
+  expect(manifest.version).toBe(appVersion());
 });
