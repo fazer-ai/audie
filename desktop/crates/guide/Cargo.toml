@@ -1,0 +1,71 @@
+[package]
+name = "audie-guide"
+description = "The small window that walks the person through the permissions in the settings of macOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-platform.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tracing.workspace = true
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "NSAccessibility",
+    "NSAccessibilityConstants",
+    "NSApplication",
+    "NSAttributedString",
+    "NSButton",
+    "NSColor",
+    "NSControl",
+    "NSFont",
+    "NSFontDescriptor",
+    "NSGraphics",
+    "NSImage",
+    "NSImageView",
+    "NSLayoutAnchor",
+    "NSLayoutConstraint",
+    "NSPanel",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSScreen",
+    "NSStackView",
+    "NSTextField",
+    "NSUserInterfaceLayout",
+    "NSView",
+    "NSWindow",
+    "libc",
+    "objc2-core-foundation",
+] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "CFArray",
+    "CFCGTypes",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "CGDirectDisplay",
+    "CGGeometry",
+    "CGWindow",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSArray",
+    "NSAttributedString",
+    "NSDate",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSGeometry",
+    "NSRunLoop",
+    "NSString",
+    "NSTimer",
+    "NSValue",
+    "block2",
+] }
+
+[lints]
+workspace = true

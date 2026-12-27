@@ -1,0 +1,46 @@
+// Flags a button laid in the same row as a `<FormField>`.
+//
+// A `FormField` is a column: title, control, then its error or helper text. Put the whole field
+// and a button side by side in a flex row and the button lines up with the column, not with the
+// control: with `items-end` it drops to the message as soon as one shows, and with any size other
+// than the control's its edges never meet the control's.
+//
+// Correct pattern: the button is the field's `action`, which sits beside the control, outside the
+// label, with the message below both (docs/frontend-architecture.md):
+//
+//   <FormField label={t("...")} error={error} action={<Button type="submit">...</Button>}>
+//     <Input ... />
+//   </FormField>
+//
+// Scope (configured in `biome.jsonc`): `src/client/**`. A row is an element whose `className`
+// holds `flex` and not `flex-col`; a field counts at any depth inside one child, a button in
+// another.
+//
+// Limitations: GritQL has no scope analysis, so a field or a button rendered by a child component
+// escapes detection, and so does a class list built outside the JSX.
+// A row of buttons that act on something else (a toolbar that also holds a field) is refused as
+// well: say so in the suppression.
+//
+// Suppress with `// biome-ignore lint/plugin/no-field-beside-button: <reason>`.
+language js;
+
+`<$tag $attrs>$children</$tag>` where {
+    $attrs <: some $attr where {
+        $attr <: JsxAttribute(name=$name, initializer=$classes),
+        $name <: "className",
+        $classes <: r"[\s\S]*[^-\w:]flex[^-\w][\s\S]*",
+        not $classes <: r"[\s\S]*\bflex-col\b[\s\S]*"
+    },
+    $children <: some $field where {
+        $field <: contains or { `<FormField $...>$_</FormField>`, `<FormField $... />` }
+    },
+    $children <: some $button where {
+        $button <: or { JsxElement(), JsxSelfClosingElement(), JsxExpressionChild() },
+        $button <: contains or { `<Button $...>$_</Button>`, `<Button $... />`, `<button $...>$_</button>`, `<button $... />` },
+        not $button <: contains or { `<FormField $...>$_</FormField>`, `<FormField $... />` }
+    },
+    register_diagnostic(
+        span = $button,
+        message = "A button in the same row as a FormField lines up with the field's message, not with its control. Pass it as the field's `action`. See docs/frontend-architecture.md."
+    )
+}

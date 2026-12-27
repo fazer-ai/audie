@@ -1,0 +1,19 @@
+[package]
+name = "audie-settings"
+description = "The settings file: atomic writes, a copy of the last good one, revisions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

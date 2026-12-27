@@ -1,0 +1,62 @@
+{
+  "version": "1.52.0",
+  "commit": "4870adfa25b1a32b4361592f1be8a40337c58d6c",
+  "sha256": "cd83f84c4e495f281ac14e919aecf2834306ec1ea1b498de8ef6000f3a0f90de",
+  "sounds": ["intonations", "phondata", "phonindex", "phontab"],
+  "languages": [
+    {
+      "voice": "en-us",
+      "files": ["en_dict", "lang/gmw/en-US"],
+      "text": "The quick reader speaks.",
+      "ipa": "ðə kwˈɪk ɹˈiːdɚ spˈiːks"
+    },
+    {
+      "voice": "en-gb",
+      "files": ["en_dict", "lang/gmw/en"],
+      "text": "The quick reader speaks.",
+      "ipa": "ðə kwˈɪk ɹˈiːdə spˈiːks"
+    },
+    {
+      "voice": "es",
+      "files": ["es_dict", "lang/roa/es"],
+      "text": "La lectura empieza ahora.",
+      "ipa": "la lektˈuɾa empjˈeθa aˈoɾa"
+    },
+    {
+      "voice": "fr",
+      "files": ["fr_dict", "lang/roa/fr"],
+      "text": "La lecture commence maintenant.",
+      "ipa": "la- lɛktˈyʁ kɔmˈɑ̃s mɛ̃tnˈɑ̃"
+    },
+    {
+      "voice": "hi",
+      "files": ["hi_dict", "lang/inc/hi"],
+      "text": "पढ़ना शुरू करो।",
+      "ipa": "pˈʌr.hənˌaː ʃˈʊɾuː kˈʌɾoː"
+    },
+    {
+      "voice": "it",
+      "files": ["it_dict", "lang/roa/it"],
+      "text": "La lettura comincia adesso.",
+      "ipa": "la letːˈura komˈint^ʃa adˈɛs^so"
+    },
+    {
+      "voice": "ja",
+      "files": ["ja_dict", "lang/jpx/ja"],
+      "text": "こんにちは",
+      "ipa": "kˌo̞nnit^ɕˈihä"
+    },
+    {
+      "voice": "pt-br",
+      "files": ["pt_dict", "lang/roa/pt-BR"],
+      "text": "A leitura começa agora.",
+      "ipa": "a lˌe^ɪtˈuɾæ kˌomˈɛsæ ˌaɡˈɔɾæ"
+    },
+    {
+      "voice": "cmn",
+      "files": ["cmn_dict", "lang/sit/cmn"],
+      "text": "你好",
+      "ipa": "niɜχˈɑ^u2"
+    }
+  ]
+}

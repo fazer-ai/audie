@@ -1,0 +1,149 @@
+//! Dates.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use super::context::Context;
+use super::numbers::cardinal;
+use super::rewrite::{Rewrite, replace_caps};
+use super::scan::{is_word_char, re};
+
+const MONTHS: [&str; 12] = [
+    "janeiro",
+    "fevereiro",
+    "março",
+    "abril",
+    "maio",
+    "junho",
+    "julho",
+    "agosto",
+    "setembro",
+    "outubro",
+    "novembro",
+    "dezembro",
+];
+
+/// Days in `month` of `year` (Gregorian, so 1900 is not a leap year).
+fn days_in_month(month: u64, year: u64) -> u64 {
+    match month {
+        2 if (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400) => {
+            29
+        }
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// A date in words, `None` when the day does not exist in that month.
+fn date_words(day: u64, month: u64, year: u64) -> Option<String> {
+    if !(1..=12).contains(&month) || !(1..=days_in_month(month, year)).contains(&day) {
+        return None;
+    }
+    let day_words = if day == 1 {
+        "primeiro".to_string()
+    } else {
+        cardinal(day, false)
+    };
+    let month_name = MONTHS.get(usize::try_from(month - 1).ok()?)?;
+    Some(format!(
+        "{day_words} de {month_name} de {}",
+        cardinal(year, false)
+    ))
+}
+
+/// The month a written name or abbreviation stands for: the full name
+/// (with or without the cedilla of "março") or its three-letter form.
+fn month_number(word: &str) -> Option<u64> {
+    const ABBREVIATIONS: [&str; 12] = [
+        "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+    ];
+    let w = word.to_lowercase();
+    let index = MONTHS
+        .iter()
+        .position(|m| *m == w)
+        .or_else(|| (w == "marco").then_some(2))
+        .or_else(|| ABBREVIATIONS.iter().position(|a| *a == w))?;
+    u64::try_from(index + 1).ok()
+}
+
+/// "12 de ago. de 2026", "3 março 2026".
+pub(super) const WRITTEN_DATE_PATTERN: &str =
+    r"\b(\d{1,2})(?:\s+de)?\s+(\p{L}{3,9})(\.)?(?:\s+de)?\s+(\d{4})\b";
+
+/// A date glued to an identifier ("pedido-2026-11-28", "lote 2026-11-28-b",
+/// "relatorio_27/11/2026.pdf") is part of the identifier: the whole token
+/// is kept as written, so no later rule reads its pieces.
+fn dated_identifiers(ctx: &mut Context, text: &str) -> String {
+    static DATE_SHAPE: LazyLock<Regex> =
+        LazyLock::new(|| re(r"\d{1,2}/\d{1,2}/\d{4}|\d{4}-\d{2}-\d{2}"));
+    let in_token = |c: char| is_word_char(c) || "-_/.".contains(c);
+    // A letter, '_' or a mark right next to the date, or behind one joiner. A
+    // digit there is another number ("2026-11-28-2026-12-01"), not a name.
+    let glued = |next: Option<char>, beyond: Option<char>| match next {
+        Some(c) if is_word_char(c) && !c.is_numeric() => true,
+        Some(c) if "-/.".contains(c) => beyond.is_some_and(|b| is_word_char(b) && !b.is_numeric()),
+        _ => false,
+    };
+    let mut rewrite = Rewrite::new(ctx, text);
+    let mut last = 0;
+    for m in DATE_SHAPE.find_iter(text) {
+        if m.start() < last {
+            continue;
+        }
+        let mut back = text[..m.start()].chars().rev();
+        let mut ahead = text[m.end()..].chars();
+        let before = glued(back.next(), back.next());
+        let after = glued(ahead.next(), ahead.next());
+        if !before && !after {
+            continue;
+        }
+        let start = text[..m.start()]
+            .char_indices()
+            .rev()
+            .take_while(|&(_, c)| in_token(c))
+            .last()
+            .map_or(m.start(), |(i, _)| i);
+        let tail: usize = text[m.end()..]
+            .chars()
+            .take_while(|&c| in_token(c))
+            .map(char::len_utf8)
+            .sum();
+        // A '.' that ends the sentence is not part of the token.
+        let end = m.end() + text[m.end()..m.end() + tail].trim_end_matches('.').len();
+        if start < last {
+            continue;
+        }
+        rewrite.replace(start..end, &ctx.protect(&text[start..end]));
+        last = end;
+    }
+    rewrite.finish(ctx)
+}
+
+pub(super) fn dates(ctx: &mut Context, text: &str) -> String {
+    let text = dated_identifiers(ctx, text);
+    let text = text.as_str();
+    static NUMERIC: LazyLock<Regex> = LazyLock::new(|| re(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b"));
+    static ISO: LazyLock<Regex> = LazyLock::new(|| re(r"\b(\d{4})-(\d{2})-(\d{2})\b"));
+    static WRITTEN: LazyLock<Regex> = LazyLock::new(|| re(WRITTEN_DATE_PATTERN));
+    // A day the month does not have ("31/02/2026") is not a date to read:
+    // kept whole, so no later rule reads it as numbers.
+    let text = replace_caps(ctx, text, &NUMERIC, |ctx, _, c| {
+        date_words(c[1].parse().ok()?, c[2].parse().ok()?, c[3].parse().ok()?)
+            .or_else(|| Some(ctx.protect(&c[0])))
+    });
+    let text = replace_caps(ctx, &text, &ISO, |ctx, _, c| {
+        date_words(c[3].parse().ok()?, c[2].parse().ok()?, c[1].parse().ok()?)
+            .or_else(|| Some(ctx.protect(&c[0])))
+    });
+    replace_caps(ctx, &text, &WRITTEN, |ctx, _, c| {
+        let month = month_number(&c[2])?;
+        // "set." is an abbreviation, "setembro." ends the sentence.
+        if c.get(3).is_some() && c[2].chars().count() > 3 {
+            return None;
+        }
+        date_words(c[1].parse().ok()?, month, c[4].parse().ok()?)
+            .or_else(|| Some(ctx.protect(&c[0])))
+    })
+}

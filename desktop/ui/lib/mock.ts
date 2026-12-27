@@ -1,0 +1,373 @@
+import { mockIPC } from "@tauri-apps/api/mocks";
+import {
+  type AppStatus_Serialize as AppStatus,
+  type AssistantTexts,
+  type Devices,
+  events,
+  type FeedbackContext,
+  type HistoryEntry,
+  type HistoryPage_Serialize as HistoryPage,
+  type HistoryPlayback,
+  type HistoryQuery_Deserialize as HistoryQuery,
+  type HistoryTrack,
+  type Model_Serialize as Model,
+  type ModelState_Serialize as ModelState,
+  type Notice_Serialize as Notice,
+  type OnboardingStep,
+  type SettingsDocument_Serialize as SettingsDocument,
+  type Topic,
+  type UpdateState_Serialize as UpdateState,
+  type Voice_Serialize as Voice,
+} from "@/desktop/bindings.gen";
+
+// The Rust side for a page opened in a browser: enough to work on a screen without building the app.
+// `step` is where the first steps are.
+export function installMock(
+  step: OnboardingStep = "finished",
+  notice: Notice | null = null,
+  highlightProblem: string | null = null,
+) {
+  let document: SettingsDocument = {
+    revision: 0,
+    settings: {
+      language: "system",
+      theme: "system",
+      launchAtLogin: false,
+      checkForUpdates: true,
+      bar: "bottom",
+      reading: {
+        shortcut: "option+shift+s",
+        pauseShortcut: null,
+        voices: {},
+        speed: 100,
+        highlight: { enabled: true, style: "marker", color: "yellow" },
+        outputDevice: null,
+        spellOut: true,
+        rewrite: { enabled: false, instructions: null },
+        dictionary: [
+          {
+            term: "SQL",
+            replacement: "síquel",
+            caseSensitive: true,
+            enabled: true,
+          },
+        ],
+        keepHistory: true,
+      },
+      dictation: {
+        shortcut: "option+space",
+        activation: "holdOrToggle",
+        model: null,
+        spokenLanguage: null,
+        microphone: null,
+        fillers: "sounds",
+        words: ["fazer.ai"],
+        tidy: { always: false, shortcut: null, prompt: "clean", prompts: [] },
+        send: "nothing",
+        sounds: "off",
+        keepHistory: true,
+      },
+      assistant: {
+        address: "",
+        model: "",
+        readingModel: null,
+        effort: "automatic",
+        wait: 15,
+      },
+      history: { keep: "month", keepAudio: true },
+      onboarding: { step, reading: true, dictation: true },
+    },
+  };
+  const status: AppStatus = {
+    activity: { kind: "idle" },
+    permissions: {
+      accessibility: "notAsked",
+      microphone: "full",
+      shortcuts: "notNeeded",
+      support: "notNeeded",
+    },
+    notice,
+    refusedShortcuts: [],
+  };
+  let models: Model[] = [
+    model("parakeet", "transcription", "Parakeet Ultra", [
+      "pt",
+      "en",
+      "es",
+      "fr",
+    ]),
+    model("canora", "voices", "Canora Portuguese", ["pt"]),
+    model("kokoro", "voices", "Kokoro", ["en"]),
+  ];
+  let history: HistoryEntry[] = Array.from({ length: 45 }, (_, index) => ({
+    id: String(index),
+    kind: index % 3 === 0 ? "dictation" : "reading",
+    text: SAMPLES[index % SAMPLES.length] ?? "",
+    at: new Date(Date.UTC(2026, 0, 5, 12) - index * 3_600_000).toISOString(),
+    truncated: false,
+    favorite: index === 1,
+    hasAudio: index !== 4,
+    wasEdited: index === 3,
+  }));
+  let hasKey = false;
+  let playback: { id: string; from: number; since: number | null } | null =
+    null;
+  const playbackNow = (): HistoryPlayback | null => {
+    if (!playback) return null;
+    const { id, from, since } = playback;
+    const at = from + (since === null ? 0 : Date.now() - since);
+    if (at >= trackOf(id).duration) {
+      playback = null;
+      changed("playback");
+      return null;
+    }
+    return { id, playing: since !== null, at };
+  };
+  const trackOf = (id: string) =>
+    track(history.find((entry) => entry.id === id)?.text ?? "");
+  let update: UpdateState = { kind: "upToDate" };
+  const changed = (topic: Topic) => void events.changed.emit({ topic });
+  const setModel = (id: string, state: ModelState) => {
+    models = models.map((m) => (m.id === id ? { ...m, state } : m));
+    changed("models");
+  };
+  const isDownloading = (id: string) =>
+    models.some((m) => m.id === id && m.state.kind === "downloading");
+  const download = async (id: string) => {
+    for (let percent = 0; percent <= 100; percent += 5) {
+      if (percent > 0 && !isDownloading(id)) return;
+      setModel(id, { kind: "downloading", percent });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    setModel(id, { kind: "installed" });
+  };
+
+  mockIPC(
+    (command, args) => {
+      const { id = "" } = (args ?? {}) as { id?: string };
+      switch (command) {
+        case "app_info":
+          return {
+            version: "0.0.0",
+            platform: "macos",
+            highlightProblem,
+            canHoldShortcut: true,
+          };
+        case "settings_get":
+          return document;
+        case "settings_save": {
+          const next = (args as { document: SettingsDocument }).document;
+          document = { ...next, revision: document.revision + 1 };
+          return document;
+        }
+        case "status_get":
+          return status;
+        case "models_list":
+          return models;
+        case "model_download":
+          void download(id);
+          return null;
+        case "model_cancel":
+        case "model_remove":
+          setModel(id, { kind: "available", error: null });
+          return null;
+        case "voices_list":
+          return VOICES;
+        case "devices_list":
+          return DEVICES;
+        case "history_list":
+          return page(history, (args as { query: HistoryQuery }).query);
+        case "history_favorite":
+          history = history.map((entry) =>
+            entry.id === id ? { ...entry, favorite: !entry.favorite } : entry,
+          );
+          changed("history");
+          return null;
+        case "assistant_texts":
+          return TEXTS;
+        case "assistant_key":
+          return hasKey ? "saved" : "missing";
+        case "assistant_set_key":
+          hasKey = (args as { key: string }).key !== "";
+          return null;
+        case "assistant_models":
+          return ["gpt-6.1-terra", "gpt-6-luna", "gpt-5.4-mini", "whisper-1"];
+        case "assistant_try":
+          return new Promise((resolve) =>
+            setTimeout(
+              () => resolve(`${(args as { text: string }).text}.`),
+              400,
+            ),
+          );
+        case "update_state":
+          return update;
+        case "update_check":
+          update = { kind: "available", version: "1.0.1", byHand: false };
+          changed("update");
+          return null;
+        case "feedback_context":
+          return FEEDBACK;
+        case "feedback_send":
+          return "sent";
+        case "history_text":
+          return history.find((entry) => entry.id === id)?.text ?? null;
+        case "history_heard":
+          return "é remarcar a reunião de quinta pra sexta de manhã hum no mesmo horário";
+        case "history_track":
+          return trackOf(id);
+        case "history_play":
+          playback = {
+            id,
+            from: (args as { at: number }).at,
+            since: Date.now(),
+          };
+          changed("playback");
+          return null;
+        case "history_pause": {
+          const { paused } = args as { paused: boolean };
+          const now = playbackNow();
+          playback = now && {
+            id: now.id,
+            from: now.at,
+            since: paused ? null : Date.now(),
+          };
+          changed("playback");
+          return null;
+        }
+        case "history_stop":
+          playback = null;
+          changed("playback");
+          return null;
+        case "history_playback":
+          return playbackNow();
+        case "history_remove":
+          history = history.filter((entry) => entry.id !== id);
+          changed("history");
+          return null;
+        case "history_clear":
+          history = [];
+          changed("history");
+          return null;
+        default:
+          return null;
+      }
+    },
+    { shouldMockEvents: true },
+  );
+}
+
+const TEXTS: AssistantTexts = {
+  reading: "Rewrite the text the way a person would read it aloud.",
+  dictation: [
+    { id: "clean", instructions: "Fix the spelling and the punctuation." },
+    { id: "formal", instructions: "Rewrite it as a professional message." },
+    { id: "summary", instructions: "Turn it into short topics." },
+    { id: "english", instructions: "Translate it into natural English." },
+  ],
+};
+
+const FEEDBACK: FeedbackContext = {
+  version: "0.0.0",
+  system: "macOS 27.3 (aarch64)",
+  errors: [{ code: "speech_failed.engine_failed", at: "2026-01-05T12:00:00Z" }],
+};
+
+const PAGE = 20;
+
+function page(all: HistoryEntry[], query: HistoryQuery): HistoryPage {
+  const search = (query.search ?? "").toLowerCase();
+  const found = all.filter(
+    (entry) =>
+      (!query.kind || entry.kind === query.kind) &&
+      (!query.favorites || entry.favorite) &&
+      entry.text.toLowerCase().includes(search),
+  );
+  const start = Number(query.after ?? 0);
+  const end = start + PAGE;
+  return {
+    entries: found.slice(start, end),
+    next: end < found.length ? String(end) : null,
+  };
+}
+
+const WORD_MS = 400;
+
+function track(text: string): HistoryTrack {
+  const words = [...text.matchAll(/\S+/g)].map((word, index) => ({
+    start: word.index,
+    end: word.index + word[0].length,
+    at: index * WORD_MS,
+  }));
+  return { text, words, duration: words.length * WORD_MS };
+}
+
+function model(
+  id: string,
+  kind: Model["kind"],
+  name: string,
+  languages: string[],
+): Model {
+  return {
+    id,
+    kind,
+    name,
+    languages,
+    sizeMb: kind === "transcription" ? 1650 : 320,
+    license: "Apache-2.0",
+    credit: `${name}, by its authors.`,
+    recommended: id !== "kokoro",
+    state:
+      id === "kokoro"
+        ? { kind: "installed" }
+        : { kind: "available", error: null },
+  };
+}
+
+const VOICES: Voice[] = [
+  {
+    id: "apple:luciana",
+    name: "Luciana",
+    language: "pt-BR",
+    source: null,
+    automatic: true,
+  },
+  {
+    id: "apple:joana",
+    name: "Joana",
+    language: "pt-PT",
+    source: null,
+    automatic: false,
+  },
+  {
+    id: "apple:samantha",
+    name: "Samantha",
+    language: "en-US",
+    source: null,
+    automatic: false,
+  },
+  {
+    id: "kokoro:heart",
+    name: "Heart",
+    language: "en-US",
+    source: "Kokoro",
+    automatic: true,
+  },
+  {
+    id: "apple:monica",
+    name: "Mónica",
+    language: "es-ES",
+    source: null,
+    automatic: true,
+  },
+];
+
+const DEVICES: Devices = {
+  inputs: [{ id: "in-1", name: "Built-in Microphone" }],
+  outputs: [{ id: "out-1", name: "Built-in Speakers" }],
+};
+
+const SAMPLES = [
+  "A leitura em voz alta ajuda a revisar um texto antes de publicar.",
+  "Reading aloud helps you catch what the eye skips.",
+  "Remarcar a reunião de quinta para sexta de manhã, no mesmo horário.",
+];

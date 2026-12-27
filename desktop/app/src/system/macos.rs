@@ -1,0 +1,106 @@
+use std::io;
+
+use audie_contract::Access;
+use audie_guide::{Kind, Request};
+use audie_inplace::{HighlightOptions, InPlaceHighlight};
+pub(crate) use audie_inplace_macos::{Highlight as Marks, capability};
+use audie_overlay::{BarWindow, PointerEvent};
+use audie_platform::{Permission, Permissions, PlatformError, SelectionReader, TextInserter};
+use audie_platform_macos::{MacPermissions, MacPlatform};
+use objc2::MainThreadMarker;
+use tauri::{AppHandle, Manager as _};
+
+use crate::native_text::NativeText;
+use crate::state::AppState;
+use crate::{permissions, windows};
+
+pub(crate) struct System(MacPlatform);
+
+impl System {
+    pub(crate) fn new(_: &AppHandle) -> Self {
+        Self(MacPlatform::new())
+    }
+
+    pub(crate) fn selection_reader(&self) -> Box<dyn SelectionReader> {
+        Box::new(self.0.selection_reader())
+    }
+
+    pub(crate) fn text_inserter(&self) -> Box<dyn TextInserter> {
+        Box::new(self.0.text_inserter())
+    }
+
+    #[allow(clippy::unused_self, reason = "the same call on every system")]
+    pub(crate) fn permissions(&self) -> impl Permissions {
+        MacPermissions
+    }
+
+    /// Gives the clipboard back before the app ends.
+    pub(crate) fn close(&self) {
+        self.0.close();
+    }
+}
+
+pub(crate) fn start_marks(
+    options: HighlightOptions,
+    on_change: impl FnMut(InPlaceHighlight) + Send + 'static,
+) -> io::Result<Marks> {
+    audie_inplace_macos::start(options, on_change)
+}
+
+pub(crate) fn open_bar(
+    on_pointer: impl Fn(PointerEvent) + Send + Sync + 'static,
+) -> Result<Box<dyn BarWindow>, PlatformError> {
+    let bar = audie_overlay_macos::MacBar::new(on_pointer);
+    Ok(Box::new(bar))
+}
+
+/// Only Ubuntu has a switch for the apps to say what is in them.
+pub(crate) fn support() -> Access {
+    Access::NotNeeded
+}
+
+pub(crate) fn allow_support() {}
+
+pub(crate) fn reduced_motion() -> bool {
+    audie_platform_macos::reduced_motion()
+}
+
+/// Walks the person through the settings, which are being opened.
+pub(crate) fn guide(app: &AppHandle, permission: Permission) {
+    let on_main = app.clone();
+    let started = app.run_on_main_thread(move || {
+        if let Some(main) = MainThreadMarker::new() {
+            audie_guide::start(request(on_main, permission), main);
+        }
+    });
+    if let Err(error) = started {
+        tracing::warn!(%error, "could not reach the main thread");
+    }
+}
+
+fn request(app: AppHandle, permission: Permission) -> Request {
+    let language = app
+        .state::<AppState>()
+        .settings()
+        .current()
+        .settings
+        .language;
+    let texts = NativeText::new(language);
+    let name = app.package_info().name.clone();
+    Request {
+        kind: match permission {
+            Permission::Microphone => Kind::Microphone,
+            Permission::Accessibility if MacPermissions.is_by_app() => Kind::AccessibilityByApp,
+            Permission::Accessibility => Kind::Accessibility,
+        },
+        words: Box::new(move |line| texts.guide(line, &name)),
+        access: Box::new(move || match permission {
+            Permission::Accessibility => MacPermissions.accessibility(),
+            Permission::Microphone => MacPermissions.microphone(),
+        }),
+        on_given: Box::new(move |_| {
+            permissions::refresh(&app);
+            windows::open_settings(&app);
+        }),
+    }
+}

@@ -1,0 +1,72 @@
+import { expect, test } from "bun:test";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ToastProvider } from "@/client/components/Toast";
+import { DensityProvider } from "@/client/contexts/DensityContext";
+import { ThemeProvider } from "@/client/contexts/ThemeContext";
+import { App } from "@/desktop/App";
+import type { OnboardingStep } from "@/desktop/bindings.gen";
+import { BackendProvider } from "@/desktop/lib/backend";
+import { installMock } from "@/desktop/lib/mock";
+
+function open(step: OnboardingStep) {
+  installMock(step);
+  render(
+    <ThemeProvider>
+      <DensityProvider>
+        <Tooltip.Provider>
+          <ToastProvider>
+            <BackendProvider>
+              <App />
+            </BackendProvider>
+          </ToastProvider>
+        </Tooltip.Provider>
+      </DensityProvider>
+    </ThemeProvider>,
+  );
+}
+const press = async (name: string | RegExp) =>
+  fireEvent.click(await screen.findByRole("button", { name }));
+const title = (name: string) =>
+  screen.findByRole("heading", { level: 1, name });
+
+test("the steps are only the ones of what the person chose", async () => {
+  open("welcome");
+  await press(/^Dictate/);
+  // Reading alone, on a Mac: choose, download, allow, try and done.
+  await screen.findByRole("img", { name: "Step 1 of 5" });
+  await press(/^Listen to texts/);
+  const next = screen.getByRole("button", { name: "Continue" });
+  await screen.findByText("Choose at least one");
+  expect(next.hasAttribute("disabled")).toBe(true);
+});
+
+test("the speech model starts to download on the way to the next step", async () => {
+  open("downloads");
+  await press("Download and continue");
+  await title("Let audie work in the other apps");
+  await press("Back");
+  await screen.findByRole("progressbar", { name: "Parakeet Ultra" });
+  // Nothing else is needed: the voices of the system read.
+  await screen.findByRole("button", { name: "Continue" });
+});
+
+test("it waits for a permission that is missing", async () => {
+  open("permissions");
+  await screen.findByText("Allowed");
+  const next = screen.getByRole("button", { name: "Continue" });
+  expect(next.hasAttribute("disabled")).toBe(true);
+});
+
+test("a sentence that arrives in the field is the proof that dictation works", async () => {
+  open("tryDictation");
+  const field = await screen.findByLabelText("Where the text appears");
+  fireEvent.change(field, { target: { value: "Bom dia." } });
+  await screen.findByText(/works the same way/);
+});
+
+test("leaving the steps opens the settings", async () => {
+  open("tryReading");
+  await press("Set it up later");
+  await screen.findByRole("navigation");
+});

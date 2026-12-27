@@ -1,0 +1,107 @@
+//! What the app asks of the system, with no system in it. `platform-macos`, `platform-windows` and
+//! `platform-linux` implement it. The word highlight has traits of its own, in `inplace`.
+
+use audie_user_text::UserText;
+
+/// Reads the text selected in the app in focus.
+pub trait SelectionReader: Send {
+    /// Leaves the clipboard as it was, whichever way it gets the text.
+    fn read(&mut self) -> Result<Selection, PlatformError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Selection {
+    pub text: UserText,
+    /// The process it came from, when the system says it.
+    pub process: Option<u32>,
+}
+
+/// Puts text where the cursor is, in the app in focus.
+pub trait TextInserter: Send {
+    /// Leaves the clipboard as it was. `Ok` means the app was given the text, which most systems do
+    /// not confirm. `then` is pressed after it, if the same app is still in focus.
+    fn insert(&mut self, text: &UserText, then: Option<SendKey>) -> Result<(), PlatformError>;
+
+    /// The text on each side of the cursor or of the selection, to choose the space and the capital.
+    /// A few words are enough. None when the app does not say, or in a password field.
+    fn surroundings(&mut self) -> Option<Surroundings>;
+}
+
+/// What sends a message in the app it was typed in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendKey {
+    Enter,
+    /// Command on macOS, Control on the others.
+    ModifierEnter,
+}
+
+/// How long an app has to put the text in before the key that sends it.
+pub const BEFORE_SENDING: std::time::Duration = std::time::Duration::from_millis(200);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Surroundings {
+    pub before: UserText,
+    pub after: UserText,
+}
+
+/// What the person lets the app do.
+pub trait Permissions: Send + Sync {
+    fn accessibility(&self) -> Access;
+    fn microphone(&self) -> Access;
+    /// Shows the question of the system, the first time. It only works from something the person did.
+    fn request(&self, permission: Permission);
+    /// Opens the system's screen where the answer can be changed.
+    fn open_settings(&self, permission: Permission) -> Result<(), PlatformError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Permission {
+    Accessibility,
+    Microphone,
+}
+
+/// The answer the system has now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    NotAsked,
+    Denied,
+    /// Only for some apps (macOS 27.3 and later).
+    Limited,
+    Full,
+    /// The system has no such permission.
+    NotNeeded,
+}
+
+/// `detail` is for the log and never holds user text.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PlatformError {
+    #[error("nothing is selected")]
+    NothingSelected,
+    /// Also when the permission is limited and does not cover the app in focus.
+    #[error("the system did not allow it")]
+    NotAllowed,
+    /// A password field, which is never read.
+    #[error("the field is protected")]
+    Protected,
+    #[error("the app in focus did not answer in time")]
+    TimedOut,
+    #[error("this system cannot do it")]
+    Unsupported,
+    #[error("the system failed: {detail}")]
+    Failed { detail: String },
+}
+
+impl PlatformError {
+    /// The stable code the UI looks the sentence up by.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NothingSelected => "nothing_selected",
+            Self::NotAllowed => "not_allowed",
+            Self::Protected => "protected_field",
+            Self::TimedOut => "app_not_answering",
+            Self::Unsupported => "unsupported",
+            Self::Failed { .. } => "system_failed",
+        }
+    }
+}

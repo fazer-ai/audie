@@ -1,0 +1,31 @@
+[package]
+name = "audie-stt-ggml"
+description = "Speech to text and voice detection on this computer, over transcribe.cpp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The GPU on Windows and Linux. The backends become libraries beside the app, so it still opens on
+# a computer without Vulkan, and on x86 the one that fits the processor is picked at run time.
+vulkan = ["transcribe-cpp/vulkan", "transcribe-cpp/dynamic-backends"]
+
+[dependencies]
+audie-dictation.workspace = true
+audie-speech.workspace = true
+audie-user-text.workspace = true
+tracing.workspace = true
+# Pinned: a young library that still changes its interface.
+transcribe-cpp = { version = "=0.6.0", default-features = false }
+
+# Metal stays off on Intel Macs: with some of their GPUs its shaders never finish compiling.
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["metal"] }
+
+[dev-dependencies]
+hound = "3.5.1"
+
+[lints]
+workspace = true

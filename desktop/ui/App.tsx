@@ -1,0 +1,221 @@
+import {
+  AudioLines,
+  HistoryIcon,
+  Info,
+  type LucideIcon,
+  MessageSquarePlus,
+  Mic,
+  Settings2,
+  Sparkles,
+} from "lucide-react";
+import { type ComponentType, type ReactNode, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { useTheme } from "@/client/contexts/ThemeContext";
+import { cn } from "@/client/lib/utils";
+import { commands } from "@/desktop/bindings.gen";
+import { Brand } from "./components/Brand";
+import { NoticeBar } from "./components/NoticeBar";
+import { PageHeader } from "./components/PageHeader";
+import { useBackend } from "./lib/backend";
+import { setFeedbackKind } from "./lib/feedbackDraft";
+import { useLive } from "./lib/live";
+import {
+  NavigationContext,
+  type SectionKey,
+  useNavigationKeys,
+  useVisits,
+} from "./lib/navigation";
+import { ReportContext } from "./lib/report";
+import { useScrollMemory } from "./lib/useScrollMemory";
+import { Onboarding } from "./onboarding/Onboarding";
+import { AboutScreen } from "./screens/AboutScreen";
+import { AssistantScreen } from "./screens/AssistantScreen";
+import { DictationScreen } from "./screens/DictationScreen";
+import { FeedbackScreen } from "./screens/FeedbackScreen";
+import { GeneralScreen } from "./screens/GeneralScreen";
+import { HistoryScreen } from "./screens/HistoryScreen";
+import { ReadingScreen } from "./screens/ReadingScreen";
+
+export function App() {
+  usePreferences();
+  const { step } = useBackend().settings.onboarding;
+  if (step !== "finished") return <Onboarding step={step} />;
+  return <Settings />;
+}
+
+function Settings() {
+  const { t } = useTranslation();
+  const { current, canGoBack, canGoForward, move, goTo } = useVisits("reading");
+  const isMac = useBackend().info.platform === "macos";
+  const scroller = useRef<HTMLDivElement>(null);
+  useNavigationKeys(isMac, move);
+  useScrollMemory(current.id, scroller);
+  const update = useLive("update", commands.updateState);
+  const sections: {
+    key: SectionKey;
+    label: string;
+    icon: LucideIcon;
+    screen: ComponentType;
+  }[] = [
+    {
+      key: "reading",
+      label: t("desktop.nav.reading", "Reading"),
+      icon: AudioLines,
+      screen: ReadingScreen,
+    },
+    {
+      key: "dictation",
+      label: t("desktop.nav.dictation", "Dictation"),
+      icon: Mic,
+      screen: DictationScreen,
+    },
+    {
+      key: "assistant",
+      label: t("desktop.nav.assistant", "AI"),
+      icon: Sparkles,
+      screen: AssistantScreen,
+    },
+    {
+      key: "history",
+      label: t("desktop.nav.history", "History"),
+      icon: HistoryIcon,
+      screen: HistoryScreen,
+    },
+    {
+      key: "general",
+      label: t("desktop.nav.general", "General"),
+      icon: Settings2,
+      screen: GeneralScreen,
+    },
+    {
+      key: "about",
+      label: t("desktop.nav.about", "About"),
+      icon: Info,
+      screen: AboutScreen,
+    },
+  ];
+  const feedback = {
+    key: "feedback" as const,
+    label: t("desktop.nav.feedback", "Send feedback"),
+    icon: MessageSquarePlus,
+    screen: FeedbackScreen,
+  };
+  const section = [...sections, feedback].find(
+    ({ key }) => key === current.section,
+  );
+  if (!section) return null;
+  const Screen = section.screen;
+  const report =
+    current.section === "feedback"
+      ? null
+      : () => {
+          setFeedbackKind("problem");
+          goTo("feedback");
+        };
+  return (
+    <NavigationContext.Provider value={goTo}>
+      <ReportContext.Provider value={report}>
+        <div className="flex h-dvh">
+          <div className="flex w-52 shrink-0 flex-col gap-4 p-3 select-none">
+            <Brand className="px-2 pt-1" />
+            <nav
+              aria-label={t("desktop.nav.label", "Sections")}
+              className="flex flex-col gap-0.5"
+            >
+              {sections.map(({ key, label, icon }) => (
+                <SidebarButton
+                  key={key}
+                  label={label}
+                  icon={icon}
+                  isCurrent={key === current.section}
+                  onClick={() => goTo(key)}
+                >
+                  {key === "about" && update?.kind === "available" && (
+                    <span className="bg-accent-solid ml-auto size-2 rounded-full">
+                      <span className="sr-only">
+                        {t("desktop.nav.update", "New version")}
+                      </span>
+                    </span>
+                  )}
+                </SidebarButton>
+              ))}
+            </nav>
+            <div className="mt-auto flex flex-col">
+              <SidebarButton
+                label={feedback.label}
+                icon={feedback.icon}
+                isCurrent={current.section === "feedback"}
+                onClick={() => goTo("feedback")}
+              />
+            </div>
+          </div>
+          <main className="border-border bg-bg-secondary my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border">
+            <PageHeader
+              title={section.label}
+              isMac={isMac}
+              canGoBack={canGoBack}
+              canGoForward={canGoForward}
+              onMove={move}
+            />
+            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+              <div
+                key={current.id}
+                className="mx-auto flex max-w-2xl flex-col gap-8 px-6 py-6"
+              >
+                <NoticeBar />
+                <Screen />
+              </div>
+            </div>
+          </main>
+        </div>
+      </ReportContext.Provider>
+    </NavigationContext.Provider>
+  );
+}
+
+function SidebarButton({
+  label,
+  icon: Icon,
+  isCurrent,
+  onClick,
+  children,
+}: {
+  label: string;
+  icon: LucideIcon;
+  isCurrent: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={isCurrent ? "page" : undefined}
+      onClick={onClick}
+      className={cn(
+        "text-text-secondary hover:bg-bg-hover flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium transition-colors",
+        { "bg-bg-hover text-text-primary": isCurrent },
+      )}
+    >
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      {label}
+      {children}
+    </button>
+  );
+}
+
+// Rust keeps the theme and the language. The template's providers draw them.
+function usePreferences() {
+  const { i18n } = useTranslation();
+  const { setTheme } = useTheme();
+  const { theme, language } = useBackend().settings;
+  useEffect(
+    () => setTheme(theme === "system" ? "auto" : theme),
+    [theme, setTheme],
+  );
+  useEffect(() => {
+    const system = navigator.language.toLowerCase().startsWith("pt")
+      ? "pt-BR"
+      : "en";
+    void i18n.changeLanguage(language === "system" ? system : language);
+  }, [language, i18n]);
+}

@@ -1,0 +1,128 @@
+//! What this crate needs from Windows, as traits. `sys` implements them with the real calls and the
+//! tests with a desktop that is a struct.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use audie_inplace::space::{Physical, Rect, Scale};
+use audie_inplace::{SurfaceError, WindowState};
+
+use crate::face::Face;
+
+/// What an app answers. No answer in time is `Failed`: it says nothing about the text.
+pub(crate) type Answer<T> = Result<T, SurfaceError>;
+
+/// A top level window, by its handle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Window(pub isize);
+
+/// This computer.
+pub(crate) trait Desktop: Send {
+    type Element: Element;
+
+    fn focused(&self) -> Answer<Self::Element>;
+    /// The window in front, which is the one the focused element is in, and its process.
+    fn foreground(&self) -> Option<(Window, u32)>;
+    fn window(&self, window: Window) -> WindowState<Physical>;
+    fn displays(&self) -> Vec<Rect<Physical>>;
+    /// The scale of the display a window is on.
+    fn scale(&self, window: Window) -> Scale;
+    /// How tall a line is in a font `size` pixels high.
+    fn line_height(&self, face: &Face, size: f64) -> Option<f64>;
+    /// Whether the window asked the system for a dark frame. `None` when it does not say.
+    fn dark_window(&self, window: Window) -> Option<bool>;
+    fn dark_system(&self) -> bool;
+    fn now(&self) -> Instant;
+    fn sleep(&self, time: Duration);
+}
+
+/// A node of the UI Automation tree.
+pub(crate) trait Element: Sized + Send {
+    type Passage: Passage;
+
+    fn process(&self) -> Answer<u32>;
+    /// `None` at the root.
+    fn parent(&self) -> Answer<Option<Self>>;
+    /// The selected passages. Empty when nothing is selected or the element has no text.
+    fn selections(&self) -> Answer<Vec<Self::Passage>>;
+    /// All of its text, `None` when it has none.
+    fn whole(&self) -> Answer<Option<Self::Passage>>;
+    fn frame(&self) -> Option<Rect<Physical>>;
+    /// The toolkit it is made with ("Chrome", "Win32", "WPF").
+    fn framework(&self) -> String;
+    fn class(&self) -> String;
+}
+
+/// One of the two ends of a passage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum End {
+    First,
+    Last,
+}
+
+/// A stretch of the text of an app. It keeps to its text when the app scrolls.
+pub(crate) trait Passage: Sized + Send {
+    fn copy(&self) -> Answer<Self>;
+    fn text(&self) -> Answer<String>;
+    /// One rectangle per line, or per run of one style. Empty when it does not show.
+    fn rects(&self) -> Answer<Vec<Rect<Physical>>>;
+    /// Moves an end by characters, forward when positive, and answers how many it moved. What
+    /// counts as one character changes from app to app.
+    fn step(&self, end: End, by: i32) -> Answer<i32>;
+    /// Moves an end to where `to` of `other` is. An end that passes the other one takes it along.
+    fn meet(&self, end: End, other: &Self, to: End) -> Answer<()>;
+    /// `None` when the app does not say, or it is not one font.
+    fn font(&self) -> Option<PassageFont>;
+    /// The colors of the text and of what is behind it.
+    fn colors(&self) -> Option<TextColors>;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PassageFont {
+    pub face: Face,
+    /// 72 to the inch.
+    pub points: f64,
+}
+
+/// Each `0x00bbggrr`, as Windows writes a color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TextColors {
+    pub ink: u32,
+    pub paper: u32,
+}
+
+/// The window a text is in, for the panel to go over.
+#[derive(Debug, Clone)]
+pub(crate) struct Source {
+    pub window: Window,
+    /// The text is drawn by GDI, which places letters on whole pixels.
+    pub gdi_text: bool,
+    /// Windows did not let the panel go there. Shared with the surface, so that the text is shown
+    /// elsewhere instead.
+    refused: Arc<AtomicBool>,
+}
+
+impl Source {
+    pub(crate) fn new(window: Window, gdi_text: bool) -> Self {
+        Self {
+            window,
+            gdi_text,
+            refused: Arc::default(),
+        }
+    }
+
+    pub(crate) fn refuse(&self) {
+        self.refused.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn refused(&self) -> bool {
+        self.refused.load(Ordering::Relaxed)
+    }
+}
+
+impl PartialEq for Source {
+    fn eq(&self, other: &Self) -> bool {
+        self.window == other.window && self.gdi_text == other.gdi_text
+    }
+}

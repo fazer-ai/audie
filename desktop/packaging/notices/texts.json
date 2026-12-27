@@ -1,0 +1,35 @@
+{
+  "onnxRuntime": "1.31.0",
+  "texts": [
+    {
+      "title": "ONNX Runtime 1.31.0",
+      "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.0/LICENSE",
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+    },
+    {
+      "title": "ONNX Runtime 1.31.0: software it contains",
+      "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.31.0/ThirdPartyNotices.txt",
+      "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
+    },
+    {
+      "title": "Canora Portuguese, whose pronunciation rules are ported here",
+      "url": "https://huggingface.co/empiriolabsai/canora-portuguese/resolve/31b9c7c904c196c84c530df7d3211e64dc8cd4b4/NOTICE",
+      "sha256": "9ea8a9db4c5481d79bddc37aae8546c26813c16edfef55925ef3daac744adb82"
+    },
+    {
+      "title": "Apache License 2.0, of Canora Portuguese and misaki",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "title": "Inter, the font of the window",
+      "url": "https://raw.githubusercontent.com/rsms/inter/v4.1/LICENSE.txt",
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+    },
+    {
+      "title": "JetBrains Mono, the font of the window",
+      "url": "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/v2.304/OFL.txt",
+      "sha256": "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad"
+    }
+  ]
+}

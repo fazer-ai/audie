@@ -1,0 +1,158 @@
+//! Rewrites a text with a language model the person chose: before it is read aloud, or after it is
+//! dictated. Off until the person sets it up, since the text may leave the computer.
+
+mod address;
+mod client;
+mod dictation;
+mod faithful;
+
+use std::collections::VecDeque;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::sync::{Mutex, PoisonError};
+
+use audie_speech::Cancel;
+use audie_user_text::UserText;
+
+pub use address::Address;
+pub use client::{Service, models};
+pub use dictation::PRESETS;
+
+/// How a text is prepared to be read, until the person writes something else.
+pub const FOR_READING: &str = include_str!("reading.txt");
+
+/// How long a model thinks before it answers, for the ones that do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Effort {
+    /// Little, where the server is known to take it.
+    #[default]
+    Automatic,
+    None,
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AssistantError {
+    #[error("no address or no model")]
+    NotSetUp,
+    #[error("the address cannot be used")]
+    BadAddress,
+    #[error("a key does not go out without encryption")]
+    KeyInTheOpen,
+    #[error("the server cannot be reached")]
+    Unreachable,
+    #[error("the server took too long")]
+    TooSlow,
+    #[error("the server did not take the key")]
+    BadKey,
+    #[error("the server has no such model or address")]
+    NoSuchModel,
+    #[error("the account has no credit or asked too much")]
+    NoCredit,
+    #[error("the server answered {status}")]
+    Refused { status: u16 },
+    #[error("the answer stopped halfway")]
+    Unfinished,
+    #[error("the answer cannot be read")]
+    StrangeAnswer,
+    /// It says something else, or nothing. The next text may go well.
+    #[error("the answer is not the text rewritten: {reason}")]
+    Unfaithful { reason: &'static str },
+    #[error("cancelled")]
+    Cancelled,
+}
+
+impl AssistantError {
+    /// The stable code the UI looks the sentence up by.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotSetUp => "assistant_not_set_up",
+            Self::BadAddress => "assistant_bad_address",
+            Self::KeyInTheOpen => "assistant_key_in_the_open",
+            Self::Unreachable => "assistant_unreachable",
+            Self::TooSlow => "assistant_too_slow",
+            Self::BadKey => "assistant_bad_key",
+            Self::NoSuchModel => "assistant_no_such_model",
+            Self::NoCredit => "assistant_no_credit",
+            Self::Refused { .. } => "assistant_refused",
+            Self::Unfinished | Self::StrangeAnswer | Self::Unfaithful { .. } => {
+                "assistant_strange_answer"
+            }
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// How many passages are remembered. They stay in memory, and never on the disk.
+const REMEMBERED: usize = 400;
+
+/// Asks, and remembers what was answered: a text read twice is rewritten once.
+#[derive(Default)]
+pub struct Assistant {
+    answers: Mutex<VecDeque<(u64, String)>>,
+}
+
+impl Assistant {
+    /// `text` the way a person would say it, by `instructions`.
+    pub fn for_reading(
+        &self,
+        service: &Service,
+        instructions: &str,
+        text: &UserText,
+        cancel: &Cancel,
+    ) -> Result<UserText, AssistantError> {
+        let id = id(service, instructions, text.expose());
+        if let Some(known) = self.known(id) {
+            return Ok(UserText::new(known));
+        }
+        let answer = client::ask(service, instructions, text.expose(), cancel)?;
+        let answer = faithful::faithful(text.expose(), &answer)
+            .map_err(|reason| AssistantError::Unfaithful { reason })?;
+        self.remember(id, answer.clone());
+        Ok(UserText::new(answer))
+    }
+
+    /// The transcript `text`, changed the way `wanted` says.
+    pub fn for_dictation(
+        &self,
+        service: &Service,
+        wanted: &str,
+        text: &UserText,
+        cancel: &Cancel,
+    ) -> Result<UserText, AssistantError> {
+        let answer = client::ask(
+            service,
+            &dictation::instructions(wanted),
+            &dictation::question(text.expose()),
+            cancel,
+        )?;
+        dictation::edited(text.expose(), &answer)
+            .map(UserText::new)
+            .ok_or(AssistantError::Unfaithful {
+                reason: "empty or too long",
+            })
+    }
+
+    fn known(&self, id: u64) -> Option<String> {
+        let answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+        answers
+            .iter()
+            .find_map(|(known, answer)| (*known == id).then(|| answer.clone()))
+    }
+
+    fn remember(&self, id: u64, answer: String) {
+        let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+        if answers.len() == REMEMBERED {
+            answers.pop_front();
+        }
+        answers.push_back((id, answer));
+    }
+}
+
+fn id(service: &Service, instructions: &str, text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (service.address.origin(), &service.model, instructions, text).hash(&mut hasher);
+    hasher.finish()
+}

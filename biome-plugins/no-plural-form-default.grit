@@ -1,0 +1,28 @@
+// Refuses plural forms declared in code: `defaultValue_one` (and `_zero`, `_two`, `_few`, `_many`,
+// plus their `_ordinal_*` variants) in a `t(...)` or `translate(...)` call. `i18n:extract` keeps the
+// English catalog in sync with the fallback in the code for `_other` only; a singular lives in the
+// locale catalog, written by hand, and the extract never overwrites it (#363). Syncing a singular the
+// call declares was tried and dropped (#365): telling a declared form from the one the parser
+// duplicates means reading through the parser's catalog merge, which loses a call whenever two calls
+// share a key. `defaultValue_other` and `defaultValue_ordinal_other` stay allowed, since `_other`
+// follows the code.
+//
+// Limitations:
+// - Matches the property inside the call, so options built elsewhere (`t(key, opts)`) escape it.
+// - Tracks `t` and `translate` by name only, like `no-dynamic-i18n-key` (`no-t-rename` keeps `t`).
+language js;
+
+or {
+    `$name: $_` where {
+        $name <: r"^[\"'`]?defaultValue_(?:ordinal_)?(?:zero|one|two|few|many)[\"'`]?$"
+    },
+    JsShorthandPropertyObjectMember() as $name where {
+        $name <: r"^defaultValue_(?:ordinal_)?(?:zero|one|two|few|many)$"
+    }
+} as $member where {
+    $member <: within or { `t($...)`, `translate($...)` },
+    register_diagnostic(
+        span = $name,
+        message = "Plural forms declared in code (`defaultValue_one` and friends) are not kept in sync with the English catalog. Write the form in the locale catalog instead (`key_one` in the locale's JSON) and keep only the plural fallback in the call. See docs/i18n.md."
+    )
+}

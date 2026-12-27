@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "fazer.ai audie dev",
+  "mainBinaryName": "fazer-ai-audie",
+  "identifier": "ai.fazer.audie.dev",
+  "build": {
+    "beforeDevCommand": { "script": "bun desktop/scripts/dev.ts", "cwd": "../.." },
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": { "script": "bun desktop/scripts/build.ts", "cwd": "../.." },
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost ws://127.0.0.1:1420 http://127.0.0.1:1420",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/fazer-ai/audie/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVBQUQ3M0VDNUNGNTNENjYKUldSbVBmVmM3SE90NmpjNG5SWnZZWDY1a3o2WG0rejVOV2YrSlExbDFzM3prV2k4S3dEbUdRb24K"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "license": "MIT",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "macOS": {
+      "signingIdentity": "-",
+      "hardenedRuntime": true,
+      "minimumSystemVersion": "13.4",
+      "entitlements": "Entitlements.plist"
+    }
+  }
+}

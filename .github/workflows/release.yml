@@ -1,325 +1,252 @@
-name: "Release"
+name: Release
 
-# Builds every platform from the commit this workflow runs on, with the
-# version in tauri.conf.json, and attaches the installers, the signed updater
-# artifacts and latest.json to a draft release for that exact commit.
-# Publishing the draft (not as a prerelease) is what makes
-# releases/latest/download/latest.json, the in-app update feed, point at it.
-#
-# Before the draft exists, the updater key is checked against the public key
-# in tauri.conf.json. After the matrix, one job makes latest.json from the
-# uploaded assets, checks it against them and uploads it. Either failure
-# stops the release.
-#
-# This workflow never publishes. The draft goes out through the "Publish
-# release" workflow, which refuses while the repository is private. See
-# RELEASING.md.
-on: workflow_dispatch
+# Builds and checks the packages of the version in desktop/app/Cargo.toml. With `sign`, it ends in a draft
+# release with all of them. Publishing the draft is up to a person (desktop/packaging/README.md).
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign and make the draft release. Without it, the packages are only for trying.
+        type: boolean
+        default: false
 
-permissions: {}
-
-# Nothing in a release restores or saves a cache: a test build of a pull
-# request dispatched from main can write to main's cache scope.
-cache-mode: none
-
-# Shared with "Publish release": a build rerun cannot change the draft while
-# it is being checked and published.
 concurrency:
-  group: release-${{ github.repository }}
+  group: release-${{ inputs.sign }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
 jobs:
-  prepare:
+  check:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    # See the environment note in build.yml.
-    environment: ${{ vars.RELEASE_ENVIRONMENT || '' }}
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
-      sha: ${{ steps.meta.outputs.sha }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
+      - name: Refuse to sign anything but main
+        if: inputs.sign && github.ref != 'refs/heads/main'
+        run: echo "Only main is signed for publishing" && exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          persist-credentials: false
-
-      - name: Read and validate the version
-        id: meta
-        run: |
-          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          if ! node scripts/release/verify-updater.mjs semver "$VERSION"; then
-            echo "::error::tauri.conf.json version is not SemVer"
-            exit 1
-          fi
-          SHA="$(git rev-parse HEAD)"
-          echo "Releasing v$VERSION from $SHA"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-
-      - name: Refuse a tag that points at another commit
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun test ./desktop/scripts/release
+      - name: Refuse a version that is not above the published one
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v${{ steps.meta.outputs.version }}
-          SHA: ${{ steps.meta.outputs.sha }}
         run: |
-          ref_json="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
-            --jq '.[] | select(.ref == "refs/tags/" + env.TAG) | .object')"
-          if [ -z "$ref_json" ]; then
-            echo "$TAG does not exist yet"
-            exit 0
-          fi
-          type="$(jq -r .type <<< "$ref_json")"
-          target="$(jq -r .sha <<< "$ref_json")"
-          if [ "$type" = "tag" ]; then
-            target="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$target" --jq .object.sha)"
-          fi
-          if [ "$target" != "$SHA" ]; then
-            echo "::error::$TAG already exists and points at $target, not at $SHA"
-            exit 1
-          fi
-          echo "$TAG already points at $SHA"
+          published=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          bun desktop/scripts/release/feed.ts newer "$published"
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      # Tauri CLI 2.9.1 signs with a mismatched key and only warns, so a key
-      # from another app would produce a feed installed builds reject.
-      - name: Check the updater key against tauri.conf.json
-        env:
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          if [ -z "$TAURI_PRIVATE_KEY" ]; then
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set, and a release needs signed updater artifacts"
-            exit 1
-          fi
-          probe="$RUNNER_TEMP/updater-key-probe.txt"
-          echo "updater key probe for $GITHUB_SHA" > "$probe"
-          bun tauri signer sign "$probe" > /dev/null
-          node scripts/release/verify-updater.mjs file "$probe" "$probe.sig"
-
-  create-release:
-    needs: prepare
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      release-id: ${{ steps.create-release.outputs.result }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-          persist-credentials: false
-
-      - name: Create Draft Release
-        id: create-release
-        uses: actions/github-script@v8
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          SHA: ${{ needs.prepare.outputs.sha }}
-        with:
-          script: |
-            const { VERSION, SHA, GITHUB_WORKSPACE } = process.env;
-            const { isSemver } = await import(
-              `${GITHUB_WORKSPACE}/scripts/release/verify-updater.mjs`
-            );
-            if (!isSemver(VERSION)) {
-              throw new Error(`not a SemVer version: ${VERSION}`);
-            }
-            if (!/^[0-9a-f]{40}$/.test(SHA)) {
-              throw new Error(`not a commit SHA: ${SHA}`);
-            }
-            const tag = `v${VERSION}`;
-            const releases = await github.paginate(github.rest.repos.listReleases, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              per_page: 100,
-            });
-            const existing = releases.find((release) => release.tag_name === tag);
-            if (existing) {
-              throw new Error(`a release for ${tag} already exists: ${existing.html_url}`);
-            }
-            const { data } = await github.rest.repos.createRelease({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              tag_name: tag,
-              name: tag,
-              target_commitish: SHA,
-              draft: true,
-              prerelease: false,
-              generate_release_notes: true,
-            });
-            return data.id;
-
-  publish-tauri:
-    needs: [prepare, create-release]
-    permissions:
-      contents: write
+  linux:
+    needs: check
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: "macos-latest" # Apple Silicon (M1 and above)
-            args: "--target aarch64-apple-darwin"
-            target: "aarch64-apple-darwin"
-          - platform: "macos-15-intel" # Intel Macs (x86_64), GitHub's last Intel image
-            args: "--target x86_64-apple-darwin"
-            target: "x86_64-apple-darwin"
-          - platform: "ubuntu-24.04" # Build all Linux x86_64 packages (glibc 2.39 required by ort)
-            args: "--bundles deb,appimage,rpm"
-            target: "x86_64-unknown-linux-gnu"
-          - platform: "ubuntu-24.04-arm" # Build for ARM64 Linux
-            args: "--bundles appimage,deb,rpm"
-            target: "aarch64-unknown-linux-gnu"
-          - platform: "windows-latest"
-            args: ""
-            target: "x86_64-pc-windows-msvc"
-          - platform: "windows-11-arm" # for ARM64 Windows runner
-            args: "--target aarch64-pc-windows-msvc"
-            target: "aarch64-pc-windows-msvc"
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.runner }}
+    # The oldest Ubuntu the app supports, clean: a package asks for the libraries of the system that built
+    # it, and the machines of GitHub have libraries from other places.
+    container: ubuntu:24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the system packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          # The sources of the libraries inside the AppImage are published with it, and Ubuntu only
+          # offers those of the last version of each.
+          sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          apt-get update
+          apt-get upgrade -y
+          xargs apt-get install -y --no-install-recommends unzip < desktop/packaging/linux/packages.txt
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - name: Install rustup
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: bun install --frozen-lockfile
+      - name: Build to try
+        if: ${{ !inputs.sign }}
+        run: bun desktop/scripts/release/build.ts --target ${{ matrix.target }} --no-sign
+      - name: Build to publish
+        if: inputs.sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun desktop/scripts/release/build.ts --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ matrix.target }}
+          path: desktop/target/packaging/release
+          if-no-files-found: error
 
-    uses: ./.github/workflows/build.yml
-    with:
-      platform: ${{ matrix.platform }}
-      target: ${{ matrix.target }}
-      build-args: ${{ matrix.args }}
-      ref: ${{ needs.prepare.outputs.sha }}
-      sign-binaries: true
-      require-updater-key: true
-      require-macos-signing: true
-      asset-prefix: "fazer-ai-audie"
-      upload-artifacts: false
-      release-id: ${{ needs.create-release.outputs.release-id }}
-    secrets: inherit
+  macos:
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 300
+    env:
+      TARGET: aarch64-apple-darwin
+      MACOSX_DEPLOYMENT_TARGET: "13.4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Build to try
+        if: ${{ !inputs.sign }}
+        run: bun desktop/scripts/release/build.ts --target "$TARGET" --no-sign
+      # The machine is new for each job and goes away with it, the keychain and the key included.
+      - name: Open the certificate
+        if: inputs.sign
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          umask 077
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/key.p8"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -t 21600 -u "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security default-keychain -s "$keychain"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')
+          test -n "$identity"
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Build to publish
+        if: inputs.sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: APPLE_API_KEY_PATH="$RUNNER_TEMP/key.p8" bun desktop/scripts/release/build.ts --target "$TARGET"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: aarch64-apple-darwin
+          path: desktop/target/packaging/release
+          if-no-files-found: error
 
-  # The only job that writes latest.json: every expected platform must have
-  # exactly one installer with a signature, and every signature must verify
-  # against the asset as uploaded to this draft. A rerun after an upload whose
-  # read-back failed finds the manifest already there: it verifies it the
-  # same way and succeeds when it matches the assets, instead of refusing.
-  publish-manifest:
-    needs: [prepare, create-release, publish-tauri]
+  windows:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            compiler: amd64
+            vulkan: windows/vulkansdk-windows-X64-1.4.321.1.exe
+            sha256: baaa4f7ca11ed3d82aa1c102b21208915485bbaa473068c763daa425cca468bd
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            compiler: arm64
+            vulkan: warm/vulkansdk-windows-ARM64-1.4.321.1.exe
+            sha256: d6a6f9eceb3447acb4556a458132793201125d7877c533ce0b436fadf3005004
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # The engine has paths that, inside the repository, are longer than Windows takes.
+      CARGO_TARGET_DIR: C:\t
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Before the compiler: on ARM, PowerShell crashed here with the variables of Visual Studio.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - name: Install the Vulkan SDK
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = "$env:RUNNER_TEMP\vulkan.exe"
+          curl.exe -sSfL --retry 4 -o $setup "https://sdk.lunarg.com/sdk/download/1.4.321.1/${{ matrix.vulkan }}"
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne "${{ matrix.sha256 }}") { throw "the Vulkan SDK is another file" }
+          $install = Start-Process $setup -ArgumentList "--root C:\vulkan --accept-licenses --default-answer --confirm-command install copy_only=1" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the Vulkan SDK ended with $($install.ExitCode)" }
+          "VULKAN_SDK=C:\vulkan" >> $env:GITHUB_ENV
+          "C:\vulkan\Bin" >> $env:GITHUB_PATH
+          & C:\vulkan\Bin\glslc.exe --version
+      - name: Open the compiler
+        run: |
+          $studio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          cmd /c "`"$studio\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.compiler }} >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$' -and $before[$matches[1]] -ne $matches[2]) { $_ >> $env:GITHUB_ENV }
+          }
+      - run: bun install --frozen-lockfile
+      - run: rustup target add ${{ matrix.target }}
+        working-directory: desktop
+      - name: Build to try
+        if: ${{ !inputs.sign }}
+        run: bun desktop/scripts/release/build.ts --target ${{ matrix.target }} --no-sign
+      - name: Build to publish
+        if: inputs.sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun desktop/scripts/release/build.ts --target ${{ matrix.target }}
+      - name: Install it and see it stay open
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Get-ChildItem desktop/target/packaging/release/*-setup.exe
+          $install = Start-Process $setup.FullName -ArgumentList "/S" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "the installer ended with $($install.ExitCode)" }
+          $program = Get-ChildItem "$env:LOCALAPPDATA\fazer.ai audie\fazer-ai-audie.exe"
+          $app = Start-Process $program.FullName -PassThru
+          if ($app.WaitForExit(20000)) { throw "the app closed with $($app.ExitCode)" }
+          "open after 20 s, $([int]($app.WorkingSet64 / 1MB)) MB"
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ matrix.target }}
+          path: desktop/target/packaging/release
+          if-no-files-found: error
+
+  # Only a release with every system in it gets a latest.json: without one of them, the apps there
+  # would stop finding updates.
+  draft:
+    needs: [linux, macos, windows]
+    if: inputs.sign
     runs-on: ubuntu-latest
     permissions:
-      # Draft releases and their assets are only visible with write access.
       contents: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
-          persist-credentials: false
-
-      - name: Make latest.json from the uploaded assets
-        id: make
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.create-release.outputs.release-id }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          if ! [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::not a release id: $RELEASE_ID"
-            exit 1
-          fi
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" \
-            --jq '.[] | [.id, .name] | @tsv' > release-assets.tsv
-          mkdir -p release-assets
-          while IFS=$'\t' read -r id name; do
-            case "$name" in
-              */* | "" | . | ..) echo "::error::unexpected asset name: $name"; exit 1 ;;
-            esac
-            if [[ "$name" == *.sig || "$name" == latest.json ]]; then
-              gh api -H "Accept: application/octet-stream" \
-                "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "release-assets/$name"
-            fi
-          done < release-assets.tsv
-          grep -vx latest.json <(cut -f2 release-assets.tsv) > release-asset-names.txt || true
-          if [ -f release-assets/latest.json ]; then
-            # Regenerate with the existing pub_date so the bytes compare.
-            pub_date="$(node -p 'require("./release-assets/latest.json").pub_date')"
-            node scripts/release/verify-updater.mjs make release-asset-names.txt release-assets \
-              "$VERSION" "$GITHUB_REPOSITORY" "$pub_date" > latest.json
-            if ! cmp -s latest.json release-assets/latest.json; then
-              echo "::error::the draft's latest.json does not match its assets; delete it from the draft and rerun this job"
-              diff release-assets/latest.json latest.json || true
-              exit 1
-            fi
-            echo "existing=true" >> "$GITHUB_OUTPUT"
-            echo "The draft already has this latest.json, checking it against the installers"
-          else
-            node scripts/release/verify-updater.mjs make release-asset-names.txt release-assets \
-              "$VERSION" "$GITHUB_REPOSITORY" > latest.json
-            echo "existing=false" >> "$GITHUB_OUTPUT"
-          fi
-          cat latest.json
-
-      - name: Download the installers latest.json points at
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          path: release
+          merge-multiple: true
+      - run: bun desktop/scripts/release/feed.ts make release
+      - name: Make the draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          node -e '
-            const feed = require("./latest.json");
-            for (const entry of Object.values(feed.platforms)) {
-              console.log(decodeURIComponent(entry.url.split("/").pop()));
-            }
-          ' > feed-assets.txt
-          while IFS= read -r name; do
-            id="$(awk -F'\t' -v name="$name" '$2 == name { print $1 }' release-assets.tsv)"
-            if [ -z "$id" ]; then
-              echo "::error::release asset $name not found"
-              exit 1
-            fi
-            gh api -H "Accept: application/octet-stream" \
-              "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "release-assets/$name"
-          done < feed-assets.txt
-
-      - name: Verify latest.json against the uploaded installers
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: node scripts/release/verify-updater.mjs feed latest.json release-assets "$VERSION" "$GITHUB_REPOSITORY"
-
-      - name: Upload latest.json
-        if: steps.make.outputs.existing == 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.create-release.outputs.release-id }}
-        run: |
-          id="$(gh api -X POST -H "Content-Type: application/json" --input latest.json \
-            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=latest.json" \
-            --jq .id)"
-          gh api -H "Accept: application/octet-stream" \
-            "repos/$GITHUB_REPOSITORY/releases/assets/$id" > latest.uploaded.json
-          cmp latest.json latest.uploaded.json
-          echo "latest.json uploaded to the draft"
-
-  # Every installer in the draft has the source assets its SOURCE.txt and
-  # LIBRARIES.txt point at, by the manifest each build uploaded. The
-  # "Publish release" workflow runs the same check right before publishing.
-  check-sources:
-    needs: [prepare, create-release, publish-tauri]
-    runs-on: ubuntu-latest
-    permissions:
-      # Draft releases and their assets are only visible with write access.
-      contents: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-          persist-credentials: false
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          no-cache: true
-
-      - name: Check every installer has its sources
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.create-release.outputs.release-id }}
-        run: bun scripts/release/release-manifest.ts check --repo "$GITHUB_REPOSITORY" --release-id "$RELEASE_ID"
+          tag="v$(jq -r .version release/latest.json)"
+          gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$tag" --notes "" --draft

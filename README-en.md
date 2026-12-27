@@ -1,0 +1,94 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.png">
+  <img alt="fazer.ai" src="docs/readme/logo-light.png" width="200">
+</picture>
+
+# fazer.ai audie
+
+**Listen to text and dictate in any app on your computer.**
+
+[Português (Brasil)](README.md) · **English**
+
+![License: MIT](https://img.shields.io/badge/license-MIT-3B82F6)
+![macOS, Windows, Ubuntu](https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Ubuntu-555)
+
+</div>
+
+Select text in any app and audie reads it aloud, highlighting each word as you hear it. When you dictate, audie types what you say at the cursor. Both features run on your computer without an account and work offline once you download the voices and models.
+
+## What it does
+
+### Reading aloud
+
+- **Follow along.** Choose a highlight or an underline in one of six colors to track each word in the original text. If the app or operating system blocks this, audie displays the text in the bar and highlights each word there.
+- **Speed.** Adjust playback from 0.5x to 4.5x without changing the pitch. You can also see the speed in words per minute (about 200 WPM at 1x).
+- **Voices.** Automatic mode picks the most natural voice you have for the language of the text. You can set a preferred voice for each language.
+- **Text preparation.** Before reading, audie checks your pronunciation list and spells out numbers, dates and symbols in Brazilian Portuguese. If you use AI to prepare abbreviations, tables, code and links, audie highlights whole sentences instead of individual words.
+
+### Dictating
+
+- **Shortcut.** Hold the shortcut as you speak or tap once to start and again to finish.
+- **After dictation.** audie uses your list of names and terms and offers three levels of cleanup for hesitations and repetitions. It can also press Enter to send the text.
+- **Optional AI editing.** Turn on AI for every dictation or use a second shortcut when you need it. If AI fails, audie types what you said.
+- **Prompts.** Write your own or use a preset to clean up the text, draft a professional message, make a bulleted list or translate into English.
+
+### Day to day
+
+- **Bar.** A small bar floats above other apps while audie reads or listens. Move it to the top or bottom of the screen or hide it.
+- **History.** Search readings and dictations, play them again with each word marked, mark favorites, copy text or delete entries. By default, entries stay for one month and favorites stay indefinitely.
+- **First use.** The setup guide walks you through downloads and permissions, then lets you try reading and dictation.
+
+## Shortcuts
+
+| Action | macOS | Windows and Ubuntu |
+| --- | --- | --- |
+| Read selection or stop | Option+Shift+S | Ctrl+Shift+S |
+| Dictate | Option+Space | Ctrl+Space |
+| Pause or resume reading | Unassigned | Unassigned |
+| Dictate and edit with AI | Unassigned | Unassigned |
+
+You can change any shortcut.
+
+## Privacy
+
+Recording, transcription and reading all happen on your computer. Dictation audio never leaves it, and you can keep only the text in the history. You can turn off local history separately for readings and dictations. If your operating system recognizes a password field, audie skips it.
+
+AI is off by default. When you use it, audie sends the text of that reading or dictation to your chosen service using your account and API key. Options include OpenAI, Anthropic, OpenRouter, Groq and other services compatible with the OpenAI API. With Ollama or LM Studio running locally, the text stays on your computer. audie stores your key in the system keychain.
+
+Otherwise, audie only goes online to download your chosen models and check for updates once a day. You can disable the daily check. If you send feedback, the message goes to fazer.ai with the audie version, your system and the codes of the latest errors. audie requires no account.
+
+## Voices and models
+
+| Model | Use | Languages | Download |
+| --- | --- | --- | --- |
+| Parakeet Ultra | Dictation | 25 languages | 740 MB |
+| Canora Portuguese | Reading | Brazilian Portuguese | 355 MB |
+| Kokoro-82M | Reading | 9 languages | 192 MB |
+
+On macOS, you can also use the built-in voices without downloading anything.
+
+## Where it runs
+
+- **macOS 13.4 or later on Apple silicon.** audie requests Accessibility access to read selections and type, and microphone access for dictation.
+- **64-bit Windows 10 and 11.** Dictation uses your GPU via Vulkan when possible and falls back to your CPU.
+- **Ubuntu 24.04 or later with GNOME.** On 24.04, you’ll find the shortcuts in GNOME Settings. Tap to start dictation and tap again to finish. On 26.04, audie disables the bar and word highlighting until XWayland 24.1.11. Earlier 24.1 releases can end your session when either window opens.
+
+## Build from source
+
+```sh
+bun install
+bun dev         # Run the app
+bun run bundle  # Build an unsigned package
+```
+
+Use the Rust version pinned in [desktop/rust-toolchain.toml](desktop/rust-toolchain.toml), Bun 1.4 and CMake. On Ubuntu, also install the packages listed in [desktop/packaging/linux/packages.txt](desktop/packaging/linux/packages.txt).
+
+audie uses Rust and Tauri, React for settings and native windows for the bar and word highlighting. The interface supports Brazilian Portuguese and English. See the [architecture guide](docs/architecture.md).
+
+## Credits and license
+
+Dictation grew out of CJ Pais's [Handy](https://github.com/cjpais/Handy). Reading grew out of Rishi Khare's [Parrot](https://github.com/rishiskhare/parrot). See the [credits](NOTICE) and [file origins](docs/provenance.md).
+
+FAZER.AI LTDA distributes audie under the [MIT license](LICENSE). The app shows each model's own license before you download it.

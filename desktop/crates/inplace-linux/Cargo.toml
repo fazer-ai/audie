@@ -1,0 +1,29 @@
+[package]
+name = "audie-inplace-linux"
+description = "The word highlight on linux: where the text is and the panel over it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+audie-inplace.workspace = true
+audie-user-text.workspace = true
+tracing.workspace = true
+serde.workspace = true
+# The versions Tauri brings, so the app has one of each.
+x11rb = { version = "0.13.2", features = ["image", "shape"] }
+zbus = "5.19"
+
+# The decisions compile and are tested on every system.
+[dev-dependencies]
+audie-inplace.workspace = true
+audie-text.workspace = true
+audie-timeline.workspace = true
+audie-user-text.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "std"] }
+
+[lints]
+workspace = true

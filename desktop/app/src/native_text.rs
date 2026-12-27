@@ -1,0 +1,161 @@
+//! The words the system draws and not the window: the tray and the bar. They come from the same catalogs as the
+//! window's, so there is one place to translate.
+
+use audie_contract::{Language, Notice};
+use serde_json::Value;
+
+const ENGLISH: &str = include_str!("../../ui/locales/en.json");
+const PORTUGUESE: &str = include_str!("../../ui/locales/pt-BR.json");
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Text {
+    CopyDictation,
+    Open,
+    Pause,
+    Quit,
+    Read,
+    Resume,
+    Stop,
+    Update,
+}
+
+impl Text {
+    #[cfg(test)]
+    const ALL: [Self; 8] = [
+        Self::CopyDictation,
+        Self::Open,
+        Self::Pause,
+        Self::Quit,
+        Self::Read,
+        Self::Resume,
+        Self::Stop,
+        Self::Update,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::CopyDictation => "copyDictation",
+            Self::Open => "open",
+            Self::Pause => "pause",
+            Self::Quit => "quit",
+            Self::Read => "read",
+            Self::Resume => "resume",
+            Self::Stop => "stop",
+            Self::Update => "update",
+        }
+    }
+}
+
+pub(crate) struct NativeText {
+    catalog: Value,
+}
+
+impl NativeText {
+    pub(crate) fn new(language: Language) -> Self {
+        let catalog = if is_portuguese(language) {
+            PORTUGUESE
+        } else {
+            ENGLISH
+        };
+        Self {
+            catalog: serde_json::from_str(catalog).unwrap_or_default(),
+        }
+    }
+
+    pub(crate) fn get(&self, text: Text) -> &str {
+        self.at("tray", text.key())
+    }
+
+    /// The sentence for something that went wrong. The bar has room for one: the cause, when the
+    /// person can do something about it.
+    pub(crate) fn notice(&self, notice: &Notice) -> &str {
+        let cause = notice.error.as_ref().and_then(|error| cause(&error.code));
+        if let Some(key) = cause {
+            return self.at("errors", key);
+        }
+        self.at("notices", &camel_case(&notice.code))
+    }
+
+    pub(crate) fn bar(&self, key: &str) -> &str {
+        self.at("bar", key)
+    }
+
+    /// A step of the permissions, with the name the app has in the settings.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn guide(&self, line: audie_guide::Line, app: &str) -> String {
+        self.at("guide", line.key()).replace("{{app}}", app)
+    }
+
+    /// What a shortcut does, on the screens of the system.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn shortcut(&self, key: &str) -> &str {
+        self.at("shortcutNames", key)
+    }
+
+    fn at(&self, group: &str, key: &str) -> &str {
+        self.catalog["desktop"][group][key].as_str().unwrap_or("")
+    }
+}
+
+/// In the catalogs, for the causes worth more than what failed. `ui/lib/errors.ts` has them all.
+fn cause(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "nothing_selected" => "noSelection",
+        "model_missing" => "modelMissing",
+        "unsupported_language" => "noVoice",
+        "unknown_voice" => "unknownVoice",
+        "protected_field" => "protectedField",
+        "not_allowed" => "notAllowed",
+        "no_audio_device" => "noDevice",
+        "audio_device_busy" => "deviceBusy",
+        "assistant_not_set_up" => "assistantNotSetUp",
+        "assistant_unreachable" => "assistantUnreachable",
+        "assistant_too_slow" => "assistantTooSlow",
+        "assistant_bad_key" => "assistantBadKey",
+        "assistant_no_credit" => "assistantNoCredit",
+        "microphone_denied" | "microphone_not_asked" => "microphoneDenied",
+        _ => return None,
+    })
+}
+
+fn camel_case(code: &str) -> String {
+    let mut words = code.split('_');
+    let first = words.next().unwrap_or_default().to_owned();
+    words.fold(first, |text, word| {
+        let mut letters = word.chars();
+        let initial = letters.next().map(|letter| letter.to_ascii_uppercase());
+        text + &initial.into_iter().chain(letters).collect::<String>()
+    })
+}
+
+fn is_portuguese(language: Language) -> bool {
+    match language {
+        Language::Portuguese => true,
+        Language::English => false,
+        Language::System => sys_locale::get_locale()
+            .is_some_and(|locale| locale.to_ascii_lowercase().starts_with("pt")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_text_is_in_both_catalogs() {
+        for language in [Language::English, Language::Portuguese] {
+            let texts = NativeText::new(language);
+            for text in Text::ALL {
+                let value = &texts.catalog["desktop"]["tray"][text.key()];
+                assert!(
+                    value.as_str().is_some_and(|value| !value.is_empty()),
+                    "{text:?} in {language:?}"
+                );
+            }
+            #[cfg(target_os = "macos")]
+            for line in audie_guide::Line::ALL {
+                assert_ne!(texts.guide(line, "audie"), "", "{line:?} in {language:?}");
+            }
+        }
+    }
+}

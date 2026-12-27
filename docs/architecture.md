@@ -1,0 +1,54 @@
+# Architecture
+
+fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, with the word being spoken marked over the text of the app it came from), on macOS, Windows and Ubuntu.
+
+## Rules
+
+1. **The logic does not know Tauri.** Only `desktop/app` imports it. Every other crate builds and tests without a window.
+2. **No webview while the app is idle.** The settings window is created on demand and destroyed on close. Nothing that has to happen in the background depends on JavaScript.
+3. **What is drawn over other apps is a native window**, never a webview: the word highlight, the control bar and the guide of the permissions.
+4. **Dictation and reading are both there from the start, and each asks only for what it needs, when it is needed.** The microphone opens only while a dictation records, its permission is asked by the steps or by the first dictation, and no model is downloaded without the person asking for it.
+5. **One machine owns the audio session** (`crates/session`): reading stops when dictation starts because it is a transition there, not one feature calling the other.
+6. **A permission is not a yes or no.** macOS 27.3 grants accessibility for all apps, for some, or for none, so it is `None`, `Limited` or `Full`, and every feature has something useful to do in each.
+7. **User text never reaches a log.** Selection, transcript, clipboard and window titles travel in a type that does not print itself.
+8. **A text leaves the computer only through the AI service the person set up**, for what they switched on, and never waits for it for longer than they said: when the AI fails, the text is read or typed as it was. The key lives in the keychain of the system and never goes back to the window.
+9. **What the person writes to us goes to the hub of fazer.ai only when they send it**, with the version, the system and, for a problem, the codes of the last errors, all shown before. It waits in a file until the hub takes it.
+10. **Errors cross to the UI as a code and parameters**, and the UI has the sentence.
+
+## Crates (`desktop/crates`)
+
+| Crate | What it holds |
+| --- | --- |
+| `timeline` | which part of the text is spoken when: spans, offset maps, UTF-16 conversion |
+| `text` | text to speech-ready text: Markdown, numbers and abbreviations in pt-BR, language, pronunciation rules, chunks |
+| `inplace` | the word highlight without any system call: controller, geometry, palette, the traits each system implements |
+| `dictation` | what happens to audio and text in dictation: voice detection smoothing, long recordings cut at pauses, clean-up |
+| `assistant` | the AI service of the person, over the API of OpenAI: the prompts, the request and the check of what came back |
+| `feedback` | the problems and suggestions people send, kept on the disk until they arrive, and the codes of the last errors |
+| `user-text` | text of the user, in a type that does not print itself |
+| `contract` | what crosses to the window: settings, status, errors, with the TypeScript generated from it |
+| `settings` | the settings file: written whole, with a copy of the last good one, and a revision that refuses a stale save |
+| `core` | the thread that owns the session, the drivers it calls and the status it publishes |
+| `speech` | what a speech engine does: the traits for text to sound and sound to text |
+| `audio` | playing and recording. The only crate that opens a sound device |
+| `history` | what was read and dictated, in SQLite, with its sound in files beside it, and the import of what audie 0.4 left |
+| `stt-ggml` | dictation models over transcribe.cpp, voice detection and long recordings |
+| `stretch` | the reading speed on any voice, without changing its pitch |
+| `tts-onnx` | the voices of Kokoro and Canora over ONNX Runtime, with eSpeak NG as a program of its own |
+| `worker` | runs an engine in a process of its own. The half that knows nothing about speech is generic |
+| `model-store` | the catalog of models, and their downloads, checks and folders |
+| `tts-apple` | the voices of macOS. They run in the app process, because they need its main loop |
+| `platform-macos` | `platform` on macOS: accessibility, clipboard, keys and permissions |
+| `platform-windows`, `platform-linux` | `platform` on those systems, and the window of the bar. The Linux one also has the shortcuts, which GNOME keeps |
+| `inplace-macos`, `inplace-windows`, `inplace-linux` | `inplace` on each system: where the text is, and the panel over it |
+| `overlay` | the small bar over the other apps: what it shows and how it is drawn |
+| `overlay-macos` | the window of the bar on macOS |
+| `guide` | the small window beside the settings of macOS that says the next step of a permission. What it decides is neutral |
+| `platform` | what the app asks of the system: the selection, typing text, permissions |
+| `session` | the state machine of the shortcuts: hold or toggle, dictating, transcribing, reading, cancel |
+
+A crate that talks to the system lives apart, behind the traits above, and is the only place where `unsafe` is allowed.
+
+## What CI proves
+
+On each pull request a Linux machine compiles and tests every crate, checks the bindings, the licenses and the UI. The code of macOS and Windows sits behind `#[cfg]`, so Linux never compiles it: the decisions of those crates live in the neutral ones, tested everywhere, and what is left is proven on a machine of that system before a release (`cargo clippy` and `cargo test` there, then the checklist of the release).

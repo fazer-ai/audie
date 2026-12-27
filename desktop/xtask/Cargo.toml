@@ -1,0 +1,15 @@
+[package]
+name = "xtask"
+description = "Tasks of the workspace that need Rust: cargo xtask <task>"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-app = { path = "../app" }
+tempfile = "3"
+
+[lints]
+workspace = true

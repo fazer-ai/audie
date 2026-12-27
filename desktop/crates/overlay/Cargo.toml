@@ -1,0 +1,24 @@
+[package]
+name = "audie-overlay"
+description = "The small bar over the other apps: what it shows, how it is drawn and what a click on it does"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-inplace.workspace = true
+audie-user-text.workspace = true
+tracing.workspace = true
+cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash", "fontconfig"] }
+# cosmic-text writes the words it shapes to `log`, at debug and trace. This takes both levels out of
+# the whole program when it is compiled, so the text of the user cannot reach a log.
+log = { version = "0.4", default-features = false, features = ["max_level_info"] }
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+
+[dev-dependencies]
+tiny-skia = { version = "0.12.0", default-features = false, features = ["png-format"] }
+
+[lints]
+workspace = true

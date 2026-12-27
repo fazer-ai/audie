@@ -1,0 +1,33 @@
+[package]
+name = "audie-text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-user-text.workspace = true
+audie-timeline.workspace = true
+lingua = { version = "1.8.0", default-features = false, features = [
+    "chinese",
+    "english",
+    "french",
+    "hindi",
+    "italian",
+    "japanese",
+    "portuguese",
+    "spanish",
+] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
+regex = "1.13.2"
+sentencex = "0.1.41"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1.14.0"
+
+[lints]
+workspace = true

@@ -1,0 +1,89 @@
+[package]
+name = "audie-app"
+description = "The only crate that knows Tauri: window, tray, shortcuts and commands"
+version = "0.5.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "audie_app"
+
+[[bin]]
+# The name the installed 0.4.1 already has. An update that changed it would leave the Dock and the
+# login item pointing at nothing.
+name = "fazer-ai-audie"
+path = "src/main.rs"
+
+[features]
+# Dictation on the GPU, on Windows and Linux. The packages turn it on (scripts/release/build.ts).
+vulkan = ["audie-stt-ggml/vulkan"]
+
+[build-dependencies]
+tauri-build = { version = "2.6", features = [] }
+
+[dependencies]
+audie-assistant.workspace = true
+audie-audio.workspace = true
+audie-contract = { workspace = true, features = ["specta"] }
+audie-core.workspace = true
+audie-dictation.workspace = true
+audie-feedback.workspace = true
+audie-history.workspace = true
+audie-inplace.workspace = true
+audie-model-store.workspace = true
+audie-overlay.workspace = true
+audie-platform.workspace = true
+audie-session.workspace = true
+audie-settings.workspace = true
+audie-speech.workspace = true
+audie-stt-ggml.workspace = true
+audie-text.workspace = true
+audie-timeline.workspace = true
+audie-tts-onnx.workspace = true
+audie-user-text.workspace = true
+audie-worker.workspace = true
+keyring = "4.2"
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
+specta.workspace = true
+sha2 = "0.11"
+sys-locale = "0.3"
+specta-typescript = "=0.0.16"
+tauri = { version = "2.13.1", features = ["image-png", "tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+thiserror.workspace = true
+tracing.workspace = true
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "std"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+audie-guide.workspace = true
+audie-inplace-macos.workspace = true
+audie-overlay-macos.workspace = true
+audie-platform-macos.workspace = true
+objc2 = "0.6.5"
+audie-stretch.workspace = true
+audie-tts-apple.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+audie-inplace-windows.workspace = true
+audie-platform-windows.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+audie-inplace-linux.workspace = true
+audie-platform-linux.workspace = true
+
+[lints]
+workspace = true

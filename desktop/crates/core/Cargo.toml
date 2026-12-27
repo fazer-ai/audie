@@ -1,0 +1,24 @@
+[package]
+name = "audie-core"
+description = "The running app without a window: the session thread, what it drives and what the UI sees"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-audio.workspace = true
+audie-contract.workspace = true
+audie-dictation.workspace = true
+audie-platform.workspace = true
+audie-session.workspace = true
+audie-speech.workspace = true
+audie-text.workspace = true
+audie-timeline.workspace = true
+audie-user-text.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "audie-assistant"
+description = "Rewrites a text with a language model: before it is read, or after it is dictated"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-speech.workspace = true
+audie-user-text.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "win-system-proxy", "json"] }
+
+[lints]
+workspace = true

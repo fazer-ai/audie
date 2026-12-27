@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-history-stop"
+description = "Enables the history_stop command without any pre-configured scope."
+commands.allow = ["history_stop"]
+
+[[permission]]
+identifier = "deny-history-stop"
+description = "Denies the history_stop command without any pre-configured scope."
+commands.deny = ["history_stop"]

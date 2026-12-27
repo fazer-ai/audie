@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-history-playback"
+description = "Enables the history_playback command without any pre-configured scope."
+commands.allow = ["history_playback"]
+
+[[permission]]
+identifier = "deny-history-playback"
+description = "Denies the history_playback command without any pre-configured scope."
+commands.deny = ["history_playback"]
