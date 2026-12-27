@@ -16,7 +16,9 @@ use crate::host::{BoardError, Contents, Host, Seen, State, Window};
 use crate::keys::{self, Shortcut};
 use crate::reach;
 
-const COPY_TIMEOUT: Duration = Duration::from_millis(500);
+/// A copy that lands after this is not read, and stays in the place of what the user had: from then on
+/// it looks the same as a copy of their own, so nothing is put back over it.
+const COPY_TIMEOUT: Duration = Duration::from_secs(1);
 const COPY_POLL: Duration = Duration::from_millis(10);
 
 /// How long pasted text stays. The key press is only queued, and an app that gets to it after the
@@ -70,7 +72,12 @@ impl Clipboard {
         let saved = when_free(host, || host.contents())?;
         // Saving a large clipboard takes time, and the user may have moved to another window.
         in_front(host, target)?;
-        let pressed = keys::press(host, Shortcut::Copy);
+        let shortcut = if reach::may_hold_a_terminal(host, target) {
+            Shortcut::CopyNearTerminal
+        } else {
+            Shortcut::Copy
+        };
+        let pressed = keys::press(host, shortcut);
         let copied = wait_for_copy(host, target, saved.sequence, pressed.is_ok());
         if copied.sequence != saved.sequence {
             give_back(host, &saved.value, State::Numbered(copied.sequence));

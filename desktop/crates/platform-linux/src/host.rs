@@ -42,7 +42,7 @@ pub(crate) struct States {
 ///
 /// Offsets are the app's: code points of its text, or UTF-16 units in Firefox.
 pub(crate) trait Tree {
-    type Node: Clone;
+    type Node: Clone + PartialEq;
 
     fn apps(&self) -> Answer<Vec<Self::Node>>;
     fn children(&self, node: &Self::Node) -> Answer<Vec<Self::Node>>;

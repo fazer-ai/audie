@@ -70,6 +70,11 @@ struct SystemOutput {
 }
 
 impl OpenOutput for SystemOutput {
+    fn id(&self) -> Option<DeviceId> {
+        let id = self.device.id().ok()?;
+        Some(DeviceId::new(id.to_string()))
+    }
+
     fn rate(&self) -> u32 {
         self.config.sample_rate()
     }

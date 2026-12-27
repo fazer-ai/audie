@@ -2,6 +2,7 @@
 //! accessibility permission.
 
 use std::str::FromStr as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use audie_contract::{Access, Activity};
 use audie_session::Shortcut as Action;
@@ -32,6 +33,10 @@ impl Does {
 }
 
 const CANCEL: &str = "Escape";
+
+/// The window is recording a shortcut, and none is registered.
+#[derive(Default)]
+struct Suspended(AtomicBool);
 
 /// Which key does what, as registered now.
 #[derive(Default)]
@@ -81,6 +86,7 @@ fn press(app: &AppHandle, state: &AppState, does: Does, pressed: bool) {
 /// Before anything else here.
 pub(crate) fn start(app: &AppHandle) -> std::io::Result<()> {
     app.manage(Bound::default());
+    app.manage(Suspended::default());
     #[cfg(target_os = "linux")]
     gnome::start(app)?;
     Ok(())
@@ -119,9 +125,31 @@ pub(crate) fn can_hold() -> bool {
     true
 }
 
-/// Registers the shortcuts of the settings in place of the ones registered before.
+/// Registers the shortcuts of the settings in place of the ones registered before. All of it runs on
+/// the main thread, so two calls at once come one after the other. Answers when it is done.
 pub(crate) fn apply(app: &AppHandle) {
-    release(app);
+    app.state::<Suspended>().0.store(false, Ordering::Release);
+    #[cfg(target_os = "linux")]
+    if let Some(gnome) = gnome::of(app) {
+        gnome.apply(wanted(app));
+        return;
+    }
+    on_main(app, |app| {
+        free(app);
+        let refused = wanted(app)
+            .into_iter()
+            .filter_map(|(keys, action)| (!register(app, &keys, action)).then_some(keys))
+            .collect();
+        let state = app.state::<AppState>();
+        let core = state.core();
+        core.set_refused_shortcuts(refused);
+        // Escape went with the others.
+        follow(app, core.status().activity);
+    });
+}
+
+/// What the settings ask for, which the core hears of too.
+fn wanted(app: &AppHandle) -> Vec<(String, Does)> {
     let state = app.state::<AppState>();
     let settings = state.settings().current().settings;
     let mut wanted = vec![(settings.reading.shortcut, Does::Act(Action::Read))];
@@ -133,29 +161,47 @@ pub(crate) fn apply(app: &AppHandle) {
     state
         .core()
         .set_dictation(Some(settings.dictation.activation));
-    #[cfg(target_os = "linux")]
-    if let Some(gnome) = gnome::of(app) {
-        gnome.apply(wanted);
-        return;
-    }
-    let refused = wanted
-        .into_iter()
-        .filter_map(|(keys, action)| (!register(app, &keys, action)).then_some(keys))
-        .collect();
-    state.core().set_refused_shortcuts(refused);
+    wanted
 }
 
 /// Frees every shortcut, so the window can record a new one that is in use now.
-pub(crate) fn release(app: &AppHandle) {
+pub(crate) fn suspend(app: &AppHandle) {
+    app.state::<Suspended>().0.store(true, Ordering::Release);
     #[cfg(target_os = "linux")]
     if let Some(gnome) = gnome::of(app) {
         gnome.release();
         return;
     }
+    on_main(app, free);
+}
+
+/// The window went away, maybe in the middle of recording a shortcut.
+pub(crate) fn window_closed(app: &AppHandle) {
+    if app.state::<Suspended>().0.load(Ordering::Acquire) {
+        apply(app);
+    }
+}
+
+fn free(app: &AppHandle) {
     let bound = app.state::<Bound>();
     let held = std::mem::take(&mut *bound.lock());
     for (shortcut, _) in held {
         unregister(app, shortcut);
+    }
+}
+
+/// Runs right away when this is the main thread, and waits for it otherwise.
+fn on_main(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
+    let (tell, done) = std::sync::mpsc::channel::<()>();
+    let handle = app.clone();
+    let sent = app.run_on_main_thread(move || {
+        // Dropped at the end, even by a panic, which is what ends the wait.
+        let _tell = tell;
+        work(&handle);
+    });
+    match sent {
+        Ok(()) => drop(done.recv()),
+        Err(error) => tracing::error!(%error, "could not reach the main thread"),
     }
 }
 
@@ -200,9 +246,12 @@ fn register(app: &AppHandle, keys: &str, action: Does) -> bool {
     app.state::<Bound>().lock().push((shortcut, action));
     if let Err(error) = app.global_shortcut().register(shortcut) {
         tracing::error!(%error, ?action, "could not register a shortcut");
-        app.state::<Bound>()
-            .lock()
-            .retain(|(bound, _)| *bound != shortcut);
+        // Only the one just added: with the same keys on two actions, the first keeps working.
+        let bound = app.state::<Bound>();
+        let mut held = bound.lock();
+        if let Some(at) = held.iter().rposition(|(bound, _)| *bound == shortcut) {
+            held.remove(at);
+        }
         return false;
     }
     true

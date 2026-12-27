@@ -7,9 +7,10 @@ use windows::Win32::Security::{
     TOKEN_QUERY, TokenIntegrityLevel,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
-use windows::core::{Owned, Result as Returned};
+use windows::core::{Owned, PWSTR, Result as Returned};
 
 use crate::host::Integrity;
 
@@ -28,6 +29,27 @@ pub(super) fn integrity(process: u32) -> Integrity {
         Err(error) if error.code() == E_ACCESSDENIED => Integrity::Refused,
         Err(_) => Integrity::Unknown,
     }
+}
+
+/// The longest path Windows takes.
+const LONGEST_PATH: usize = 32_768;
+
+pub(super) fn program(process: u32) -> Option<String> {
+    let process = open(process).ok()?;
+    let mut path = vec![0u16; LONGEST_PATH];
+    let mut length = LONGEST_PATH as u32;
+    // SAFETY: the handle is open, `length` is that of the buffer, and both outlive the call.
+    unsafe {
+        QueryFullProcessImageNameW(
+            *process,
+            PROCESS_NAME_WIN32,
+            PWSTR(path.as_mut_ptr()),
+            &raw mut length,
+        )
+    }
+    .ok()?;
+    let path = String::from_utf16_lossy(path.get(..length as usize)?);
+    path.rsplit('\\').next().map(ToOwned::to_owned)
 }
 
 fn open(process: u32) -> Returned<Owned<HANDLE>> {
@@ -80,6 +102,14 @@ mod tests {
         // From low to system.
         assert!((0x1000..=0x4000).contains(&own), "{own:#x}");
         assert_eq!(integrity(std::process::id()), Integrity::Level(own));
+    }
+
+    #[test]
+    fn a_process_says_which_program_it_is() {
+        let own = std::env::current_exe().unwrap();
+        let name = own.file_name().unwrap().to_str().unwrap();
+        assert_eq!(program(std::process::id()).as_deref(), Some(name));
+        assert_eq!(program(u32::MAX), None);
     }
 
     #[test]

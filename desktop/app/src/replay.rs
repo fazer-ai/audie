@@ -61,6 +61,7 @@ impl Replay {
         let options = PlayOptions {
             device,
             ahead: AHEAD,
+            pause_when_gone: true,
             ..PlayOptions::default()
         };
         // Held until it is in place, so an event of the new one waits to find it there.
@@ -146,7 +147,11 @@ impl Replay {
                 return;
             };
             let ended = match event {
-                PlayerEvent::Started | PlayerEvent::DeviceChanged => return,
+                PlayerEvent::Started | PlayerEvent::DeviceChanged { paused: false } => return,
+                PlayerEvent::DeviceChanged { paused: true } => {
+                    now.paused = true;
+                    None
+                }
                 PlayerEvent::Interrupted(error) => {
                     tracing::warn!(%error, "no output to play the history on");
                     now.paused = true;
@@ -214,6 +219,10 @@ mod tests {
     }
 
     impl OpenOutput for Silent {
+        fn id(&self) -> Option<DeviceId> {
+            None
+        }
+
         fn rate(&self) -> u32 {
             RATE
         }

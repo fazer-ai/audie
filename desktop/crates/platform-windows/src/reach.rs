@@ -23,13 +23,39 @@ pub(crate) fn check(host: &impl Desktop, window: &Window) -> Result<(), Platform
 /// In a terminal Ctrl+C with nothing selected stops the program that is running, and Ctrl+V may be
 /// a key of the program.
 pub(crate) fn is_terminal(window: &Window) -> bool {
-    const CLASSES: [&str; 6] = [
+    const CLASSES: [&str; 8] = [
         "ConsoleWindowClass",
         "CASCADIA_HOSTING_WINDOW_CLASS",
         "mintty",
         "PuTTY",
         "org.wezfurlong.wezterm",
         "Alacritty",
+        "KiTTY",
+        "VirtualConsoleClass",
     ];
     CLASSES.contains(&window.class.as_str())
+}
+
+/// Editors have terminals inside their own window, and nothing outside tells which part has the focus:
+/// VS Code and the others made with Electron, and the ones of JetBrains. Browsers have the same kind of
+/// window and no terminal.
+pub(crate) fn may_hold_a_terminal(host: &impl Desktop, window: &Window) -> bool {
+    const BROWSERS: [&str; 7] = [
+        "chrome.exe",
+        "msedge.exe",
+        "brave.exe",
+        "vivaldi.exe",
+        "opera.exe",
+        "chromium.exe",
+        "arc.exe",
+    ];
+    match window.class.as_str() {
+        "SunAwtFrame" => true,
+        "Chrome_WidgetWin_1" => !host.program(window.process).is_some_and(|program| {
+            BROWSERS
+                .iter()
+                .any(|browser| program.eq_ignore_ascii_case(browser))
+        }),
+        _ => false,
+    }
 }

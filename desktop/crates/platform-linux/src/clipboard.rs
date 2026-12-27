@@ -56,12 +56,14 @@ impl Clipboard {
         slot
     }
 
-    /// Pastes `text`. What the clipboard had goes back on the next [`Self::settle`].
+    /// Pastes `text`, if it is still `ready` when the keys go, which can be a while after the call.
+    /// What the clipboard had goes back on the next [`Self::settle`].
     pub(crate) fn paste(
         &self,
         host: &impl Host,
         chord: Chord,
         text: &UserText,
+        ready: impl FnOnce() -> Result<(), PlatformError>,
     ) -> Result<(), PlatformError> {
         let mut slot = self.settled(host);
         keys::wait_for_release(host);
@@ -72,6 +74,7 @@ impl Clipboard {
         let pasted = selections_of(chord)
             .iter()
             .try_for_each(|which| host.write_passing(*which, text).map_err(unwritable))
+            .and_then(|()| ready())
             .and_then(|()| host.press(chord));
         if pasted.is_ok() {
             *slot = Some(Owed {

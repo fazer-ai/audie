@@ -171,7 +171,7 @@ pub(crate) fn dismiss_notice(state: State<'_, AppState>) {
 #[tauri::command(async)]
 pub(crate) fn shortcuts_suspend(app: AppHandle, suspended: bool) {
     if suspended {
-        shortcuts::release(&app);
+        shortcuts::suspend(&app);
     } else {
         shortcuts::apply(&app);
     }

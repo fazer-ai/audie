@@ -51,7 +51,7 @@ pub struct DictationOptions {
     pub send: Option<SendKey>,
 }
 
-/// A dictation that ended with text, for the history.
+/// A dictation that ended, for the history. It has no text when the transcription failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dictated {
     pub raw: UserText,
@@ -68,7 +68,7 @@ pub struct DictationParts {
     pub on_dictated: OnDictated,
 }
 
-/// Called once per dictation with text, before it is typed: a failed insertion loses nothing.
+/// Called once per dictation that had speech or failed, before it is typed: no failure loses it.
 pub type OnDictated = Box<dyn FnMut(Dictated, Recording) + Send>;
 
 /// The real [`DictationDriver`].
@@ -256,6 +256,14 @@ impl EngineThread {
             Ok(transcript) => transcript,
             Err(error) => {
                 tracing::error!(%error, "the transcription failed");
+                // Said once: the sound may be all that is left of it.
+                let failed = Dictated {
+                    raw: UserText::new(""),
+                    text: UserText::new(""),
+                    language: options.language,
+                    duration: recording.duration(),
+                };
+                (self.on_dictated)(failed, recording);
                 self.reporter
                     .transcript_failed(run, AppError::new(error.code()));
                 return;

@@ -12,6 +12,7 @@
 //
 // t('desktop.bar.copy', 'Copy the text')
 // t('desktop.bar.inserting', 'Typing…')
+// t('desktop.bar.noSound', 'No sound from the microphone')
 // t('desktop.bar.openingMicrophone', 'Opening the microphone…')
 // t('desktop.bar.preparing', 'Getting the voice ready…')
 // t('desktop.bar.transcribing', 'Turning it into text…')

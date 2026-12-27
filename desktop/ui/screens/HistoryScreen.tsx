@@ -250,7 +250,8 @@ function Entry({
         )}
         {!isOpen && heard === null && (
           <p className="text-text-primary line-clamp-3 text-sm wrap-anywhere whitespace-pre-line">
-            {entry.text}
+            {entry.text ||
+              t("desktop.history.noText", "It did not become text.")}
             {entry.truncated && "…"}
           </p>
         )}
@@ -301,21 +302,23 @@ function Entry({
             {isOpen ? <X aria-hidden="true" /> : <Play aria-hidden="true" />}
           </IconButton>
         )}
-        <IconButton
-          label={t("desktop.history.copy", "Copy")}
-          onClick={() =>
-            void run(async () => {
-              // The list only has the beginning of a long text.
-              const text = entry.truncated
-                ? await commands.historyText(entry.id)
-                : entry.text;
-              await navigator.clipboard.writeText(text ?? entry.text);
-              showToast(t("desktop.history.copied", "Copied"), "success");
-            })
-          }
-        >
-          <Copy aria-hidden="true" />
-        </IconButton>
+        {entry.text && (
+          <IconButton
+            label={t("desktop.history.copy", "Copy")}
+            onClick={() =>
+              void run(async () => {
+                // The list only has the beginning of a long text.
+                const text = entry.truncated
+                  ? await commands.historyText(entry.id)
+                  : entry.text;
+                await navigator.clipboard.writeText(text ?? entry.text);
+                showToast(t("desktop.history.copied", "Copied"), "success");
+              })
+            }
+          >
+            <Copy aria-hidden="true" />
+          </IconButton>
+        )}
         <IconButton
           label={
             entry.favorite

@@ -83,14 +83,28 @@ impl Portal {
         let _alone = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
         let (outcome, typing) = self.start(None, ANSWER_TIME)?;
         self.store.save(&outcome.to_remember());
-        match (outcome, typing) {
-            (Outcome::Allowed { token: None }, typing) => {
-                *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = typing;
-            }
-            (_, Some(typing)) => typing.close(),
-            (_, None) => {}
+        // Whatever the answer is, it takes the place of the one before.
+        let keep = matches!(outcome, Outcome::Allowed { token: None });
+        let (kept, over) = if keep { (typing, None) } else { (None, typing) };
+        let before = self.keep(kept);
+        for typing in [over, before].into_iter().flatten() {
+            typing.close();
         }
         Ok(())
+    }
+
+    /// The keys did not go: the person or the system ended the session, and the next time asks for
+    /// the permission again instead of failing for as long as the app runs.
+    pub(super) fn forget(&self) {
+        if let Some(typing) = self.keep(None) {
+            typing.close();
+        }
+    }
+
+    /// Gives the one that was kept.
+    fn keep(&self, typing: Option<Typing>) -> Option<Typing> {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *kept, typing)
     }
 
     /// Never asks: with no permission it fails, and a question that shows up all the same, because

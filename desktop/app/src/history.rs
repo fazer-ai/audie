@@ -220,7 +220,9 @@ pub(crate) fn keep_dictation(
     Recording(pcm): Recording,
     changed: impl Fn() + Send + 'static,
 ) {
-    if !settings.dictation.keep_history {
+    // Without its text, the sound is all there is to keep.
+    let is_worth = !dictated.text.is_blank() || settings.history.keep_audio;
+    if !settings.dictation.keep_history || !is_worth {
         return;
     }
     let Some(id) = add_dictation(history, dictated) else {
@@ -402,6 +404,31 @@ mod tests {
         assert_eq!((track.text.as_str(), track.duration), ("Bom dia.", 1_000));
         let heard = heard(&history, &entry.id).unwrap();
         assert_eq!(heard.as_deref(), Some("é bom dia"));
+    }
+
+    #[test]
+    fn a_dictation_that_became_no_text_is_kept_only_with_its_sound() {
+        let (_folder, history) = open();
+        let (tell, told) = told();
+        let mut settings = Settings::default();
+        let failed = || {
+            let (mut dictated, recording) = dictated();
+            dictated.raw = UserText::new("");
+            dictated.text = UserText::new("");
+            (dictated, recording)
+        };
+        settings.history.keep_audio = false;
+        let (text, recording) = failed();
+        keep_dictation(&history, &settings, text, recording, || {});
+        let kept = list(&history, HistoryQuery::default()).unwrap().entries;
+        assert!(kept.is_empty());
+
+        settings.history.keep_audio = true;
+        let (text, recording) = failed();
+        keep_dictation(&history, &settings, text, recording, tell);
+        wait_for_sound(&told);
+        let entry = newest(&history);
+        assert!(entry.has_audio && entry.text.is_empty() && !entry.was_edited);
     }
 
     #[test]

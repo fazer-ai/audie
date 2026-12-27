@@ -10,20 +10,34 @@ use super::rewrite::replace_caps;
 use super::scan::{char_after, char_before, dotted_token, glued_to_number, is_word_char, re};
 
 pub(super) fn percent(ctx: &mut Context, text: &str) -> String {
-    static PCT: LazyLock<Regex> = LazyLock::new(|| re(&format!(r"({NUM})\s?%")));
+    static PCT: LazyLock<Regex> = LazyLock::new(|| re(&format!(r"(-?)({NUM})\s?%")));
     replace_caps(ctx, text, &PCT, |ctx, text, c| {
-        let m = c.get(0)?;
-        if char_before(text, m.start()).is_some_and(is_word_char)
-            || glued_to_number(text, m.start(), c.get(1)?.end())
-            || dotted_token(text, m.start(), m.start())
+        // From the number: in "10-20%" what comes before the hyphen does not hold it back.
+        let number = c.get(2)?;
+        if char_before(text, number.start()).is_some_and(is_word_char)
+            || glued_to_number(text, number.start(), number.end())
+            || dotted_token(text, number.start(), number.start())
         {
             return None;
         }
-        match number_words(&c[1], false) {
-            Some(words) => Some(format!("{words} por cento")),
+        let sign = sign_words(&c[1], char_before(text, c.get(0)?.start()));
+        match number_words(&c[2], false) {
+            Some(words) => Some(format!("{sign}{words} por cento")),
             None => Some(ctx.protect(&c[0])),
         }
     })
+}
+
+/// The hyphen of a number: a minus at the start, after a space or after what opens a group. After
+/// anything else ("10-20%") it joins two things, and stays.
+fn sign_words(sign: &str, before: Option<char>) -> &'static str {
+    if sign.is_empty() {
+        ""
+    } else if before.is_none_or(|ch| ch.is_whitespace() || ch == '(') {
+        "menos "
+    } else {
+        "-"
+    }
 }
 
 /// (symbol, singular, plural), longest symbols first.
@@ -97,14 +111,7 @@ pub(super) fn units(ctx: &mut Context, text: &str) -> String {
         let (one, many) = unit_names(&c[3])?;
         let raw = &c[2];
         let name = if raw == "1" { one } else { many };
-        let minus = !c[1].is_empty() && before.is_none_or(|ch| ch.is_whitespace());
-        let sign = if minus {
-            "menos "
-        } else if !c[1].is_empty() {
-            "-"
-        } else {
-            ""
-        };
+        let sign = sign_words(&c[1], before);
         match number_words(raw, false) {
             Some(words) => Some(format!("{sign}{words} {name}")),
             None => Some(ctx.protect(&c[0])),

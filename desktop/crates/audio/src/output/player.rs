@@ -27,6 +27,9 @@ pub struct PlayOptions {
     /// Sound to have before the first of it plays, so that a slow engine does not stutter. A whole
     /// segment is enough, however short.
     pub prebuffer: Duration,
+    /// Pause when the device is gone, instead of going on with another one. For whoever takes
+    /// [`PlayerEvent::DeviceChanged`] and can resume.
+    pub pause_when_gone: bool,
 }
 
 impl Default for PlayOptions {
@@ -35,6 +38,7 @@ impl Default for PlayOptions {
             device: None,
             ahead: Duration::from_secs(120),
             prebuffer: Duration::from_millis(400),
+            pause_when_gone: false,
         }
     }
 }
@@ -44,9 +48,10 @@ impl Default for PlayOptions {
 pub enum PlayerEvent {
     /// The first sound is being heard.
     Started,
-    /// The device went away or the default is another one, and the reading went on from the same
-    /// sample.
-    DeviceChanged,
+    /// Another device is open, at the same sample. The playback is `paused` when the one before is
+    /// gone and [`PlayOptions::pause_when_gone`] asks for it, and [`Playback::resume`] goes on: what
+    /// was heard on the headphones is not for the loudspeaker.
+    DeviceChanged { paused: bool },
     /// There is no device to go on with. The playback is paused and keeps its place, and
     /// [`Playback::resume`] tries again.
     Interrupted(AudioError),
@@ -89,6 +94,7 @@ impl Player {
                     outputs,
                     options.device,
                     options.prebuffer,
+                    options.pause_when_gone,
                     Box::new(on_event),
                 );
                 while let Next::Wait(timeout) = worker.tick() {

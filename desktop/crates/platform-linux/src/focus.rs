@@ -25,17 +25,20 @@ const EMBEDDED: char = '\u{FFFC}';
 /// The object in focus.
 pub(crate) struct Field<N> {
     node: N,
+    /// The one it is in, which stays the same while the person does not go to another.
+    pub(crate) window: N,
     pub(crate) role: Role,
 }
 
 pub(crate) fn field<H: Tree + Clock>(host: &H) -> Answer<Field<H::Node>> {
     let deadline = host.now() + SEARCH_TIME;
-    let node = in_focus(host, deadline)?;
+    let (window, node) = in_focus(host, deadline)?;
     let role = host.role(&node)?;
-    Ok(Field { node, role })
+    Ok(Field { node, window, role })
 }
 
-fn in_focus<H: Tree + Clock>(host: &H, deadline: Instant) -> Answer<H::Node> {
+/// The window and the object in focus in it.
+fn in_focus<H: Tree + Clock>(host: &H, deadline: Instant) -> Answer<(H::Node, H::Node)> {
     let mut silence = Silence::Refused;
     for app in host.apps()? {
         let windows = match host.children(&app) {
@@ -53,10 +56,10 @@ fn in_focus<H: Tree + Clock>(host: &H, deadline: Instant) -> Answer<H::Node> {
                 continue;
             }
             if let Ok(Some(node)) = host.find_focused(&window) {
-                return Ok(node);
+                return Ok((window, node));
             }
-            match walk(host, window, deadline) {
-                Ok(node) => return Ok(node),
+            match walk(host, window.clone(), deadline) {
+                Ok(node) => return Ok((window, node)),
                 Err(reason) => silence = worst(silence, reason),
             }
         }

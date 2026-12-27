@@ -476,7 +476,12 @@ impl Reader {
                     control.sounds(&reporter);
                 }
             }
-            PlayerEvent::DeviceChanged => tracing::info!("the reading went on in another output"),
+            PlayerEvent::DeviceChanged { paused } => {
+                tracing::info!(paused, "the reading is on another output");
+                if paused {
+                    reporter.report(Event::DeviceLost(Device::Speaker));
+                }
+            }
             PlayerEvent::Interrupted(error) => {
                 tracing::warn!(%error, "no output to read on");
                 reporter.report(Event::DeviceLost(Device::Speaker));
@@ -488,7 +493,11 @@ impl Reader {
                 reporter.report(Event::SpeechFinished(run));
             }
         };
-        Ok(self.player.play(play_options(device), on_event)?)
+        let options = PlayOptions {
+            pause_when_gone: true,
+            ..play_options(device)
+        };
+        Ok(self.player.play(options, on_event)?)
     }
 
     /// Speaks a chunk, one part for each language in it.

@@ -67,8 +67,8 @@ fn translate(old: OldSettings) -> audie_contract::Settings {
         Retention::For(age) if age <= DAY * 31 => new.history.keep = HistoryKeep::Month,
         Retention::For(_) => new.history.keep = HistoryKeep::Year,
         Retention::Newest(0) => new.reading.keep_history = false,
-        // The old default was the last three. Here the limit is by age, so nothing is lost sooner.
-        Retention::Newest(_) => {}
+        // The limit there was a number and here it is an age: any age would delete what they had kept.
+        Retention::Newest(_) => new.history.keep = HistoryKeep::Forever,
     }
     new
 }
@@ -119,5 +119,19 @@ mod tests {
             ]
         );
         assert_eq!(new.history.keep, HistoryKeep::Month);
+    }
+
+    #[test]
+    fn readings_kept_by_number_are_not_deleted_by_age() {
+        let keep = |limit| {
+            translate(OldSettings {
+                settings: Settings::default(),
+                rules: Vec::new(),
+                retention: Retention::Newest(limit),
+                skipped: Vec::new(),
+            })
+        };
+        assert_eq!(keep(100).history.keep, HistoryKeep::Forever);
+        assert!(!keep(0).reading.keep_history);
     }
 }

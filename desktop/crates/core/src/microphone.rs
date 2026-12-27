@@ -3,8 +3,8 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
 use audie_audio::{
-    CaptureFailure, MicrophonePreference, RecordOptions, Recorder, Recording as Capture,
-    RecordingEvent,
+    CaptureFailure, CaptureWarning, MicrophonePreference, RecordOptions, Recorder,
+    Recording as Capture, RecordingEvent,
 };
 use audie_contract::AppError;
 use audie_session::{Device, Event, Permission};
@@ -118,8 +118,16 @@ impl Listener {
                 self.first(|| First::Sound);
                 (self.on_level)(level.meter());
             }
-            RecordingEvent::Warning(warning) => tracing::warn!(?warning, "a poor recording"),
-            RecordingEvent::LimitReached => tracing::warn!("the recording is at its limit"),
+            RecordingEvent::Warning(warning) => {
+                tracing::warn!(?warning, "a poor recording");
+                if *warning == CaptureWarning::Silence {
+                    self.reporter.report(Event::MicrophoneSilent);
+                }
+            }
+            RecordingEvent::LimitReached => {
+                tracing::warn!("the recording is at its limit");
+                self.reporter.report(Event::RecordingFull);
+            }
             RecordingEvent::Failed(failure) => {
                 tracing::error!(error = %failure, "the microphone stopped");
                 if self.waiting.is_some() {

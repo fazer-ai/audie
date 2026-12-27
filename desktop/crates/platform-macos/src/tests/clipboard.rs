@@ -100,10 +100,10 @@ fn a_write_after_the_user_left_the_app_is_not_the_copy() {
 }
 
 #[test]
-fn an_app_that_never_answers_costs_a_third_of_a_second() {
+fn an_app_that_never_answers_costs_a_second() {
     let mac = FakeMac::new();
     assert_eq!(copy(&mac), Ok(None));
-    assert!(mac.elapsed() < Duration::from_millis(400));
+    assert!(mac.elapsed() < Duration::from_millis(1_100));
     assert_eq!(mac.count.get(), 100);
 }
 

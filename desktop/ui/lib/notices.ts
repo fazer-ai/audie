@@ -22,7 +22,7 @@ export function noticeText({ code }: Notice): string {
     case "transcription_failed":
       return t(
         "desktop.notices.transcriptionFailed",
-        "Could not turn what you said into text.",
+        "Could not turn what you said into text. If the history keeps sounds, the recording is there.",
       );
     case "insert_failed":
       return t(
@@ -46,6 +46,16 @@ export function noticeText({ code }: Notice): string {
         "desktop.notices.microphoneLost",
         "The microphone was disconnected. What was heard until then was typed.",
       );
+    case "recording_full":
+      return t(
+        "desktop.notices.recordingFull",
+        "The recording reached 30 minutes and ended there. What was heard was typed.",
+      );
+    case "microphone_silent":
+      return t(
+        "desktop.notices.microphoneSilent",
+        "No sound is coming from the microphone. See if it is muted.",
+      );
     case "microphone_not_allowed":
       return t(
         "desktop.notices.microphoneNotAllowed",
@@ -59,7 +69,7 @@ export function noticeText({ code }: Notice): string {
     case "speaker_lost":
       return t(
         "desktop.notices.speakerLost",
-        "The sound output was disconnected, and the reading stopped.",
+        "The sound output was disconnected, and the reading is paused.",
       );
     default:
       console.error("a notice with no text", code);

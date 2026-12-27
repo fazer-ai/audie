@@ -121,3 +121,22 @@ fn what_stands_for_a_mark_is_in_the_language_of_the_text() {
     assert!(spoken.contains("Exemplo de código omitido."), "{spoken}");
     assert!(spoken.contains("Citação: Não esqueça"), "{spoken}");
 }
+
+#[test]
+fn an_ampersand_that_starts_no_entity_takes_nothing_with_it() {
+    let line = "<div>Smith & Sons will pay &lt;all&gt; of it tomorrow; and Q&A</div>";
+    assert_eq!(
+        to_display_text(line),
+        "Smith & Sons will pay <all> of it tomorrow; and Q&A."
+    );
+}
+
+#[test]
+fn the_minus_of_an_indented_amount_is_no_bullet() {
+    let copied =
+        "Extrato de hoje:\n\n    -€ 5\n    - Dois livros\n    -5 °C\n    -----\n    -Leite";
+    assert_eq!(
+        to_display_text(copied),
+        "Extrato de hoje:\n\n-€ 5.\n\nDois livros.\n\n-5 °C.\n\nLeite."
+    );
+}

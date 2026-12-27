@@ -32,6 +32,7 @@ fn bindings(check: bool) -> Result<(), String> {
     audie_app::bindings::write(fresh.path())?;
     let generated = read(fresh.path())?;
     commands_are_declared(&generated)?;
+    commands_are_allowed()?;
     if !check {
         return std::fs::write(&path, generated).map_err(|error| error.to_string());
     }
@@ -44,6 +45,22 @@ fn bindings(check: bool) -> Result<(), String> {
 
 fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// A declared command that no window is allowed to call fails only when a person asks for it.
+fn commands_are_allowed() -> Result<(), String> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../app/capabilities/settings.json");
+    let capability = read(&path)?;
+    let missing: Vec<String> = audie_app::COMMANDS
+        .iter()
+        .map(|command| format!("allow-{}", command.replace('_', "-")))
+        .filter(|permission| !capability.contains(&format!("\"{permission}\"")))
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{} has no {missing:?}", path.display()))
+    }
 }
 
 /// A command missing from the list build.rs declares would be callable from any window.

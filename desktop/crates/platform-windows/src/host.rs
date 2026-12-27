@@ -36,6 +36,8 @@ pub(crate) trait Desktop {
     fn front_window(&self) -> Option<Window>;
     fn integrity(&self, process: u32) -> Integrity;
     fn own_integrity(&self) -> Option<u32>;
+    /// The name of the file a process runs, such as `Code.exe`.
+    fn program(&self, process: u32) -> Option<String>;
 }
 
 /// The field in focus. The answers come from [`crate::focus`], on the thread that may ask an app.

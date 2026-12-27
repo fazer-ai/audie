@@ -34,6 +34,8 @@ const RELEASE_POLL: Duration = Duration::from_millis(10);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shortcut {
     Copy,
+    /// Ctrl+Insert: copies, and in a terminal with nothing selected it does not stop the program.
+    CopyNearTerminal,
     Paste,
     /// Shift+Insert: every terminal pastes with it, and not all of them with Ctrl+V.
     PasteInTerminal,
@@ -45,6 +47,7 @@ impl Shortcut {
     fn keys(self) -> (Option<u16>, u16) {
         match self {
             Self::Copy => (Some(CONTROL), C),
+            Self::CopyNearTerminal => (Some(CONTROL), INSERT),
             Self::Paste => (Some(CONTROL), V),
             Self::PasteInTerminal => (Some(SHIFT), INSERT),
             Self::Enter => (None, ENTER),

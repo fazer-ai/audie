@@ -393,7 +393,9 @@ fn on_read(app: AppHandle) -> audie_core::OnRead {
 fn on_dictated(app: AppHandle) -> audie_core::OnDictated {
     Box::new(move |dictated, recording| {
         let state = app.state::<AppState>();
-        state.over_apps.dictated(&dictated.text);
+        if !dictated.text.is_blank() {
+            state.over_apps.dictated(&dictated.text);
+        }
         let settings = state.settings.current().settings;
         if let Ok(history) = state.history() {
             history::keep_dictation(history, &settings, dictated, recording, on_history(&app));

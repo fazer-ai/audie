@@ -204,6 +204,10 @@ impl Outputs for Kept {
 }
 
 impl OpenOutput for Kept {
+    fn id(&self) -> Option<audie_audio::DeviceId> {
+        None
+    }
+
     fn rate(&self) -> u32 {
         RATE
     }

@@ -118,10 +118,11 @@ impl Player {
         }
     }
 
-    /// Pauses, so that unplugging the headphones does not send the text to the loudspeaker.
+    /// Pauses, so that unplugging the headphones does not send the text to the loudspeaker. One still
+    /// preparing pauses too: it had no output to start on, and waits for the person.
     fn speaker_lost(&mut self) -> Step {
         match &mut self.current {
-            Some(Reading { run, playback }) if *playback == Playback::Speaking => {
+            Some(Reading { run, playback }) if *playback != Playback::Paused => {
                 *playback = Playback::Paused;
                 Step {
                     effect: Some(ReadingEffect::PauseReading(*run)),

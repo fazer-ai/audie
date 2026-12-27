@@ -23,6 +23,7 @@ fn posted(windows: &FakeWindows) -> String {
 fn each_shortcut_is_its_modifier_and_its_key() {
     for (shortcut, expected) in [
         (Shortcut::Copy, "+11 +43 -43 -11"),
+        (Shortcut::CopyNearTerminal, "+11 +2d -2d -11"),
         (Shortcut::Paste, "+11 +56 -56 -11"),
         (Shortcut::PasteInTerminal, "+10 +2d -2d -10"),
         (Shortcut::Enter, "+d -d"),

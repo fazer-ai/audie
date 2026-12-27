@@ -8,7 +8,7 @@ use crate::clipboard::Clipboard;
 use crate::host::{Chord, Contents, Keyboard, Silence, Which};
 
 fn paste(ubuntu: &FakeUbuntu, clipboard: &Clipboard, text: &str) -> Result<(), PlatformError> {
-    clipboard.paste(ubuntu, Chord::ShiftInsert, &UserText::new(text))
+    clipboard.paste(ubuntu, Chord::ShiftInsert, &UserText::new(text), || Ok(()))
 }
 
 fn ready() -> (FakeUbuntu, Clipboard) {

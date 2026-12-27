@@ -137,6 +137,28 @@ fn losing_the_speaker_pauses_the_reading() {
 }
 
 #[test]
+fn a_reading_with_no_speaker_to_start_on_pauses_and_says_so() {
+    let mut d = Driver::new(Toggle);
+    d.external(0, Read);
+    let run = d.run();
+    assert_eq!(d.session.status(), Status::PreparingReading(run));
+    assert_eq!(
+        d.send(3000, Event::DeviceLost(Device::Speaker)),
+        [
+            ReadingEffect::PauseReading(run).into(),
+            Notice::SpeakerLost(run).into()
+        ]
+    );
+    assert_eq!(d.session.status(), Status::ReadingPaused(run));
+    assert_eq!(
+        d.external(4000, Pause),
+        [ReadingEffect::ResumeReading(run).into()]
+    );
+    d.send(4100, Event::SpeechStarted(run));
+    assert_eq!(d.session.status(), Status::Reading(run));
+}
+
+#[test]
 fn losing_the_microphone_does_not_touch_the_reading() {
     let mut d = Driver::new(Toggle);
     let run = d.start_reading(0);

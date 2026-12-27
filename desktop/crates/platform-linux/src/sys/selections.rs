@@ -9,13 +9,16 @@ use audie_user_text::UserText;
 use x11rb::protocol::xproto::ConnectionExt as _;
 
 use super::offers::Offers;
-use super::requests::Requester;
+use super::requests::{PATIENCE, Requester};
 use super::xserver::{Failure, refused};
-use crate::formats::worth_saving;
+use crate::formats::{is_image, worth_saving};
 use crate::host::{Answer, Contents, Item, Silence, Which};
 
-/// To save everything on the clipboard. What did not come by then is lost.
+/// To save the text on the clipboard. The formats that did not come by then are lost.
 const SAVE_TIME: Duration = Duration::from_secs(2);
+
+/// An app turns a large image into a PNG only when asked, and this is how long one may take.
+const IMAGE_PATIENCE: Duration = Duration::from_secs(4);
 
 /// For GNOME to see new text and tell the app in focus. It takes a few milliseconds.
 const NOTICE_TIME: Duration = Duration::from_millis(300);
@@ -78,14 +81,14 @@ impl Board {
             .server()
             .atom("UTF8_STRING")
             .map_err(refused)?;
-        let answer = self.requester.ask(self.atom_of(which), target)?;
+        let answer = self.requester.ask(self.atom_of(which), target, PATIENCE)?;
         Ok(answer.map(|item| UserText::new(String::from_utf8_lossy(&item.data))))
     }
 
     pub(super) fn contents(&self, which: Which) -> Answer<Contents> {
         let selection = self.atom_of(which);
         // Refused by an empty selection.
-        let Some(listed) = self.requester.ask(selection, self.targets)? else {
+        let Some(listed) = self.requester.ask(selection, self.targets, PATIENCE)? else {
             return Ok(Contents::default());
         };
         let (targets, _) = listed.data.as_chunks::<4>();
@@ -97,13 +100,27 @@ impl Board {
         let worth = worth_saving(&names);
         let deadline = Instant::now() + SAVE_TIME;
         let mut items = Vec::with_capacity(worth.len());
+        let mut has_image = false;
+        let mut image_lost = None;
         for at in &worth {
-            if Instant::now() >= deadline {
-                break;
+            let image = is_image(&names[*at]);
+            let needed = image && !has_image && image_lost.is_none();
+            if Instant::now() >= deadline && !needed {
+                continue;
             }
-            if let Ok(Some(item)) = self.requester.ask(selection, targets[*at]) {
-                items.push(item);
+            let patience = if needed { IMAGE_PATIENCE } else { PATIENCE };
+            match self.requester.ask(selection, targets[*at], patience) {
+                Ok(Some(item)) => {
+                    has_image |= image;
+                    items.push(item);
+                }
+                Err(silence) if image => image_lost = Some(silence),
+                Ok(None) | Err(_) => {}
             }
+        }
+        // Writing over an image that could not be saved would lose it for good.
+        if let (false, Some(silence)) = (has_image, image_lost) {
+            return Err(silence);
         }
         if items.is_empty() && !worth.is_empty() {
             return Err(Silence::TimedOut);

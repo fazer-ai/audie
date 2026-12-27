@@ -69,6 +69,10 @@ pub enum Event {
     RecordingStarted(RunId),
     /// The microphone did not open, or broke. It is closed when this is sent.
     RecordingFailed(RunId),
+    /// The recording has all the sound it can keep.
+    RecordingFull,
+    /// Nothing but silence comes from the open microphone.
+    MicrophoneSilent,
     TranscriptReady(RunId),
     /// The transcription worked and there was no speech in it.
     TranscriptEmpty(RunId),

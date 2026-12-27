@@ -77,6 +77,10 @@ pub enum Notice {
     SpeechFailed(RunId),
     /// The microphone went away. What was captured is transcribed.
     MicrophoneLost(RunId),
+    /// The recording reached its longest. What was captured is transcribed.
+    RecordingFull(RunId),
+    /// The recording goes on, and there is no sound in it.
+    MicrophoneSilent(RunId),
     /// The microphone permission was taken back.
     MicrophoneNotAllowed(RunId),
     /// The app no longer sees its shortcuts, so it ended the recording.
@@ -98,6 +102,8 @@ impl Notice {
             Self::InsertFailed(_) => "insert_failed",
             Self::SpeechFailed(_) => "speech_failed",
             Self::MicrophoneLost(_) => "microphone_lost",
+            Self::RecordingFull(_) => "recording_full",
+            Self::MicrophoneSilent(_) => "microphone_silent",
             Self::MicrophoneNotAllowed(_) => "microphone_not_allowed",
             Self::ShortcutsLost(_) => "shortcuts_lost",
             Self::SpeakerLost(_) => "speaker_lost",

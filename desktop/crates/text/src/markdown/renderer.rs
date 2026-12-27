@@ -38,6 +38,24 @@ struct ImageContext {
     alt_text: String,
 }
 
+/// The hyphen of an amount is its sign ("-5 °C"), and not a bullet.
+fn without_bullet(line: &str) -> &str {
+    let text = line.trim_start_matches(['•', '◦', '▪', '-', '*']);
+    match line.get(..line.len() - text.len()) {
+        Some(marks) if marks.ends_with('-') && is_amount(text) => {
+            line.get(marks.len() - 1..).unwrap_or(text)
+        }
+        _ => text,
+    }
+}
+
+fn is_amount(text: &str) -> bool {
+    text.starts_with(|ch: char| ch.is_ascii_digit())
+        || text
+            .trim_start_matches(|ch: char| ch.is_ascii_uppercase())
+            .starts_with(['$', '€', '£'])
+}
+
 impl<'a> SpeechTextRenderer<'a> {
     pub(super) fn new(text: &'a str) -> Self {
         Self {
@@ -233,10 +251,7 @@ impl<'a> SpeechTextRenderer<'a> {
 
     fn push_lines(&mut self, text: &str) {
         for line in text.lines() {
-            self.push_text(
-                line.trim_start()
-                    .trim_start_matches(['•', '◦', '▪', '-', '*']),
-            );
+            self.push_text(without_bullet(line.trim_start()));
             self.ensure_terminal_punctuation();
             self.push_block_break();
         }

@@ -108,6 +108,9 @@ impl OverApps {
 
     /// How loud the person is.
     pub(crate) fn level(&self, level: f32) {
+        if level > 0.0 {
+            self.change(|now| now.is_silent = false);
+        }
         if let Some(bar) = &*lock(&self.bar) {
             bar.level(level);
         }
@@ -310,6 +313,8 @@ struct Now {
     notice: Option<Notice>,
     reading: Option<Reading>,
     dictated: Option<UserText>,
+    /// Nothing comes from the microphone. The bar says it beside the meter, and keeps its buttons.
+    is_silent: bool,
     /// What the bar has.
     shown: Option<View>,
 }
@@ -373,6 +378,7 @@ impl Now {
             notice: None,
             reading: None,
             dictated: None,
+            is_silent: false,
             shown: None,
         }
     }
@@ -415,11 +421,18 @@ impl Now {
         if !matches!(status.activity, Activity::Reading { .. }) {
             self.reading = None;
         }
+        let is_recording = matches!(status.activity, Activity::Recording { .. });
+        self.is_silent &= is_recording;
         if self.notice == status.notice {
             return None;
         }
         self.notice.clone_from(&status.notice);
-        self.notice.clone()
+        let notice = self.notice.as_ref()?;
+        if notice.code == "microphone_silent" {
+            self.is_silent = is_recording;
+            return None;
+        }
+        Some(notice.clone())
     }
 
     /// The highlight says whether it is over the text. It may be about a reading that is gone.
@@ -441,7 +454,7 @@ impl Now {
             },
             Activity::Recording { locked, .. } => View::Listening {
                 hands_free: locked,
-                hint: None,
+                hint: self.is_silent.then(|| label("noSound")),
             },
             Activity::Transcribing => View::Transcribing {
                 label: label("transcribing"),
@@ -578,6 +591,36 @@ mod tests {
         assert!(now.follow(&status).is_none());
         assert!(now.follow(&AppStatus::default()).is_none());
         assert!(now.follow(&status).is_some());
+    }
+
+    #[test]
+    fn a_silent_microphone_is_a_hint_until_sound_comes() {
+        let status = |code: Option<&str>, locked| AppStatus {
+            activity: Activity::Recording {
+                locked,
+                ready: true,
+            },
+            notice: code.map(|code| Notice {
+                code: code.to_owned(),
+                error: None,
+            }),
+            ..AppStatus::default()
+        };
+        let hint = |now: &Now| match now.view() {
+            Some(View::Listening { hint, .. }) => hint,
+            other => panic!("{other:?}"),
+        };
+        let mut now = Now::new(&Settings::default());
+        now.follow(&status(None, false));
+        assert_eq!(hint(&now), None);
+        assert!(
+            now.follow(&status(Some("microphone_silent"), false))
+                .is_none()
+        );
+        assert!(hint(&now).is_some_and(|hint| !hint.is_empty()));
+        now.is_silent = false;
+        now.follow(&status(Some("microphone_silent"), true));
+        assert_eq!(hint(&now), None);
     }
 
     #[test]

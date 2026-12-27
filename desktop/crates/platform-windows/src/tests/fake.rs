@@ -50,6 +50,7 @@ pub(super) struct FakeWindows {
     /// Of the processes that are not an ordinary one.
     pub integrity: RefCell<HashMap<u32, Integrity>>,
     pub own_integrity: Cell<Option<u32>>,
+    pub program: Cell<Option<&'static str>>,
 
     pub tree: RefCell<Result<Vec<Node>, Silence>>,
     pub asked: Cell<usize>,
@@ -86,6 +87,7 @@ impl FakeWindows {
             front: RefCell::new(Some(window("Notepad", 10))),
             integrity: RefCell::default(),
             own_integrity: Cell::new(Some(MEDIUM)),
+            program: Cell::new(Some("notepad.exe")),
             tree: RefCell::new(Ok(vec![Node::default()])),
             asked: Cell::default(),
             clipboard: RefCell::new(plain("antes")),
@@ -200,6 +202,10 @@ impl Desktop for FakeWindows {
 
     fn own_integrity(&self) -> Option<u32> {
         self.own_integrity.get()
+    }
+
+    fn program(&self, _process: u32) -> Option<String> {
+        self.program.get().map(str::to_owned)
     }
 }
 

@@ -39,6 +39,10 @@ impl Outputs for FakeOutputs {
 
 struct FakeOutput;
 impl OpenOutput for FakeOutput {
+    fn id(&self) -> Option<DeviceId> {
+        None
+    }
+
     fn rate(&self) -> u32 {
         RATE
     }

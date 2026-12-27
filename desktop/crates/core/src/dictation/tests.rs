@@ -247,6 +247,9 @@ fn an_engine_that_panics_is_a_failure_and_the_next_dictation_works() {
             Some("engine_failed".to_owned())
         )
     );
+    // The sound is the only copy of what the person said.
+    let (kept, recording) = app.dictated.lock().expect("no panic")[0].clone();
+    assert!(kept.text.is_blank() && !recording.0.is_empty());
     app.dictate();
     assert_eq!(
         app.typed.recv_timeout(PATIENCE).expect("typed"),

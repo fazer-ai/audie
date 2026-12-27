@@ -101,6 +101,10 @@ struct FakeDevice {
 }
 
 impl OpenOutput for FakeDevice {
+    fn id(&self) -> Option<DeviceId> {
+        Some(DeviceId::new(self.name))
+    }
+
     fn rate(&self) -> u32 {
         self.rate
     }
@@ -146,6 +150,15 @@ impl Stage {
     }
 
     pub(super) fn with_device(outputs: &FakeOutputs, device: Option<DeviceId>) -> Self {
+        Self::with(outputs, device, true)
+    }
+
+    /// One that nobody resumes, like a short sound.
+    pub(super) fn unattended(outputs: &FakeOutputs) -> Self {
+        Self::with(outputs, None, false)
+    }
+
+    fn with(outputs: &FakeOutputs, device: Option<DeviceId>, pause_when_gone: bool) -> Self {
         let now = Arc::new(Mutex::new(Instant::now()));
         let clock = Arc::clone(&now);
         let options = PlayOptions::default();
@@ -159,6 +172,7 @@ impl Stage {
             Arc::new(outputs.clone()),
             device,
             options.prebuffer,
+            pause_when_gone,
             Box::new(move |event| send.send(event).unwrap()),
         );
         let (playback, feed) = handles(shared);

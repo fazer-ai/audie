@@ -97,6 +97,7 @@ pub(crate) fn on_event(window: &Window, event: &WindowEvent) {
         && let Some(state) = window.try_state::<AppState>()
     {
         state.replay().stop();
+        crate::shortcuts::window_closed(window.app_handle());
     }
     // Without a window the app has nothing to show in the Dock.
     #[cfg(target_os = "macos")]

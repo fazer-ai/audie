@@ -87,6 +87,13 @@ pub(super) const CASES: &[(&str, &str)] = &[
         "Cerca de setenta e três por cento dos entrevistados disseram que nunca ouviram falar da ele gê pê dê.",
     ),
     ("100%", "cem por cento"),
+    (
+        "A bolsa fechou em -2,5%",
+        "A bolsa fechou em menos dois vírgula cinco por cento",
+    ),
+    ("De 10-20%", "De dez-vinte por cento"),
+    ("1,5-2,5%", "um vírgula cinco-dois vírgula cinco por cento"),
+    ("(-3 °C)", "(menos três graus Celsius)"),
     ("0,5%", "zero vírgula cinco por cento"),
     ("2,05%", "dois vírgula zero cinco por cento"),
     // Numbers.

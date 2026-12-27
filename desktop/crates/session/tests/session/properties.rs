@@ -60,6 +60,8 @@ fn input() -> impl Strategy<Value = Input> {
         Just(Event::PermissionLost(Permission::Shortcuts)),
         Just(Event::DeviceLost(Device::Microphone)),
         Just(Event::DeviceLost(Device::Speaker)),
+        Just(Event::RecordingFull),
+        Just(Event::MicrophoneSilent),
     ];
     prop_oneof![
         40 => (shortcut(), source)

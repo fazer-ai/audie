@@ -173,7 +173,7 @@ fn a_stop_is_silent_at_the_next_call_and_ends_everything() {
 }
 
 #[test]
-fn another_device_goes_on_from_the_sample_that_was_heard() {
+fn another_device_waits_for_the_person_and_goes_on_from_the_sample_that_was_heard() {
     let outputs = FakeOutputs::with(&[HEADPHONES]);
     let mut stage = Stage::new(&outputs);
     stage.delay = 100 * MS;
@@ -183,18 +183,79 @@ fn another_device_goes_on_from_the_sample_that_was_heard() {
 
     outputs.plug(&[SPEAKERS]);
     outputs.fail();
-    // It noticed at once, and what the headphones had taken and not played is played again.
+    // It noticed at once, and nothing of it is for the loudspeaker until the person says so.
+    let out = stage.play(48_000, 10 * MS);
+    assert!(out.iter().all(|sample| *sample == 0.0));
+    assert_eq!(stage.state(), PlayState::Paused);
+    stage.playback.resume();
+    // What the headphones had taken and not played is played again.
     let out = stage.play(48_000, 10 * MS);
     assert_eq!(out[0], place(19_200));
     assert_eq!(outputs.opened(), ["headphones", "speakers"]);
     assert_eq!(
         stage.events(),
-        [PlayerEvent::Started, PlayerEvent::DeviceChanged]
+        [
+            PlayerEvent::Started,
+            PlayerEvent::DeviceChanged { paused: true }
+        ]
     );
     // Nothing new was heard yet, so the mark stays on the same word.
     assert_eq!(stage.at(), Some((0, 19_200)));
     stage.play(48_000, 190 * MS);
     assert_eq!(stage.at(), Some((0, 24_000)));
+}
+
+#[test]
+fn another_default_with_the_first_one_still_there_goes_on_by_itself() {
+    let outputs = FakeOutputs::with(&[SPEAKERS]);
+    let mut stage = Stage::new(&outputs);
+    stage.segment(&ramp(48_000), 48_000);
+    stage.play(48_000, 100 * MS);
+    outputs.plug(&[HEADPHONES, SPEAKERS]);
+    outputs.fail();
+    assert_eq!(stage.play(48_000, 10 * MS)[0], place(4_800));
+    assert_eq!(outputs.opened(), ["speakers", "headphones"]);
+    assert_eq!(
+        stage.events(),
+        [
+            PlayerEvent::Started,
+            PlayerEvent::DeviceChanged { paused: false }
+        ]
+    );
+}
+
+#[test]
+fn headphones_that_open_once_more_on_their_way_out_still_pause() {
+    let outputs = FakeOutputs::with(&[HEADPHONES]);
+    let mut stage = Stage::new(&outputs);
+    stage.segment(&ramp(48_000), 48_000);
+    stage.play(48_000, 100 * MS);
+    outputs.fail();
+    stage.worker.tick();
+    assert_eq!(outputs.opened(), ["headphones", "headphones"]);
+    // Gone before they took any sound.
+    outputs.plug(&[SPEAKERS]);
+    outputs.fail();
+    stage.worker.tick();
+    stage.pass(Duration::from_secs(1));
+    stage.worker.tick();
+    assert_eq!(outputs.opened().last(), Some(&"speakers"));
+    assert_eq!(stage.state(), PlayState::Paused);
+    assert_eq!(
+        stage.events().last(),
+        Some(&PlayerEvent::DeviceChanged { paused: true })
+    );
+}
+
+#[test]
+fn a_sound_nobody_can_resume_does_not_stop_with_its_device() {
+    let outputs = FakeOutputs::with(&[HEADPHONES]);
+    let mut stage = Stage::unattended(&outputs);
+    stage.segment(&ramp(48_000), 48_000);
+    stage.play(48_000, 100 * MS);
+    outputs.plug(&[SPEAKERS]);
+    outputs.fail();
+    assert_eq!(stage.play(48_000, 10 * MS)[0], place(4_800));
 }
 
 #[test]
@@ -205,6 +266,8 @@ fn a_device_at_another_rate_goes_on_from_the_same_sample() {
     stage.play(48_000, 500 * MS);
     outputs.plug(&[("speakers", 16_000)]);
     outputs.fail();
+    stage.worker.tick();
+    stage.playback.resume();
     let out = stage.play(16_000, 100 * MS);
     assert_eq!(stage.at(), Some((0, 14_400)));
     // 50 ms in, at 16 kHz.
@@ -223,7 +286,30 @@ fn a_device_that_went_silent_is_replaced() {
     stage.pass(Duration::from_secs(2));
     stage.worker.tick();
     assert_eq!(outputs.opened().len(), 2);
+    stage.playback.resume();
     assert_eq!(stage.play(48_000, 10 * MS)[0], place(4_800));
+}
+
+#[test]
+fn headphones_taken_off_during_a_pause_do_not_ask_for_a_second_go() {
+    let outputs = FakeOutputs::with(&[HEADPHONES]);
+    let mut stage = Stage::new(&outputs);
+    stage.segment(&ramp(48_000), 48_000);
+    stage.play(48_000, 100 * MS);
+    stage.playback.pause();
+    stage.worker.tick();
+    outputs.plug(&[SPEAKERS]);
+    outputs.fail();
+    stage.worker.tick();
+    stage.playback.resume();
+    assert_eq!(stage.play(48_000, 10 * MS)[0], place(4_800));
+    assert_eq!(
+        stage.events(),
+        [
+            PlayerEvent::Started,
+            PlayerEvent::DeviceChanged { paused: false }
+        ]
+    );
 }
 
 #[test]

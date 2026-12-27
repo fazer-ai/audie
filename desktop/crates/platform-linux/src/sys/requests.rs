@@ -12,7 +12,7 @@ use super::xserver::{Failure, Server, refused};
 use crate::host::{Answer, Item, Silence};
 
 /// For an app to start answering, and again for each part of a long answer.
-const PATIENCE: Duration = Duration::from_secs(1);
+pub(super) const PATIENCE: Duration = Duration::from_secs(1);
 const POLL: Duration = Duration::from_millis(1);
 
 pub(super) struct Requester {
@@ -36,10 +36,15 @@ impl Requester {
     }
 
     /// What is on `selection` as `target`. `None` when it does not come in that format.
-    pub(super) fn ask(&self, selection: u32, target: u32) -> Answer<Option<Item>> {
+    pub(super) fn ask(
+        &self,
+        selection: u32,
+        target: u32,
+        patience: Duration,
+    ) -> Answer<Option<Item>> {
         // A window for each question: an answer that comes too late finds nobody.
         let window = self.server.hidden_window().map_err(refused)?;
-        let answer = self.ask_from(window, selection, target);
+        let answer = self.ask_from(window, selection, target, patience);
         self.server
             .connection
             .destroy_window(window)
@@ -47,7 +52,13 @@ impl Requester {
         answer
     }
 
-    fn ask_from(&self, window: u32, selection: u32, target: u32) -> Answer<Option<Item>> {
+    fn ask_from(
+        &self,
+        window: u32,
+        selection: u32,
+        target: u32,
+        patience: Duration,
+    ) -> Answer<Option<Item>> {
         let connection = &self.server.connection;
         connection
             .convert_selection(
@@ -58,7 +69,7 @@ impl Requester {
                 x11rb::CURRENT_TIME,
             )
             .map_err(refused)?;
-        let property = self.wait(|event| match event {
+        let property = self.wait(patience, |event| match event {
             Event::SelectionNotify(event) if event.requestor == window => Some(event.property),
             _ => None,
         })?;
@@ -76,7 +87,7 @@ impl Requester {
         }
         data.clear();
         loop {
-            self.wait(|event| match event {
+            self.wait(patience, |event| match event {
                 Event::PropertyNotify(event)
                     if event.window == window && event.state == Property::NEW_VALUE =>
                 {
@@ -108,10 +119,10 @@ impl Requester {
         Ok((reply.type_, reply.format, reply.value))
     }
 
-    fn wait<T>(&self, mut is_it: impl FnMut(Event) -> Option<T>) -> Answer<T> {
+    fn wait<T>(&self, patience: Duration, mut is_it: impl FnMut(Event) -> Option<T>) -> Answer<T> {
         let connection = &self.server.connection;
         connection.flush().map_err(refused)?;
-        let deadline = Instant::now() + PATIENCE;
+        let deadline = Instant::now() + patience;
         loop {
             while let Some(event) = connection.poll_for_event().map_err(refused)? {
                 if let Some(found) = is_it(event) {

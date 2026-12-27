@@ -25,8 +25,13 @@ pub(crate) fn worth_saving(names: &[String]) -> Vec<usize> {
     let mut worth: Vec<usize> = (0..names.len())
         .filter(|at| is_worth(&names[*at]))
         .collect();
-    worth.sort_by_key(|at| names[*at].starts_with("image/"));
+    worth.sort_by_key(|at| is_image(&names[*at]));
     worth
+}
+
+/// What the person copied when it is there, and not another way of saying it.
+pub(crate) fn is_image(name: &str) -> bool {
+    name.starts_with("image/")
 }
 
 #[cfg(test)]

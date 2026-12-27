@@ -105,10 +105,10 @@ fn a_write_after_the_user_left_the_window_is_not_the_copy() {
 }
 
 #[test]
-fn an_app_that_never_answers_costs_half_a_second() {
+fn an_app_that_never_answers_costs_a_second() {
     let windows = FakeWindows::new();
     assert_eq!(copy(&windows), Ok(None));
-    assert!(windows.elapsed() < Duration::from_millis(600));
+    assert!(windows.elapsed() < Duration::from_millis(1_100));
     assert_eq!(windows.sequence.get(), 100);
 }
 

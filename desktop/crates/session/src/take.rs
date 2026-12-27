@@ -113,6 +113,15 @@ impl Take {
                 Flow::Continue
             }
             Event::DeviceLost(Device::Microphone) => self.microphone_lost(out),
+            Event::RecordingFull if self.is_recording() => {
+                self.finish(out);
+                out.push(Notice::RecordingFull(self.run).into());
+                Flow::Continue
+            }
+            Event::MicrophoneSilent if self.is_recording() => {
+                out.push(Notice::MicrophoneSilent(self.run).into());
+                Flow::Continue
+            }
             _ => Flow::Continue,
         }
     }
@@ -189,6 +198,10 @@ impl Take {
         }
     }
 
+    fn is_recording(&self) -> bool {
+        matches!(self.phase, Phase::Recording { .. })
+    }
+
     fn hold(&self) -> Option<Hold> {
         match self.phase {
             Phase::Recording { hold, .. } => Some(hold),
@@ -256,7 +269,7 @@ impl Take {
 
     /// The audio is thrown away: the user took back the consent to record it.
     fn microphone_not_allowed(&mut self, out: &mut Vec<Effect>) -> Flow {
-        if matches!(self.phase, Phase::Recording { .. }) {
+        if self.is_recording() {
             self.abandon(out);
             out.push(Notice::MicrophoneNotAllowed(self.run).into());
             return Flow::IDLE;
@@ -269,7 +282,7 @@ impl Take {
 
     /// Nothing may ever come to end the recording, so it ends here, with the words kept.
     fn shortcuts_lost(&mut self, out: &mut Vec<Effect>) {
-        let was_recording = matches!(self.phase, Phase::Recording { .. });
+        let was_recording = self.is_recording();
         if was_recording {
             self.finish(out);
         }

@@ -68,12 +68,13 @@ impl Hands {
             Chord::CtrlEnter => (&[CONTROL], ENTER),
         };
         match self {
-            Self::Portal { typing, .. } => {
+            Self::Portal { portal, typing } => {
                 let typing = typing.lock().unwrap_or_else(PoisonError::into_inner);
                 let typing = typing.as_ref().ok_or(PlatformError::NotAllowed)?;
                 strike(modifiers, key, Duration::ZERO, |key, down| {
                     typing.key(key, down)
                 })
+                .inspect_err(|_| portal.forget())
             }
             Self::XTest => x_strike(modifiers, key),
         }

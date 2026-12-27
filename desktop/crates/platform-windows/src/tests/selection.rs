@@ -6,6 +6,7 @@ use audie_user_text::UserText;
 use super::fake::{FakeWindows, HIGH, Node, plain, window};
 use crate::clipboard::Clipboard;
 use crate::host::{Integrity, Silence};
+use crate::keys::{C, INSERT};
 use crate::selection::read;
 
 fn read_once(windows: &FakeWindows) -> Result<Selection, PlatformError> {
@@ -133,6 +134,26 @@ fn a_terminal_is_never_sent_the_keys_that_would_stop_its_program() {
 
         windows.focus(vec![selected("do terminal")]);
         assert_eq!(text(read_once(&windows)).0, "do terminal");
+    }
+}
+
+#[test]
+fn an_editor_with_a_terminal_inside_is_copied_from_without_stopping_its_program() {
+    for (class, program, key) in [
+        ("Chrome_WidgetWin_1", Some("Code.exe"), INSERT),
+        ("Chrome_WidgetWin_1", None, INSERT),
+        ("SunAwtFrame", Some("idea64.exe"), INSERT),
+        ("Chrome_WidgetWin_1", Some("Chrome.exe"), C),
+        ("Notepad", Some("notepad.exe"), C),
+    ] {
+        let windows = FakeWindows::new();
+        windows.switch_to(window(class, 10));
+        windows.program.set(program);
+        windows.copies("copiado", 700);
+        assert_eq!(text(read_once(&windows)).0, "copiado");
+        assert!(windows.has(&plain("antes")));
+        let posted = windows.posted.borrow();
+        assert!(posted.iter().any(|stroke| stroke.key == key), "{class}");
     }
 }
 

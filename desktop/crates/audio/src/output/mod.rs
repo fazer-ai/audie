@@ -40,6 +40,9 @@ pub trait Outputs: Send + Sync {
 
 /// A device that was found and is not running.
 pub trait OpenOutput {
+    /// None when the system does not name it.
+    fn id(&self) -> Option<DeviceId>;
+
     /// Frames per second the device takes.
     fn rate(&self) -> u32;
 

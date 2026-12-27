@@ -15,7 +15,9 @@ use crate::access;
 use crate::host::{App, Contents, Host, Letter};
 use crate::keys;
 
-const COPY_TIMEOUT: Duration = Duration::from_millis(300);
+/// A copy that lands after this is not read, and stays in the place of what the user had: from then on
+/// it looks the same as a copy of their own, so nothing is put back over it.
+const COPY_TIMEOUT: Duration = Duration::from_secs(1);
 const COPY_POLL: Duration = Duration::from_millis(10);
 
 /// How long pasted text stays. The key press is only queued, and an app that gets to it after the

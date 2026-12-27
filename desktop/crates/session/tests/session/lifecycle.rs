@@ -165,6 +165,34 @@ fn losing_an_open_microphone_keeps_the_words() {
 }
 
 #[test]
+fn a_full_recording_ends_with_the_words_kept_and_says_so() {
+    let mut d = Driver::new(Toggle);
+    d.external(0, Dictate);
+    let run = d.run();
+    d.send(80, Event::RecordingStarted(run));
+    let [stop, transcribe] = finish(run);
+    assert_eq!(
+        d.send(1_800_000, Event::RecordingFull),
+        [stop, transcribe, Notice::RecordingFull(run).into()]
+    );
+    d.assert_transcribing(false);
+    assert_eq!(d.send(1_800_100, Event::RecordingFull), []);
+}
+
+#[test]
+fn a_silent_microphone_is_told_and_the_recording_goes_on() {
+    let mut d = Driver::new(Toggle);
+    d.external(0, Dictate);
+    let run = d.run();
+    d.send(80, Event::RecordingStarted(run));
+    assert_eq!(
+        d.send(2_100, Event::MicrophoneSilent),
+        [Notice::MicrophoneSilent(run).into()]
+    );
+    d.assert_recording(true);
+}
+
+#[test]
 fn losing_a_microphone_that_never_opened_ends_the_dictation() {
     let mut d = Driver::new(PushToTalk);
     d.press(0, Dictate);

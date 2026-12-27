@@ -45,6 +45,10 @@ impl Desktop for Windows {
     fn own_integrity(&self) -> Option<u32> {
         process::own_integrity()
     }
+
+    fn program(&self, process: u32) -> Option<String> {
+        process::program(process)
+    }
 }
 
 impl Focus for Windows {

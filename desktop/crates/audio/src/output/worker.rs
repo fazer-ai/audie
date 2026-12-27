@@ -41,6 +41,12 @@ pub(super) struct Worker {
     started: bool,
     /// A device was open before, so the next one is a change.
     had_device: bool,
+    pause_when_gone: bool,
+    /// The last device that took sound.
+    heard_on: Option<DeviceId>,
+    /// It stopped while the playback was not paused, and none has taken sound since: a device on
+    /// its way out can still open.
+    cut_off: bool,
     failures: u32,
     retry_at: Option<Instant>,
 }
@@ -48,6 +54,7 @@ pub(super) struct Worker {
 struct Live {
     /// Never read: the device plays while it is here.
     _stream: Box<dyn OutputStream>,
+    id: Option<DeviceId>,
     feeder: Feeder,
     health: Arc<Health>,
     calls: u64,
@@ -72,6 +79,7 @@ impl Worker {
         outputs: Arc<dyn Outputs>,
         device: Option<DeviceId>,
         prebuffer: Duration,
+        pause_when_gone: bool,
         events: Box<dyn FnMut(PlayerEvent)>,
     ) -> Self {
         Self {
@@ -83,6 +91,9 @@ impl Worker {
             live: None,
             started: false,
             had_device: false,
+            pause_when_gone,
+            heard_on: None,
+            cut_off: false,
             failures: 0,
             retry_at: None,
         }
@@ -96,6 +107,10 @@ impl Worker {
         let mut state = shared.lock();
         if state.stopped {
             return Next::Done;
+        }
+        if state.paused {
+            // The person paused it, and will be the one to go on.
+            self.cut_off = false;
         }
         state.heard.advance(now);
         let at = state.heard.cursor();
@@ -136,6 +151,7 @@ impl Worker {
     fn open(&mut self) -> Result<(), AudioError> {
         let device = self.find_device()?;
         let rate = device.rate();
+        let id = device.id();
         let health = Arc::new(Health::default());
         let ahead = f64::from(rate) * FED_AHEAD.as_secs_f64();
         let (render, samples, reports) = Render::new(
@@ -161,6 +177,7 @@ impl Worker {
         };
         self.live = Some(Live {
             _stream: stream,
+            id,
             feeder: Feeder::new(from, rate, samples),
             health,
             calls: 0,
@@ -168,9 +185,27 @@ impl Worker {
         });
         self.retry_at = None;
         if std::mem::replace(&mut self.had_device, true) {
-            (self.events)(PlayerEvent::DeviceChanged);
+            let paused = self.cut_off && self.is_gone();
+            // It can have taken seconds, and nothing comes after a stop.
+            if self.shared.lock().stopped {
+                return Ok(());
+            }
+            if paused {
+                self.cut_off = false;
+                self.shared.set_paused(true);
+            }
+            (self.events)(PlayerEvent::DeviceChanged { paused });
         }
         Ok(())
+    }
+
+    /// Whether the last device is no longer there. Another one may only have become the default, or
+    /// this one changed its rate. What the system reports is the same for both.
+    fn is_gone(&self) -> bool {
+        match (&self.heard_on, self.outputs.list()) {
+            (Some(id), Ok(devices)) => devices.iter().all(|device| device.id != *id),
+            _ => true,
+        }
     }
 
     /// The device that was chosen, or the default one when it is not there.
@@ -202,6 +237,8 @@ impl Worker {
         let dead = live.is_dead(now);
         if live.calls > 0 {
             self.failures = 0;
+            self.cut_off = false;
+            self.heard_on.clone_from(&live.id);
         }
         if !dead {
             return;
@@ -210,6 +247,7 @@ impl Worker {
             self.fail(AudioError::failed("the device took no sound"), now);
         } else {
             tracing::info!("the sound output went away");
+            self.cut_off = self.pause_when_gone && !self.shared.lock().paused;
             self.leave_device(now);
         }
     }
@@ -230,6 +268,7 @@ impl Worker {
         }
         self.failures = 0;
         self.retry_at = None;
+        self.cut_off = false;
         self.shared.set_paused(true);
         (self.events)(PlayerEvent::Interrupted(error));
     }
