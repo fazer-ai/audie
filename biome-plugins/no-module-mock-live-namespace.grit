@@ -1,0 +1,18 @@
+// Refuses `mock.module(spec, () => ns)` where `ns` was bound from
+// `await import(...)` in the same file. `mock.module` rewrites the registry AND
+// that live namespace in place, so handing it back registers the stub again
+// while reading as a cleanup, and the failure lands in a later file that stubs
+// nothing. A factory returning an object literal is not matched: `{ ...ns }`
+// taken before the rewrite is a copy of the originals. Use
+// `spyOn(ns, "name")` and `mockRestore()`, or copy before stubbing. Ported
+// from another fazer.ai app.
+language js;
+
+`mock.module($spec, () => $ns)` as $call where {
+    $ns <: JsIdentifierExpression(),
+    // NOTE: One snippet matches the declarator of `const`, `let` and `var` alike. The upstream
+    // rule spelled each declaration kind out, and its `let` snippet matched nothing (measured on
+    // Biome's Grit: a `let` probe passed).
+    $program <: contains `$ns = await import($_)`,
+    register_diagnostic(span = $call, message = "`mock.module` rewrote this namespace in place, so handing it back registers the stub again. Copy it before stubbing (`{ ...(await import(spec)) }`), or spy on the one export with `spyOn` and undo it with `mockRestore()`.")
+}

@@ -1,0 +1,28 @@
+[package]
+name = "audie-tts-apple"
+description = "The voices installed on the Mac, as a speech engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+audie-speech.workspace = true
+audie-timeline.workspace = true
+block2 = "0.6.2"
+objc2 = "0.6.5"
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = ["std", "block2", "AVAudioBuffer", "AVAudioFormat", "AVAudioTypes", "AVSpeechSynthesis"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSString", "NSRange"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+audie-user-text.workspace = true
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSDate", "NSRunLoop"] }
+
+# The system answers on the main thread, which the standard harness never gives to a test.
+[[test]]
+name = "real_voices"
+harness = false
+
+[lints]
+workspace = true

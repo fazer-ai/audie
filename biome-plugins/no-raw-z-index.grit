@@ -1,0 +1,53 @@
+// Flags a raw numeric z-index in the client (#586): the Tailwind classes
+// `z-<n>` and `z-[<n>]` (with any variant prefix or `!`), in a className,
+// a `cn()` argument or any other string, and a numeric `zIndex` in a style
+// object or assigned to `.style.zIndex`.
+//
+// The stacking order of overlays is the `--z-*` scale in `public/index.css`.
+// A raw number sits outside it, so it does not move when the scale is
+// reordered and lands above or below layers it never heard of: a dropdown
+// opened inside a modal painted behind it until the scale itself was fixed
+// (#539), and a raw number would bring the same bug back one component at a
+// time.
+//
+// Correct pattern: a layer of the scale, adding one to `public/index.css`
+// when no existing layer fits:
+//
+//   <div className="fixed z-(--z-modal)" />
+//   <div style={{ zIndex: "var(--z-modal)" }} />
+//
+// Scope (configured in `biome.jsonc`): `src/client/**`.
+//
+// Limitations: a class built at runtime (`z-${n}`) is not a z-index Tailwind
+// can emit anyway; a number reaching `zIndex` through a variable escapes.
+//
+// Suppress with `// biome-ignore lint/plugin/no-raw-z-index: <reason>` when
+// the number orders siblings inside one component rather than placing a
+// layer over the page (the sticky header of a scrolling table).
+language js;
+
+or {
+    JsStringLiteralExpression() as $hit where {
+        $hit <: r"[\s\S]*[\s\"'`:!]-?z-(?:[0-9]+|\[-?[0-9]+\])!?[\s\"'`][\s\S]*"
+    },
+    JsxString() as $hit where {
+        $hit <: r"[\s\S]*[\s\"'`:!]-?z-(?:[0-9]+|\[-?[0-9]+\])!?[\s\"'`][\s\S]*"
+    },
+    JsLiteralMemberName() as $hit where {
+        $hit <: r"[\s\S]*[\s\"'`:!]-?z-(?:[0-9]+|\[-?[0-9]+\])!?[\s\"'`][\s\S]*"
+    },
+    JsTemplateExpression() as $hit where {
+        $hit <: r"[\s\S]*[\s\"'`:!]-?z-(?:[0-9]+|\[-?[0-9]+\])!?[\s\"'`][\s\S]*"
+    },
+    JsPropertyObjectMember() as $hit where {
+        $hit <: r"(?:zIndex|\"zIndex\"|'zIndex')\s*:\s*(?:-?\s*[0-9]+|\"-?[0-9]+\"|'-?[0-9]+')"
+    },
+    JsAssignmentExpression() as $hit where {
+        $hit <: r"[\s\S]*\.zIndex\s*=\s*(?:-?\s*[0-9]+|\"-?[0-9]+\"|'-?[0-9]+'|`-?[0-9]+`)"
+    }
+} where {
+    register_diagnostic(
+        span = $hit,
+        message = "A raw z-index sits outside the --z-* scale in public/index.css, so it does not move when the scale is reordered. Use a layer: z-(--z-modal) as a class, zIndex: 'var(--z-modal)' in a style. See docs/theming.md."
+    )
+}

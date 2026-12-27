@@ -1,0 +1,34 @@
+fazer.ai audie
+Copyright (c) 2026 FAZER.AI LTDA
+
+Parts of this software are ported or adapted from the projects below, each under the MIT License
+printed in LICENSE, with its own copyright line. docs/provenance.md says which file came from where.
+
+Handy, https://github.com/cjpais/Handy
+  Copyright (c) 2025 CJ Pais
+Parrot, https://github.com/rishiskhare/parrot
+  Copyright (c) 2026 Rishi Khare
+pi-voice, https://github.com/earendil-works/pi-voice
+  Copyright (c) 2026 Earendil Works contributors
+tts-rs
+  Copyright (c) 2025 Ilya Stupakov
+  Copyright (c) 2026 Rishi Khare
+misaki, https://github.com/hexgrad/misaki, under the Apache License 2.0
+
+It draws the marks of the AI services from this project, under the MIT License. The marks belong to
+their companies:
+
+lobe-icons, https://github.com/lobehub/lobe-icons
+  Copyright (c) 2023 LobeHub
+
+The app runs these speech engines, each under the MIT License:
+
+transcribe.cpp, https://github.com/handy-computer/transcribe.cpp
+ggml, https://github.com/ggml-org/ggml
+ONNX Runtime, https://github.com/microsoft/onnxruntime
+  Copyright (c) Microsoft Corporation
+
+The models are not part of this software. The app downloads the ones the person picks, and shows the
+license and the authors of each one.
+
+The names and logos of those projects are not used here and are not covered by their licenses.

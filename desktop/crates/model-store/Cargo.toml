@@ -1,0 +1,26 @@
+[package]
+name = "audie-model-store"
+description = "Model files: the catalog, resumable downloads, checks, installation and removal"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Free space on the disk of a folder, without unsafe code here.
+fs4 = "1.1"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
+thiserror.workspace = true
+tracing.workspace = true
+# Blocking, with a time limit per read and a way to end a request that waits. The certificates are
+# the system's, so a company network that inspects traffic works.
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier", "win-system-proxy"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

@@ -1,0 +1,79 @@
+[package]
+name = "audie-overlay-macos"
+description = "The window of the small bar, on macOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+audie-overlay.workspace = true
+tracing.workspace = true
+block2 = "0.6.2"
+dispatch2 = { version = "0.3.1", default-features = false, features = ["alloc", "objc2"] }
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "NSColor",
+    "NSEvent",
+    "NSGraphics",
+    "NSPanel",
+    "NSResponder",
+    "NSScreen",
+    "NSTrackingArea",
+    "NSView",
+    "NSWindow",
+    "block2",
+    "objc2-core-foundation",
+    "objc2-quartz-core",
+] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "CFCGTypes",
+    "CFData",
+    "CFString",
+    "objc2",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "CGColorSpace",
+    "CGDataProvider",
+    "CGDirectDisplay",
+    "CGDisplayConfiguration",
+    "CGError",
+    "CGEvent",
+    "CGEventTypes",
+    "CGImage",
+    "libc",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSArray",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSGeometry",
+    "NSString",
+    "NSValue",
+] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = [
+    "CALayer",
+    "CATransaction",
+    "objc2-core-foundation",
+] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+audie-user-text.workspace = true
+libc = "0.2"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "NSApplication",
+    "NSRunningApplication",
+    "NSWorkspace",
+    "libc",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "CGBitmapContext",
+    "CGContext",
+] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = [
+    "objc2-core-graphics",
+] }
+
+[lints]
+workspace = true

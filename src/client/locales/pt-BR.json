@@ -1,0 +1,17 @@
+{
+  "common": {
+    "close": "Fechar",
+    "discardChanges": "Descartar alterações?",
+    "discardChangesBody": "Você tem alterações não salvas. Se sair agora, elas serão perdidas.",
+    "discardChangesConfirm": "Descartar",
+    "dismiss": "Dispensar",
+    "hidePassword": "Esconder senha",
+    "hideValue": "Ocultar valor",
+    "keepEditing": "Continuar editando",
+    "loadError": "Não foi possível carregar os dados.",
+    "rateLimited": "Muitas requisições. Aguarde um momento e tente de novo.",
+    "showHelp": "Mostrar ajuda",
+    "showPassword": "Mostrar senha",
+    "showValue": "Mostrar valor"
+  }
+}

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=fazer.ai audie
+Exec=/usr/bin/fazer-ai-audie
+Icon=fazer-ai-audie
+NoDisplay=true

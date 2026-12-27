@@ -1,0 +1,87 @@
+name: CI
+
+# The Linux half of the proof: every crate is compiled and tested here, and the code of macOS and
+# Windows is only type-checked by the machines that have them (docs/architecture.md, "What CI proves").
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun lint
+      - run: bun build-check
+      - run: bun i18n:check
+      - run: bun run test
+      - run: bun test ./desktop/scripts/release
+      - run: bun build:ui
+
+  rust:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install the system libraries
+        run: |
+          SUDO=$(command -v sudo || true)
+          $SUDO apt-get update
+          $SUDO apt-get install -y --no-install-recommends \
+            build-essential cmake curl file fonts-dejavu-core pkg-config \
+            libasound2-dev libayatana-appindicator3-dev libgtk-3-dev librsvg2-dev \
+            libssl-dev libwebkit2gtk-4.1-dev libxdo-dev
+      # The version comes from rust-toolchain.toml, which rustup reads on the first command.
+      - name: Install rustup
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: cargo fmt --all --check
+      # Tauri embeds the UI at compile time. The `ui` job builds the real one.
+      - run: mkdir -p dist && touch dist/index.html
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo xtask bindings --check
+      - name: Check licenses, sources and advisories
+        env:
+          VERSION: 0.22.3
+          SHA_AARCH64: 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d
+          SHA_X86_64: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          arch=$(uname -m)
+          name="cargo-deny-$VERSION-$arch-unknown-linux-musl"
+          curl -sSfLo "$name.tar.gz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+          case "$arch" in aarch64) sha=$SHA_AARCH64 ;; x86_64) sha=$SHA_X86_64 ;; esac
+          echo "$sha  $name.tar.gz" | sha256sum -c -
+          tar xzf "$name.tar.gz"
+          "./$name/cargo-deny" --locked check
+
+  ci-required:
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: [ui, rust]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.ui.result }}" = success && test "${{ needs.rust.result }}" = success

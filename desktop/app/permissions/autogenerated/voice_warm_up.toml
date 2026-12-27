@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-voice-warm-up"
+description = "Enables the voice_warm_up command without any pre-configured scope."
+commands.allow = ["voice_warm_up"]
+
+[[permission]]
+identifier = "deny-voice-warm-up"
+description = "Denies the voice_warm_up command without any pre-configured scope."
+commands.deny = ["voice_warm_up"]

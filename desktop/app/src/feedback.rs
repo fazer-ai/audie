@@ -1,0 +1,151 @@
+//! What the person tells us, and what went wrong lately.
+
+use std::path::Path;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use audie_contract::{
+    AppError, AppStatus, Feedback, FeedbackContext, FeedbackFailure, FeedbackKind, FeedbackOutcome,
+    Notice,
+};
+use audie_feedback::{Failures, Kind, Outbox, Outcome, Submission, System};
+use tauri::{AppHandle, Manager as _};
+
+use crate::state::AppState;
+
+/// A build for tests can point somewhere else: only when it is built, never when it runs.
+const HUB: &str = match option_env!("AUDIE_FEEDBACK_URL") {
+    Some(address) => address,
+    None => "https://app.fazer.ai/api/public/app-feedback",
+};
+const EVERY: Duration = Duration::from_secs(60 * 60);
+
+pub(crate) struct Feedbacks {
+    outbox: Outbox,
+    failures: Failures,
+    /// The status is published many times with the same notice.
+    last_notice: Mutex<Option<Notice>>,
+}
+
+impl Feedbacks {
+    pub(crate) fn new(data: &Path) -> Self {
+        Self {
+            outbox: Outbox::new(data.join("feedback"), HUB),
+            failures: Failures::default(),
+            last_notice: Mutex::default(),
+        }
+    }
+
+    pub(crate) fn note(&self, code: &str) {
+        self.failures.note(code);
+    }
+
+    pub(crate) fn follow(&self, status: &AppStatus) {
+        let mut last = self
+            .last_notice
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if *last == status.notice {
+            return;
+        }
+        last.clone_from(&status.notice);
+        if let Some(Notice {
+            code,
+            error: Some(error),
+        }) = &status.notice
+        {
+            self.note(&format!("{code}.{}", error.code));
+        }
+    }
+
+    pub(crate) fn context(&self, version: String) -> FeedbackContext {
+        let errors = self.failures.last().into_iter();
+        FeedbackContext {
+            version,
+            system: System::current().to_string(),
+            errors: errors
+                .map(|failure| FeedbackFailure {
+                    code: failure.code,
+                    at: failure.at,
+                })
+                .collect(),
+        }
+    }
+
+    pub(crate) fn send(
+        &self,
+        feedback: Feedback,
+        version: String,
+    ) -> Result<FeedbackOutcome, AppError> {
+        let (kind, errors) = match feedback.kind {
+            FeedbackKind::Problem => (Kind::Problem, self.failures.last()),
+            FeedbackKind::Suggestion => (Kind::Suggestion, Vec::new()),
+        };
+        let sent = self.outbox.send(&Submission {
+            kind,
+            message: feedback.message,
+            email: feedback.email,
+            app_version: version,
+            os: System::current(),
+            locale: Some(feedback.locale),
+            errors,
+        });
+        match sent {
+            Ok(Outcome::Sent) => Ok(FeedbackOutcome::Sent),
+            Ok(Outcome::Waiting) => Ok(FeedbackOutcome::Waiting),
+            Err(error) => {
+                tracing::error!(%error, "a feedback was not sent");
+                Err(AppError::new(error.code()))
+            }
+        }
+    }
+}
+
+/// Sends what is waiting, now and every hour.
+pub(crate) fn start(app: &AppHandle) {
+    let app = app.clone();
+    let started = std::thread::Builder::new()
+        .name("feedback".to_owned())
+        .spawn(move || {
+            loop {
+                app.state::<AppState>().feedbacks().outbox.send_waiting();
+                std::thread::sleep(EVERY);
+            }
+        });
+    if let Err(error) = started {
+        tracing::error!(%error, "feedback that waits is not sent");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use audie_contract::{AppError, AppStatus, Notice};
+
+    use super::Feedbacks;
+
+    #[test]
+    fn a_notice_with_a_cause_is_kept_once_each_time_it_happens() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let feedbacks = Feedbacks::new(folder.path());
+        let status = |code: &str, error| AppStatus {
+            notice: Some(Notice {
+                code: code.to_owned(),
+                error,
+            }),
+            ..AppStatus::default()
+        };
+        let failed = status("speech_failed", Some(AppError::new("engine_failed")));
+        feedbacks.follow(&failed);
+        feedbacks.follow(&failed);
+        feedbacks.follow(&status("nothing_heard", None));
+        feedbacks.follow(&AppStatus::default());
+        feedbacks.follow(&failed);
+        let codes: Vec<_> = feedbacks
+            .failures
+            .last()
+            .into_iter()
+            .map(|failure| failure.code)
+            .collect();
+        assert_eq!(codes, ["speech_failed.engine_failed"; 2]);
+    }
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "src/**/*.{ts,tsx}",
+      "desktop/ui/**/*.{ts,tsx}",
+      "desktop/scripts/**/*.ts",
+      "scripts/**/*.ts",
+      "tests/**/*.{ts,tsx}",
+      "!desktop/ui/bindings.gen.ts"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineEnding": "lf" },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "nursery": { "useTailwindSortedClasses": "warn" },
+      "style": {
+        "noJsxLiterals": {
+          "level": "warn",
+          "options": {
+            "noStrings": false,
+            "ignoreProps": true,
+            "allowedStrings": ["·", "•", "×", "→", "/", "|", "?"]
+          }
+        },
+        // Only the generated bindings talk to Rust, so a renamed command is a type error.
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@tauri-apps/api/core": "Call `commands` from @/desktop/bindings.gen.",
+              "@tauri-apps/api/event": "Listen with `events` from @/desktop/bindings.gen."
+            }
+          }
+        }
+      }
+    }
+  },
+  "javascript": { "formatter": { "quoteStyle": "double" } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "overrides": [
+    {
+      "includes": ["tests/**/*.{ts,tsx}"],
+      "plugins": [
+        "./biome-plugins/no-test-reads-source.grit",
+        "./biome-plugins/no-test-real-wait.grit",
+        "./biome-plugins/no-test-sleep-wrapper.grit",
+        "./biome-plugins/no-module-mock-live-namespace.grit",
+        "./biome-plugins/no-package-module-mock.grit",
+        "./biome-plugins/require-module-mock-restore.grit"
+      ],
+      "linter": {
+        "rules": {
+          "style": { "noJsxLiterals": "off" },
+          "correctness": { "noComponentHookFactories": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["src/client/**/*.{ts,tsx}", "desktop/ui/**/*.{ts,tsx}"],
+      "plugins": [
+        "./biome-plugins/no-dynamic-i18n-key.grit",
+        "./biome-plugins/no-plural-form-default.grit",
+        "./biome-plugins/no-t-rename.grit",
+        "./biome-plugins/always-render-modal.grit",
+        "./biome-plugins/no-help-in-heading.grit",
+        "./biome-plugins/no-raw-z-index.grit",
+        "./biome-plugins/no-field-beside-button.grit"
+      ]
+    },
+    {
+      "includes": ["src/**/*.{ts,tsx}", "desktop/ui/**/*.{ts,tsx}"],
+      "plugins": ["./biome-plugins/no-long-use-chain.grit"]
+    },
+    {
+      "includes": [
+        "src/client/**/*.{ts,tsx}",
+        "desktop/ui/**/*.{ts,tsx}",
+        "!src/client/components/Modal.tsx",
+        "!src/client/components/DiscardDialog.tsx"
+      ],
+      "plugins": ["./biome-plugins/no-dialog-outside-modal.grit"]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-density="compact">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Declared here and not in the stylesheet: Bun would inline the fonts there as data: URLs. -->
+  <style>
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/assets/fonts/inter-variable.woff2") format("woff2");
+    }
+
+    @font-face {
+      font-family: "JetBrains Mono";
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      src: url("/assets/fonts/jetbrains-mono-variable.woff2") format("woff2");
+    }
+  </style>
+  <title>fazer.ai audie</title>
+  <script>
+    (function () {
+      var stored;
+      try { stored = localStorage.getItem("@app:theme"); } catch (_) { }
+      document.documentElement.dataset.theme = stored === "light" || stored === "dark"
+        ? stored
+        : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    })();
+  </script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="./main.tsx"></script>
+</body>
+
+</html>

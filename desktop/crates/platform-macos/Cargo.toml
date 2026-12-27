@@ -1,0 +1,65 @@
+[package]
+name = "audie-platform-macos"
+description = "The selection, typing text and the permissions, on macOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+audie-platform.workspace = true
+audie-user-text.workspace = true
+tracing.workspace = true
+block2 = "0.6.2"
+dispatch2 = { version = "0.3.1", default-features = false, features = ["alloc"] }
+libc = "0.2"
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "NSAccessibility",
+    "NSPasteboard",
+    "NSPasteboardItem",
+    "NSRunningApplication",
+    "NSWorkspace",
+    "libc",
+] }
+objc2-application-services = { version = "0.3.2", default-features = false, features = [
+    "AXError",
+    "AXUIElement",
+    "AXValue",
+    "HIServices",
+    "libc",
+] }
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = [
+    "AVCaptureDevice",
+    "AVMediaFormat",
+    "block2",
+] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "CFData",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "CGEvent",
+    "CGEventSource",
+    "CGEventTypes",
+    "CGRemoteOperation",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSArray",
+    "NSBundle",
+    "NSData",
+    "NSEnumerator",
+    "NSString",
+    "NSURL",
+] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "CFRunLoop",
+] }
+
+[lints]
+workspace = true

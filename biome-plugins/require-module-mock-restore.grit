@@ -1,0 +1,16 @@
+// Refuses `mock.module(spec, ...)` in a file with no `afterAll` that calls
+// `mock.module` on the same specifier again. The registry belongs to the whole
+// `bun test` process and nothing undoes a stub (oven-sh/bun#11762), so every
+// file that runs later gets it in place of the module, and the failure shows in
+// some `--randomize` seeds only, far from the file that left the stub. An
+// `afterEach` does not count: the stub has to last for the whole file. What is
+// handed back has to be a copy taken before the stub, which is
+// no-module-mock-live-namespace's half. Ported from another fazer.ai app.
+language js;
+
+`mock.module($spec, $_)` as $call where {
+    $program <: not contains `afterAll($undo)` where {
+        $undo <: contains `mock.module($spec, $_)`
+    },
+    register_diagnostic(span = $call, message = "This stub outlives the file: every test file that runs later in the process gets it. Copy the module before stubbing (`const real = { ...(await import(spec)) }`) and hand the copy back with `afterAll(() => { mock.module(spec, () => real); })`.")
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-text-preview"
+description = "Enables the text_preview command without any pre-configured scope."
+commands.allow = ["text_preview"]
+
+[[permission]]
+identifier = "deny-text-preview"
+description = "Denies the text_preview command without any pre-configured scope."
+commands.deny = ["text_preview"]

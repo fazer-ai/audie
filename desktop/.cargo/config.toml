@@ -1,0 +1,11 @@
+# The same waiting window the template gives an npm patch: a version younger than this is not
+# resolved, so a hijacked release has time to be found (docs/dependency-updates.md).
+[registry]
+global-min-publish-age = "3 days"
+
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# What the app runs on. The native libraries built by cargo take it from here.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "13.4"

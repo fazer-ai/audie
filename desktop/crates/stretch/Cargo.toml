@@ -1,0 +1,18 @@
+[package]
+name = "audie-stretch"
+description = "Reads at the speed the person asked for, with voices that do not reach it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-speech.workspace = true
+wsola = "0.3.0"
+
+[dev-dependencies]
+audie-user-text.workspace = true
+
+[lints]
+workspace = true
