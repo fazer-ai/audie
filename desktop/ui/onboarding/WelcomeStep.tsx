@@ -77,7 +77,8 @@ function Choice({
       aria-pressed={isChosen}
       onClick={onClick}
       className={cn(
-        "border-border bg-bg-primary hover:border-border-hover flex flex-col gap-3 rounded-lg border p-4 text-left transition-colors",
+        // Until macOS 15, WebKit gives every button `align-items: flex-start`, and the rows shrink.
+        "border-border bg-bg-primary hover:border-border-hover flex flex-col items-stretch gap-3 rounded-lg border p-4 text-left transition-colors",
         { "border-accent-solid hover:border-accent-solid": isChosen },
       )}
     >
