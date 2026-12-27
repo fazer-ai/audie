@@ -16,11 +16,25 @@
 
 </div>
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/abertura-en-dark.png">
+  <img alt="A message with the word being read highlighted, the audie bar with pause and stop, and the shortcuts to read and dictate." src="docs/readme/abertura-en-light.png" width="100%">
+</picture>
+</p>
+
 Select text in any app and audie reads it aloud, highlighting each word as you hear it. When you dictate, audie types what you say at the cursor. Both features run on your computer without an account and work offline once you download the voices and models.
 
 ## What it does
 
 ### Reading aloud
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/leitura-en-dark.png">
+  <img alt="The Reading screen, with the shortcut, the speed from 0.5x to 4.5x in words per minute and the voice of each language." src="docs/readme/leitura-en-light.png" width="100%">
+</picture>
+</p>
 
 - **Follow along.** Choose a highlight or an underline in one of six colors to track each word in the original text. If the app or operating system blocks this, audie displays the text in the bar and highlights each word there.
 - **Speed.** Adjust playback from 0.5x to 4.5x without changing the pitch. You can also see the speed in words per minute (about 200 WPM at 1x).
@@ -29,12 +43,26 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 
 ### Dictating
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/ditado-en-dark.png">
+  <img alt="The Dictation screen, with the shortcut, the microphone and the speech model downloaded to the computer." src="docs/readme/ditado-en-light.png" width="100%">
+</picture>
+</p>
+
 - **Shortcut.** Hold the shortcut as you speak or tap once to start and again to finish.
 - **After dictation.** audie uses your list of names and terms and offers three levels of cleanup for hesitations and repetitions. It can also press Enter to send the text.
 - **Optional AI editing.** Turn on AI for every dictation or use a second shortcut when you need it. If AI fails, audie types what you said.
 - **Prompts.** Write your own or use a preset to clean up the text, draft a professional message, make a bulleted list or translate into English.
 
 ### Day to day
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/historico-en-dark.png">
+  <img alt="The History screen, with readings and dictations, and one reading playing with the word highlighted." src="docs/readme/historico-en-light.png" width="100%">
+</picture>
+</p>
 
 - **Bar.** A small bar floats above other apps while audie reads or listens. Move it to the top or bottom of the screen or hide it.
 - **History.** Search readings and dictations, play them again with each word marked, mark favorites, copy text or delete entries. By default, entries stay for one month and favorites stay indefinitely.

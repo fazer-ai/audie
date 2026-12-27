@@ -16,11 +16,25 @@
 
 </div>
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/abertura-pt-dark.png">
+  <img alt="Uma mensagem com a palavra lida em destaque, a barra do audie com pausar e parar e os atalhos de ler e ditar." src="docs/readme/abertura-pt-light.png" width="100%">
+</picture>
+</p>
+
 O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra enquanto a pronuncia. Você dita e o texto aparece onde está o cursor. A leitura e o ditado rodam no seu computador sem conta e funcionam offline após o download das vozes e dos modelos.
 
 ## O que faz
 
 ### Ler em voz alta
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/leitura-pt-dark.png">
+  <img alt="Tela Leitura, com o atalho, a velocidade de 0,5x a 4,5x em palavras por minuto e a voz de cada idioma." src="docs/readme/leitura-pt-light.png" width="100%">
+</picture>
+</p>
 
 - **Marcação.** Acompanhe cada palavra no próprio texto com marca-texto ou sublinhado em seis cores. Se o app ou o sistema impedir, o texto aparece na barra com a palavra em destaque.
 - **Velocidade.** Ajuste de 0,5x a 4,5x sem mudar o tom da voz. Veja também a velocidade em palavras por minuto (1x ≈ 200 WPM).
@@ -29,12 +43,26 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 
 ### Ditar
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/ditado-pt-dark.png">
+  <img alt="Tela Ditado, com o atalho, o microfone e o modelo de fala baixado no computador." src="docs/readme/ditado-pt-light.png" width="100%">
+</picture>
+</p>
+
 - **Atalho.** Segure o atalho enquanto fala ou toque uma vez para começar e outra para terminar.
 - **Depois do ditado.** O audie usa sua lista de nomes e termos e remove hesitações e repetições em três níveis. Você também pode configurar o audie para apertar Enter e enviar.
 - **Ajustes com IA.** Ative a IA para todo ditado ou só com um segundo atalho. Se a IA falhar, o audie digita o que você disse.
 - **Prompts.** Crie os seus ou use os prontos para limpar o texto, escrever uma mensagem profissional, organizar em tópicos ou traduzir para o inglês.
 
 ### No dia a dia
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/historico-pt-dark.png">
+  <img alt="Tela Histórico, com leituras e ditados e uma leitura tocando com a palavra marcada." src="docs/readme/historico-pt-light.png" width="100%">
+</picture>
+</p>
 
 - **Barra.** Uma pequena barra aparece sobre os outros apps enquanto o audie lê ou escuta. Você pode deixá-la em cima, embaixo ou escondida.
 - **Histórico.** Pesquise leituras e ditados, ouça de novo com a palavra marcada, marque favoritos, copie textos ou apague registros. Por padrão, o histórico dura um mês e os favoritos ficam.
