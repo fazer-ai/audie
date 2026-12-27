@@ -41,6 +41,15 @@ test("the steps are only the ones of what the person chose", async () => {
   expect(next.hasAttribute("disabled")).toBe(true);
 });
 
+// Until macOS 15, WebKit gives every button `align-items: flex-start`, and the check mark left the corner.
+test("the rows of a choice take the whole width of the card", async () => {
+  open("welcome");
+  for (const name of [/^Dictate/, /^Listen to texts/]) {
+    const card = await screen.findByRole("button", { name });
+    expect([...card.classList]).toContain("items-stretch");
+  }
+});
+
 test("the speech model starts to download on the way to the next step", async () => {
   open("downloads");
   await press("Download and continue");
