@@ -1,0 +1,16 @@
+# A clean Mac in Portuguese, with a 2560x1440 screen and a loopback for sound and microphone.
+set +e; mkdir -p out
+defaults write -g AppleLanguages '("pt-BR")'; defaults write -g AppleLocale pt_BR
+defaults write com.apple.dock autohide -bool true; defaults write com.apple.dock tilesize 44
+defaults write -g AppleShowScrollBars WhenScrolling
+defaults write com.apple.finder CreateDesktop -bool false
+(clang -fobjc-arc -framework Cocoa video/tela.m -o /tmp/tela; swiftc -O video/mao.swift -o /tmp/mao) &
+HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg blackhole-2ch switchaudio-osx >/dev/null 2>&1; wait
+sudo killall coreaudiod; sleep 3
+SwitchAudioSource -t output -s "BlackHole 2ch"; SwitchAudioSource -t input -s "BlackHole 2ch"
+(/tmp/tela 1280 720 > out/tela.txt 2>&1 &); sleep 6; cat out/tela.txt
+osascript -e 'tell application "System Events" to tell every desktop to set picture to "/System/Library/Desktop Pictures/Solid Colors/Silver.png"'
+killall Dock Finder SystemUIServer ControlCenter NotificationCenter 2>/dev/null
+sudo security authorizationdb write system.preferences.accessibility allow; sudo security authorizationdb write system.preferences.security allow
+osascript -e 'tell application "System Events" to set visible of every process whose background only is false to false'
+sleep 4

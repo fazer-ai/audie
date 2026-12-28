@@ -1,23 +1,25 @@
-name: Probe
+name: Record
 on: { push: { branches: [teste/video] } }
 permissions: { contents: read }
 jobs:
-  probe:
-    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  instalar:
+    runs-on: macos-26
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: |
-          set +e; mkdir out; exec > >(tee out/log.txt) 2>&1; csrutil status; sw_vers; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg blackhole-2ch switchaudio-osx 2>&1 | tail -4 || true
-          sudo killall coreaudiod; sleep 3; SwitchAudioSource -a
-          clang -fobjc-arc -framework Cocoa video/tela.m -o /tmp/tela && (/tmp/tela 1280 720 > out/tela.txt 2>&1 &) ; sleep 7; cat out/tela.txt
-          screencapture -x out/a.png; sips -g pixelWidth -g pixelHeight out/a.png
-          ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 | grep AVF
-          for db in "/Library/Application Support/com.apple.TCC/TCC.db" "$HOME/Library/Application Support/com.apple.TCC/TCC.db"; do echo "$db"; sudo sqlite3 "$db" "select service,client,auth_value from access"; done
-          timeout 14 ffmpeg -hide_banner -y -f avfoundation -framerate 30 -capture_cursor 1 -i "0:BlackHole 2ch" -t 5 -c:v libx264 -preset ultrafast -crf 14 out/t.mov 2>&1 | tail -5
-          security authorizationdb read system.preferences.accessibility 2>/dev/null | head -40
+      - run: bash video/prepara.sh
+      - run: bash video/instalar.sh
       - if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with: { name: "${{ matrix.os }}", path: out }
+        with: { name: instalar, path: out }
+  usar:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: bash video/prepara.sh
+      - run: bash video/usar.sh
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with: { name: usar, path: out }

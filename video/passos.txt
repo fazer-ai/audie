@@ -1,0 +1,20 @@
+mark|boas-vindas
+wait|O que você quer fazer|in=40
+sleep|3
+click|Continuar
+mark|downloads
+wait|Voz e modelo de fala
+sleep|3
+click|Baixar e continuar
+mark|permissoes
+wait|Deixe o audie funcionar
+sleep|2
+click|=Permitir|near=Microfone
+sleep|3
+shot|pedido-microfone
+?click|=Permitir|last|in=8
+sleep|3
+shot|depois-microfone
+click|=Permitir|near=Para ler o texto
+sleep|6
+shot|acessibilidade

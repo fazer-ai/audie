@@ -1,0 +1,17 @@
+mark|site
+wait|fazer.ai|in=30
+key|cmd+l
+sleep|0.5
+type|fazer.ai/audie
+key|return
+wait|audie|in=30
+sleep|3
+mark|baixar
+?click|=Baixar|in=8
+sleep|3
+click|Baixar para Mac
+sleep|2
+?click|=Permitir|in=6
+mark|dmg
+sleep|10
+shot|depois-de-baixar
