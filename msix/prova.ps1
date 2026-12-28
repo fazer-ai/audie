@@ -139,8 +139,7 @@ function TryDictate($tag) {
   $n = Notepad "Ditado: "; Keys 0x11, 0x23
   if ($script:pfn -and (Consent) -notmatch "Allow") {
     Keys 0x11, 0x20; Start-Sleep 4; Shot "$tag-pedido"; Say "consent while Windows asks: $(Consent)"; Start-Sleep 12; Shot "$tag-pedido-sem-resposta"
-    $yes = $null; foreach ($e in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", [Windows.Automation.Condition]::TrueCondition)) { foreach ($b in $e.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)))) { if ($b.Current.Name -match "^(Yes|Sim)$") { $yes = $b; Say "the question is a window of $((Get-Process -Id $b.Current.ProcessId).ProcessName)" } } }
-    if ($yes) { $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } else { Say "no button by automation, so by keys"; Keys 0x25; Start-Sleep 1; Keys 0x0D }
+    Keys 0x25; Start-Sleep 1; Keys 0x0D
     Start-Sleep 3; Say "consent after yes: $(Consent)"; Shot "$tag-depois-do-sim"; $n = Notepad "Ditado: "; Keys 0x11, 0x23
   }
   Keys 0x11, 0x20; Start-Sleep 4; Shot "$tag-ouvindo"
