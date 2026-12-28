@@ -30,8 +30,19 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
   useEffect(() => {
     if (isSpeaking) setIsDone(true);
   }, [isSpeaking]);
-  const model =
+  const missing =
     voices?.length === 0 ? missingModel(models, "voices") : undefined;
+  const isWaiting = missing !== undefined;
+  // With another voice already here, only a download that is going on or failed matters.
+  const started = models.find(
+    ({ kind, recommended, state }) =>
+      kind === "voices" &&
+      recommended &&
+      (state.kind === "available"
+        ? state.error !== null
+        : state.kind !== "installed"),
+  );
+  const model = missing ?? started;
   const speedId = useId();
   // The sample is in the language of the app.
   const language = baseLanguage(i18n.language);
@@ -42,7 +53,6 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
     "desktop.onboarding.sample",
     "The kitchen clock stopped at a quarter past three, and nobody noticed. Only late in the afternoon, when the coffee had gone cold, did someone ask why the day was taking so long.",
   );
-  const isWaiting = model !== undefined;
   // The first reading should not wait for the voice to load. If it cannot, the reading says why.
   useEffect(() => {
     if (!isWaiting) commands.voiceWarmUp(sample).catch(() => {});
