@@ -17,6 +17,7 @@ wait|Não Permitir
 sleep|2
 click|=Permitir|maxx=780|maxy=400
 sleep|3
+sh|bash video/lista.sh
 mark|acessibilidade
 click|=Permitir|near=Acessibilidade
 sleep|4
@@ -25,8 +26,22 @@ shot|ax-1
 sleep|5
 shot|ax-2
 click|fazer.ai audie|minx=200|maxx=620|miny=60|edge=Ajustes|in=10
+sleep|2
+shot|ax-senha
+key|s
+sleep|0.12
+key|a
+sleep|0.12
+key|n
+sleep|0.12
+key|t
+sleep|0.12
+key|a
+sleep|0.12
+key|return
 sleep|4
 shot|ax-3
+?wait|Permitido|in=6
 mark|esperando os downloads (cortar)
 sh|bash video/espera.sh
 shot|ax-4

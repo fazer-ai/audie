@@ -1,4 +1,4 @@
-key|cmd+w
+at|204,50
 sh|open -a TextEdit
 sleep|1
 mark|ler em 1,5x

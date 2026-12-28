@@ -14,8 +14,11 @@ click|Baixar para Mac
 sleep|7
 shot|baixado
 mark|abrir
-?click|.dmg|miny=60|maxy=420|in=6
-sleep|8
+at|1095,102
+sleep|1
+shot|bolha
+click|aarch64.dmg|minx=700|miny=120|maxy=420|in=8
+sleep|7
 shot|dmg-1
 mark|arrastar
 drag|audie|miny=150|dy=-60|to=Aplicativos

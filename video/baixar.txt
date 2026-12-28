@@ -5,4 +5,4 @@ sh|bash video/espera.sh
 click|Configurar depois
 sleep|2
 shot|baixado
-key|cmd+w
+at|204,50
