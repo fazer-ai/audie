@@ -179,6 +179,7 @@
       "feedbackRefused": "The message was not accepted. Update audie and try again.",
       "historyFailed": "Could not open the history.",
       "historySoundGone": "The sound of this one is no longer on this computer.",
+      "intelOnApple": "Dictation needs the version of audie for Apple chips.",
       "keychainFailed": "The keychain of the system did not open, and the key is kept in it.",
       "microphoneDenied": "The system has not allowed audie to use the microphone.",
       "microphoneSilent": "The microphone sent no sound. Check if it is connected and not muted.",
@@ -308,6 +309,13 @@
       "showHeard": "See as it was heard",
       "time": "{{at}} of {{duration}}",
       "unfavorite": "Remove from favorites"
+    },
+    "intelOnApple": {
+      "change": "Download the right version",
+      "how": "When you download it, audie closes so you can replace it in Applications.",
+      "keep": "Continue anyway",
+      "title": "This Mac needs another version of audie",
+      "why": "This is the version for Macs with an Intel processor, and this Mac has an Apple chip. Dictation does not work this way."
     },
     "models": {
       "cancel": "Cancel the download",

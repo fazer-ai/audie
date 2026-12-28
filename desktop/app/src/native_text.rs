@@ -113,6 +113,7 @@ fn cause(code: &str) -> Option<&'static str> {
         "assistant_too_slow" => "assistantTooSlow",
         "assistant_bad_key" => "assistantBadKey",
         "assistant_no_credit" => "assistantNoCredit",
+        "intel_on_apple" => "intelOnApple",
         "microphone_denied" | "microphone_not_asked" => "microphoneDenied",
         _ => return None,
     })
@@ -139,7 +140,20 @@ fn is_portuguese(language: Language) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use audie_contract::AppError;
+
     use super::*;
+
+    #[test]
+    fn the_bar_asks_for_the_right_version() {
+        let notice = Notice {
+            code: "dictation_off".to_owned(),
+            error: Some(AppError::new("intel_on_apple")),
+        };
+        for language in [Language::English, Language::Portuguese] {
+            assert!(NativeText::new(language).notice(&notice).contains("Apple"));
+        }
+    }
 
     #[test]
     fn every_text_is_in_both_catalogs() {

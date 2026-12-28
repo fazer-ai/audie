@@ -207,7 +207,12 @@ impl<D: DictationDriver, R: ReadingDriver> Worker<D, R> {
         match message {
             Message::Permissions(permissions) => self.current.permissions = permissions,
             Message::RefusedShortcuts(shortcuts) => self.current.refused_shortcuts = shortcuts,
-            Message::Notice(notice) => self.current.notice = Some(notice),
+            Message::Notice(notice) => {
+                // The same one again is news too: the person tried again.
+                self.current.notice = None;
+                self.publish();
+                self.current.notice = Some(notice);
+            }
             Message::DismissNotice => self.current.notice = None,
             Message::Event { event, at, cause } => {
                 let was_idle = self.current.activity == Activity::Idle;

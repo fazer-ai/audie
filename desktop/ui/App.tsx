@@ -8,7 +8,13 @@ import {
   Settings2,
   Sparkles,
 } from "lucide-react";
-import { type ComponentType, type ReactNode, useEffect, useRef } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "@/client/contexts/ThemeContext";
 import { cn } from "@/client/lib/utils";
@@ -34,11 +40,17 @@ import { DictationScreen } from "./screens/DictationScreen";
 import { FeedbackScreen } from "./screens/FeedbackScreen";
 import { GeneralScreen } from "./screens/GeneralScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
+import { IntelOnApple } from "./screens/IntelOnApple";
 import { ReadingScreen } from "./screens/ReadingScreen";
 
 export function App() {
   usePreferences();
-  const { step } = useBackend().settings.onboarding;
+  const { info, settings } = useBackend();
+  const [goesOn, setGoesOn] = useState(false);
+  if (info.intelOnApple && !goesOn) {
+    return <IntelOnApple onKeep={() => setGoesOn(true)} />;
+  }
+  const { step } = settings.onboarding;
   if (step !== "finished") return <Onboarding step={step} />;
   return <Settings />;
 }

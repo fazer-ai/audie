@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-intel-change"
+description = "Enables the intel_change command without any pre-configured scope."
+commands.allow = ["intel_change"]
+
+[[permission]]
+identifier = "deny-intel-change"
+description = "Denies the intel_change command without any pre-configured scope."
+commands.deny = ["intel_change"]

@@ -1,13 +1,13 @@
 //! What the app still needs before it can read or listen. Asking for one of them without it opens
 //! the steps that get it, instead of a failure the person would have to work out.
 
-use audie_contract::{Access, Activity, Onboarding, OnboardingStep, Topic};
+use audie_contract::{Access, Activity, AppError, Onboarding, OnboardingStep, Topic};
 use audie_platform::Permissions as _;
 use tauri::{AppHandle, Manager as _};
 
 use crate::language::own_language;
 use crate::state::AppState;
-use crate::{commands, permissions, windows};
+use crate::{commands, permissions, system, windows};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Use {
@@ -15,9 +15,15 @@ pub(crate) enum Use {
     Dictation,
 }
 
-/// Says whether `wanted` cannot work yet. If so, the window is open on the steps for it.
+/// Says whether `wanted` cannot work yet. If so, the window is open on the steps for it, or the person
+/// is told that no step makes it work.
 pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
     let state = app.state::<AppState>();
+    if is_hopeless(wanted, system::is_intel_on_apple()) {
+        let cause = AppError::new("intel_on_apple");
+        state.core().reporter().notice("dictation_off", cause);
+        return true;
+    }
     if state.core().status().activity != Activity::Idle || !is_missing(&state, wanted) {
         return false;
     }
@@ -32,6 +38,11 @@ pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
     commands::announce(app, Topic::Settings);
     windows::open_settings(app);
     true
+}
+
+/// The engine refuses to work under Rosetta, and that is known before a model is downloaded for it.
+fn is_hopeless(wanted: Use, intel_on_apple: bool) -> bool {
+    intel_on_apple && wanted == Use::Dictation
 }
 
 /// Steps the person is in the middle of go on from where they are.
@@ -81,6 +92,13 @@ mod tests {
         let steps = next(finished, Use::Dictation);
         assert_eq!(steps.step, OnboardingStep::Downloads);
         assert!(steps.dictation && !steps.reading);
+    }
+
+    #[test]
+    fn only_dictation_with_the_wrong_version_has_no_steps() {
+        assert!(is_hopeless(Use::Dictation, true));
+        assert!(!is_hopeless(Use::Dictation, false));
+        assert!(!is_hopeless(Use::Reading, true));
     }
 
     #[test]

@@ -13,6 +13,9 @@ pub enum SpeechError {
     /// The engine uses instructions this computer does not have.
     #[error("the processor is too old for the engine")]
     ProcessorTooOld,
+    /// The version for Intel on a Mac with an Apple chip: Rosetta has no such instructions either.
+    #[error("the engine needs the version for Apple chips")]
+    IntelOnApple,
     #[error("the engine failed: {detail}")]
     Failed { detail: String },
     /// The worker process ended or stopped answering. The next job starts another.
@@ -39,6 +42,7 @@ impl SpeechError {
             Self::ModelMissing => "model_missing",
             Self::LoadFailed { .. } => "model_not_loaded",
             Self::ProcessorTooOld => "processor_too_old",
+            Self::IntelOnApple => "intel_on_apple",
             Self::Failed { .. } => "engine_failed",
             Self::EngineStopped { .. } => "engine_stopped",
             Self::UnknownVoice { .. } => "unknown_voice",

@@ -180,6 +180,7 @@
       "feedbackRefused": "A mensagem não foi aceita. Atualize o audie e tente de novo.",
       "historyFailed": "Não foi possível abrir o histórico.",
       "historySoundGone": "O som deste item não está mais neste computador.",
+      "intelOnApple": "O ditado precisa da versão do audie para chip Apple.",
       "keychainFailed": "O chaveiro do sistema não abriu, e a chave fica nele.",
       "microphoneDenied": "O sistema não deixou o audie usar o microfone.",
       "microphoneSilent": "O microfone não mandou som. Veja se ele está conectado e com o som ligado.",
@@ -309,6 +310,13 @@
       "showHeard": "Ver como foi ouvido",
       "time": "{{at}} de {{duration}}",
       "unfavorite": "Tirar dos favoritos"
+    },
+    "intelOnApple": {
+      "change": "Baixar a versão certa",
+      "how": "Ao baixar, o audie fecha para você poder trocá-lo em Aplicativos.",
+      "keep": "Continuar assim mesmo",
+      "title": "Este Mac precisa de outra versão do audie",
+      "why": "Esta é a versão para Macs com processador Intel, e este Mac tem chip Apple. O ditado não funciona deste jeito."
     },
     "models": {
       "cancel": "Cancelar o download",

@@ -15,7 +15,7 @@ use tauri_specta::Event as _;
 use crate::language::own_language;
 use crate::permissions::{self, PermissionKind};
 use crate::state::{self, AppState};
-use crate::{assistance, history, login, shortcuts, system, tray, updates};
+use crate::{assistance, history, intel_on_apple, login, shortcuts, system, tray, updates};
 
 /// "This changed, fetch it again." It carries no data, so a lost or late one costs nothing.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -37,6 +37,7 @@ pub(crate) fn app_info(app: AppHandle) -> AppInfo {
         platform: std::env::consts::OS.to_owned(),
         highlight_problem: system::highlight_problem().map(str::to_owned),
         can_hold_shortcut: shortcuts::can_hold(),
+        intel_on_apple: intel_on_apple::is_to_warn(),
     }
 }
 
@@ -355,6 +356,18 @@ pub(crate) async fn update_install(app: AppHandle) {
 #[tauri::command(async)]
 pub(crate) fn page_open(app: AppHandle, page: Page) -> Result<(), AppError> {
     updates::open(&app, page)
+}
+
+/// Goes on with the version for Intel until the app closes.
+#[tauri::command]
+pub(crate) fn intel_keep() {
+    intel_on_apple::go_on();
+}
+
+/// Opens the page with the right version, and closes the app for it to be replaced.
+#[tauri::command(async)]
+pub(crate) fn intel_change(app: AppHandle) -> Result<(), AppError> {
+    intel_on_apple::change(&app)
 }
 
 fn settings_error(error: &SettingsError) -> AppError {

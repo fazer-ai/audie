@@ -46,6 +46,10 @@ export const commands = {
 	/** The question of the system the first time, and its own screen after that. */
 	openPermissionSettings: (permission: PermissionKind, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_permission_settings", { permission }, options),
 	pageOpen: (page: Page, options?: InvokeOptions) => __TAURI_INVOKE<null>("page_open", { page }, options),
+	/** Goes on with the version for Intel until the app closes. */
+	intelKeep: (options?: InvokeOptions) => __TAURI_INVOKE<void>("intel_keep", undefined, options),
+	/** Opens the page with the right version, and closes the app for it to be replaced. */
+	intelChange: (options?: InvokeOptions) => __TAURI_INVOKE<null>("intel_change", undefined, options),
 	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsDocument_Serialize>("settings_get", undefined, options),
 	/** Answers `settings_changed` when somebody else saved first. The window fetches and asks again. */
 	settingsSave: (document: SettingsDocument_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SettingsDocument_Serialize>("settings_save", { document }, options),
@@ -143,6 +147,8 @@ export type AppInfo_Deserialize = {
 	highlightProblem?: string | null,
 	/**  Whether the system tells when the keys of a shortcut are let go. */
 	canHoldShortcut: boolean,
+	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
+	intelOnApple: boolean,
 };
 
 export type AppInfo_Serialize = {
@@ -152,6 +158,8 @@ export type AppInfo_Serialize = {
 	highlightProblem: string | null,
 	/**  Whether the system tells when the keys of a shortcut are let go. */
 	canHoldShortcut: boolean,
+	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
+	intelOnApple: boolean,
 };
 
 /**

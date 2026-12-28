@@ -11,6 +11,7 @@ mod commands;
 mod dictation;
 mod feedback;
 mod history;
+mod intel_on_apple;
 mod keys;
 mod language;
 mod logging;
