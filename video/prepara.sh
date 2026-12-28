@@ -13,3 +13,6 @@ osascript -e 'tell application "System Events" to tell every desktop to set pict
 killall Dock Finder SystemUIServer ControlCenter NotificationCenter 2>/dev/null
 osascript -e 'tell application "System Events" to set visible of every process whose background only is false to false'
 sleep 4
+# The phrases to dictate, read by the app itself in an earlier run. No sound goes into git.
+gh run download 52317782930 -R fazer-ai/audie -n voz -D /tmp/voz
+cp /tmp/voz/history-audio/jYacxMYrz56jRP3k.wav video/fala1.wav && cp /tmp/voz/history-audio/ynyUlmeCI7rFfmx8.wav video/fala2.wav || { echo "no voice"; exit 1; }

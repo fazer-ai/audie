@@ -58,7 +58,7 @@ sleep|0.08
 key|a
 sleep|0.08
 sleep|0.6
-click|Modificar Ajustes|in=6
+key|return
 sleep|9
 shot|ax-4
 mark|esperando os downloads (cortar)
