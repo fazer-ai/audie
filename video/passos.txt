@@ -44,11 +44,12 @@ sleep|1
 mark|liberar (cortar)
 key|esc
 sleep|1
-sh|bash video/libera.sh
-sleep|4
-shot|ax-3
 mark|esperando os downloads (cortar)
 sh|bash video/espera.sh
+sh|bash video/libera.sh
+wait|Deixe o audie funcionar|in=15
+sleep|2
+mark|permitido
 shot|ax-4
 ?click|Continuar|in=6
 mark|experimentar-leitura

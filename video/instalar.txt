@@ -36,6 +36,6 @@ shot|aplicativos
 double|fazer.ai audie|miny=100
 sleep|5
 shot|gatekeeper
-?click|=Abrir|in=8
+click|=Abrir|in=8|miny=300
 sleep|7
 shot|primeira-tela
