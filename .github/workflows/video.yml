@@ -2,24 +2,15 @@ name: Record
 on: { push: { branches: [teste/video] } }
 permissions: { contents: read }
 jobs:
-  instalar:
+  cena:
+    strategy: { fail-fast: false, matrix: { cena: [diag, instalar, passos, telas] } }
     runs-on: macos-26
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: bash video/prepara.sh
-      - run: bash video/instalar.sh
-      - if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with: { name: instalar, path: out }
-  usar:
-    runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 20
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: bash video/prepara.sh
-      - run: bash video/usar.sh
+      - run: bash video/${{ matrix.cena }}.sh
       - if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with: { name: usar, path: out }
+        with: { name: "${{ matrix.cena }}", path: out }

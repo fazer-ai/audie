@@ -1,0 +1,9 @@
+?click|=Baixar|in=15
+sleep|2
+click|=Ditado|maxx=400
+sleep|2
+?click|=Baixar|in=10
+sleep|2
+shot|baixando
+sh|for i in $(seq 1 60); do sleep 4; S=$(du -sm "$HOME/Library/Application Support/ai.fazer.reader" | cut -f1); [ $S -gt 1080 ] && break; done; echo "$S MB"; sleep 15
+shot|baixado

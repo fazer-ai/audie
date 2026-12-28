@@ -30,8 +30,8 @@ func find(_ spec: String, _ o: [String: String], _ secs: Double) -> CGPoint? {
   let end = Date().addingTimeInterval(secs), exact = spec.hasPrefix("="), w = (exact ? String(spec.dropFirst()) : spec).lowercased()
   repeat {
     let all = read(); var hits: [CGPoint] = []
-    for t in all { let l = t.text.lowercased()
-      if exact ? l == w : l.contains(w), let r = t.text.range(of: exact ? t.text : spec, options: .caseInsensitive) {
+    for t in all { let l = t.text.lowercased().trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+      if exact ? l == w : l.contains(w), let r = t.text.range(of: exact ? w : spec, options: .caseInsensitive) {
         hits.append(point((try? t.o.boundingBox(for: r))??.boundingBox ?? t.box)) } }
     if let v = o["minx"].flatMap(Double.init) { hits = hits.filter { $0.x > v } }
     if let v = o["maxx"].flatMap(Double.init) { hits = hits.filter { $0.x < v } }

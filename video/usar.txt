@@ -1,0 +1,16 @@
+mark|ler
+sleep|1
+triple|Oi, Marina
+sleep|1
+key|opt+shift+s
+sleep|4
+shot|lendo
+sleep|14
+mark|ditar
+key|cmd+down
+sleep|0.5
+hold|opt+space|afplay /tmp/fala.aiff
+sleep|1
+shot|ditando
+sleep|6
+shot|ditado-pronto
