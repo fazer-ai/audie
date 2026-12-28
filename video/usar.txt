@@ -13,5 +13,5 @@ hold|opt+space|afplay video/fala2.wav
 sleep|1
 shot|ditando
 ?wait|roteiro hoje|in=60
-sleep|2
+sleep|3
 shot|ditado-pronto

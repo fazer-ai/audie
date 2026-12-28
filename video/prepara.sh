@@ -15,4 +15,4 @@ osascript -e 'tell application "System Events" to set visible of every process w
 sleep 4
 # The phrases to dictate, read by the app itself in an earlier run. No sound goes into git.
 gh run download 52317782930 -R fazer-ai/audie -n voz -D /tmp/voz
-cp /tmp/voz/history-audio/jYacxMYrz56jRP3k.wav video/fala1.wav && cp /tmp/voz/history-audio/ynyUlmeCI7rFfmx8.wav video/fala2.wav || { echo "no voice"; exit 1; }
+cp /tmp/voz/history-audio/jYacxMYrz56jRP3k.wav video/fala1.wav && ffmpeg -y -v error -ss 1.3 -i /tmp/voz/history-audio/ynyUlmeCI7rFfmx8.wav -c:a pcm_s16le video/fala2.wav || { echo "no voice"; exit 1; }
