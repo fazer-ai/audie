@@ -145,8 +145,8 @@ function TryDictate($tag) {
   Keys 0x11, 0x20; Start-Sleep 4; Shot "$tag-ouvindo"
   $s = New-Object Media.SoundPlayer "$env:RUNNER_TEMP\fala.wav"; try { $s.PlaySync() } catch { Say "sound: $_" }; Start-Sleep 1; Shot "$tag-ouvindo2"
   Keys 0x11, 0x20
-  for ($i = 0; $i -lt 40; $i++) { Start-Sleep 2; $t = NotepadText $n; if ($t -and $t.Trim() -ne "Ditado:") { break } }
-  Say "Notepad now has: $t"; Shot "$tag-ditado"; Modules "stt"; Report; History
+  Start-Sleep 30; Shot "$tag-ditado"; Keys 0x11, 0x41; Start-Sleep 1; Keys 0x11, 0x43; Start-Sleep 1; $t = [Windows.Forms.Clipboard]::GetText()
+  Say "Notepad now has: $t"; Modules "stt"; Report; History
   Say "microphone consent:"; Get-ChildItem HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone -Recurse | ForEach-Object { "      $($_.PSChildName) = $($_.GetValue('Value')) used $($_.GetValue('LastUsedTimeStart'))" } | Out-Host
 }
 function TryStartup {
@@ -189,8 +189,9 @@ switch ($Scene) {
     Head "open the MSIX alone"; OpenMsix; Screen; Shot "1-msix"; RunKey "after the MSIX"
     TryRead "2-msix"
     Head "download inside the package"; StopApp; Settings (Json "downloads" "false" "true" "true"); OpenMsix 12; Click "^Baixar" | Out-Null; WaitModel "parakeet-ultra"; StopApp
-    Settings (Json "finished"); OpenMsix 10; TryDictate "3-msix"; Tree "after the MSIX"; RunKey "launchAtLogin turned off in the MSIX"
+    Settings (Json "finished"); OpenMsix 10; Tree "after the MSIX"; RunKey "launchAtLogin turned off in the MSIX"
     Head "back to the normal app"; StopApp; User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Report; Click "^Hist" | Out-Null; Start-Sleep 3; Screen; Shot "4-volta-normal"; StopApp
+    OpenMsix 12; TryDictate "5-msix"
     RemoveMsix; Tree "after removing the MSIX"
   }
   { $_ -in "limpo", "livre" } {
@@ -199,13 +200,14 @@ switch ($Scene) {
     InstallMsix; Head "first opening"; OpenMsix; Screen; Shot "1-primeira"; Tree "first opening"
     StopApp; Settings (Json "downloads" "true" "true" "true"); OpenMsix 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; Shot "2-baixados"; StopApp
     Settings (Json "finished" "true" "true" "true"); OpenMsix; RunKey "launchAtLogin on"
-    TryRead "3"; TryDictate "4"
+    TryRead "3"
     User "explorer.exe" "shell:AppsFolder\$($pfn)!audie"; Start-Sleep 5; Click "^Sobre" | Out-Null; Start-Sleep 2; Click "^Procurar agora" | Out-Null; Start-Sleep 8; Screen; Shot "5-sobre"
     foreach ($w in "licen", "Registros") { Say "open: $w"; $o = @(); foreach ($p in (Get-Process fazer-ai-audie)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($x in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { $o += @($x.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)))) } }; $o = @($o | Where-Object { $_.Current.Name -match "Abrir|$w" }); Say "buttons: $(($o | ForEach-Object { $_.Current.Name }) -join ' ; ')"; $b = if ($w -eq "licen") { $o | Where-Object { $_.Current.Name -match "licen" } | Select-Object -First 1 } else { $o | Where-Object { $_.Current.Name -match "Registros" } | Select-Object -First 1 }; if (-not $b) { $b = $o[$(if ($w -eq "licen") { -2 } else { -1 })] }; if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 6; Shot "6-abrir-$w" } }
     TryStartup
     Head "start the program by its path, as Run does"; StopApp
     User "$where\fazer-ai-audie.exe" "--hidden"; Start-Sleep 12; Report
     Head "write in the folder of the package"; try { [IO.File]::WriteAllText("$where\x.txt", "x"); Say "written" } catch { Say "refused: $($_.Exception.InnerException.Message)" }
+    StopApp; OpenMsix 12; TryDictate "7"
     Tree "all used"; Logs; RemoveMsix; Tree "after removing the MSIX"; RunKey "after removing"
   }
   "atualiza" {
