@@ -68,8 +68,13 @@ mark|experimentar-ditado
 ?wait|Dite uma frase
 sleep|2
 shot|ditar-1
-hold|opt+space|afplay /tmp/frase.aiff
-sleep|5
+sh|(afplay /tmp/frase.aiff >/dev/null 2>&1 &)
+sleep|0.9
+hold|opt+space|sleep 6
+mark|esperando a primeira transcrição (cortar)
+wait|Amanhã|miny=350|in=110
+mark|escreveu
+sleep|3
 shot|ditar-2
 ?click|Continuar|in=6
 mark|pronto

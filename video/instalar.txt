@@ -28,7 +28,8 @@ mark|arrastar
 drag|fazer.ai audie|miny=150|dy=-38|to=274,164
 sleep|6
 shot|dmg-2
-key|cmd+w
+at|196,111
+sleep|1
 mark|abrir o app
 sh|open -R "/Applications/fazer.ai audie.app"
 sleep|4
