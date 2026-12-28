@@ -1,0 +1,8 @@
+key|cmd+w
+sh|open -a TextEdit
+sleep|1
+mark|ler em 1,5x
+triple|Oi, Marina
+sleep|1
+key|opt+shift+s
+sleep|12

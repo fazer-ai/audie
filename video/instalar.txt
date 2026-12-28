@@ -1,17 +1,33 @@
 mark|site
+sleep|1
 key|cmd+l
-sleep|0.5
 type|fazer.ai/audie
 key|return
-wait|Baixar|in=40
-sleep|3
-mark|baixar
-click|=Baixar
-sleep|3
-click|Baixar para Mac
+?wait|Funciona offline|in=8
 sleep|2
-shot|depois-do-clique
-?click|=Permitir|in=5
-mark|dmg
-sleep|10
-shot|depois-de-baixar
+shot|site
+mark|baixar
+click|=Baixar|in=8
+?wait|Baixar para Mac
+sleep|2
+click|Baixar para Mac
+sleep|7
+shot|baixado
+mark|abrir
+?click|.dmg|miny=60|maxy=420|in=6
+sleep|8
+shot|dmg-1
+mark|arrastar
+drag|audie|miny=150|dy=-60|to=Aplicativos
+sleep|6
+shot|dmg-2
+mark|abrir o app
+sh|open -R "/Applications/fazer.ai audie.app"
+sleep|4
+shot|aplicativos
+double|fazer.ai audie|miny=100
+sleep|5
+shot|gatekeeper
+?click|=Abrir|in=8
+sleep|7
+shot|primeira-tela

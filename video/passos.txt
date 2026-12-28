@@ -6,6 +6,8 @@ mark|downloads
 wait|Voz e modelo de fala
 sleep|3
 shot|downloads
+click|=Baixar|near=Canora
+sleep|3
 click|Baixar e continuar
 mark|microfone
 wait|Deixe o audie funcionar
@@ -22,7 +24,7 @@ shot|ax-1
 ?click|Abrir Ajustes|in=8
 sleep|5
 shot|ax-2
-?click|fazer.ai audie|minx=300|miny=60|last|edge=Ajustes|in=10
+click|fazer.ai audie|minx=200|maxx=620|miny=60|edge=Ajustes|in=10
 sleep|4
 shot|ax-3
 mark|esperando os downloads (cortar)

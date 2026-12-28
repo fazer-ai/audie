@@ -1,0 +1,12 @@
+sleep|1
+at|640,400
+key|cmd+down
+hold|opt+space|afplay /tmp/fala.aiff
+?wait|roteiro hoje|in=90
+sleep|1
+mark|segunda vez
+hold|opt+space|afplay /tmp/fala.aiff
+sh|for i in 1 2 3 4 5 6 7 8; do screencapture -x -m out/ditado-$i.png; sleep 1; done
+sh|osascript -e 'tell application "TextEdit" to quit saving no' & sleep 4; pkill -x TextEdit; sleep 1; open -a TextEdit "/tmp/Recado da equipe.rtf"
+sleep|4
+shot|pronto-para-gravar

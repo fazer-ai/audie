@@ -11,6 +11,7 @@ cat > /tmp/r.html <<'H'
 <html><meta charset="utf-8"><body style="font:24px Helvetica;line-height:1.5"><p>Oi, Marina! A reunião passou para segunda-feira, às 10h30. O evento vai ser no dia 15/01, a 3 km daqui. Se der tempo, leia o roteiro antes e me diga o que achou.</p><p><br></p></body></html>
 H
 textutil -convert rtf -output "/tmp/Recado da equipe.rtf" /tmp/r.html
-bash video/cena.sh ajustes; open -a TextEdit "/tmp/Recado da equipe.rtf"; sleep 5
-osascript -e 'tell application "System Events" to tell process "TextEdit" to set position of window 1 to {240, 120}' -e 'tell application "System Events" to tell process "TextEdit" to set size of window 1 to {800, 420}'
-sleep 1; bash video/cena.sh usar; tail -20 ~/Library/Logs/ai.fazer.reader/*.log
+open -a TextEdit "/tmp/Recado da equipe.rtf"; sleep 5
+osascript -e 'tell application "System Events" to tell process "TextEdit" to set position of window 1 to {240, 110}' -e 'tell application "System Events" to tell process "TextEdit" to set size of window 1 to {800, 420}'
+/tmp/mao video/aquece.txt out $(date +%s); bash video/cena.sh usar; bash video/cena.sh ajustes; bash video/cena.sh rapido
+grep -vE "settings open" ~/Library/Logs/ai.fazer.reader/*.log | tail -30

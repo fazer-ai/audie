@@ -3,9 +3,9 @@ on: { push: { branches: [teste/video] } }
 permissions: { contents: read }
 jobs:
   cena:
-    strategy: { fail-fast: false, matrix: { cena: [diag, passos, telas] } }
+    strategy: { fail-fast: false, matrix: { cena: [instalar, passos, telas] } }
     runs-on: macos-26
-    timeout-minutes: 9
+    timeout-minutes: 12
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

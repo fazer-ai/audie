@@ -1,3 +1,2 @@
-open -a Safari "https://fazer.ai"; sleep 12
-osascript -e 'tell application "System Events" to tell process "Safari" to set position of window 1 to {90, 40}' -e 'tell application "System Events" to tell process "Safari" to set size of window 1 to {1100, 660}'
-sleep 2; bash video/cena.sh instalar; ls -la ~/Downloads /Volumes /Applications | grep -iE "audie|volumes"
+(/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --no-first-run --no-default-browser-check --lang=pt-BR --window-position=90,40 --window-size=1100,660 "https://fazer.ai/audie" >/dev/null 2>&1 &); sleep 14
+/tmp/mao video/cookies.txt out $(date +%s); bash video/cena.sh instalar; ls -la ~/Downloads /Volumes /Applications | grep -iE "audie|volumes"; pkill -x "Google Chrome"; exit 0

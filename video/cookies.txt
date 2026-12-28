@@ -1,0 +1,5 @@
+?click|=Recusar|in=8
+sleep|1
+key|cmd+t
+sleep|2
+shot|aba

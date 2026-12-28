@@ -12,11 +12,6 @@ sleep|0.5
 hold|opt+space|afplay /tmp/fala.aiff
 sleep|1
 shot|ditando
-sleep|6
-shot|ditado-pronto
-mark|historico
-sh|open -a "fazer.ai audie"
+?wait|roteiro hoje|in=60
 sleep|2
-at|255,246
-sleep|3
-shot|historico
+shot|ditado-pronto

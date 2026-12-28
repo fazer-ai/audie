@@ -1,7 +1,12 @@
+sh|open -a "fazer.ai audie"
+sleep|2
 mark|Leitura
 at|255,144
 sleep|2
 shot|Leitura-1
+at|563,386
+sleep|3
+shot|velocidade
 go|720,450
 scroll|-420
 sleep|2
@@ -31,6 +36,10 @@ go|720,450
 scroll|-420
 sleep|2
 shot|IA-2
+mark|Histórico
+at|255,246
+sleep|3
+shot|historico
 mark|Geral
 at|255,280
 sleep|2

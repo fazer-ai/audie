@@ -1,5 +1,8 @@
+click|=Baixar|near=Canora
+sleep|1
 click|Baixar e continuar
 sh|bash video/espera.sh
 click|Configurar depois
 sleep|2
 shot|baixado
+key|cmd+w
