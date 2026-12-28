@@ -53,6 +53,7 @@ pub(crate) fn settings_save(
     state: State<'_, AppState>,
     document: SettingsDocument,
 ) -> Result<SettingsDocument, AppError> {
+    let language = state.settings().current().settings.language;
     let saved = state
         .settings()
         .save(document)
@@ -65,6 +66,10 @@ pub(crate) fn settings_save(
     crate::menu_bar::apply(&app);
     state::trim_history(&app);
     announce(&app, Topic::Settings);
+    if saved.settings.language != language {
+        // The recommended voice is the one of the language.
+        announce(&app, Topic::Models);
+    }
     Ok(saved)
 }
 
