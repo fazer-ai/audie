@@ -60,3 +60,8 @@ pub(crate) fn reduced_motion() -> bool {
 
 /// Only the settings of macOS take more than one step.
 pub(crate) fn guide(_: &AppHandle, _: Permission) {}
+
+/// Only a Mac runs a program made for another processor.
+pub(crate) fn is_intel_on_apple() -> bool {
+    false
+}

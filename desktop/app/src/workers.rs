@@ -14,6 +14,8 @@ use audie_worker::{
 use serde::{Deserialize, Serialize};
 use tracing_subscriber::EnvFilter;
 
+use crate::system;
+
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 const VOICE: &str = "--speech-worker=tts";
 const DICTATION: &str = "--speech-worker=stt";
@@ -121,11 +123,21 @@ fn load_dictation(load: Load<DictationModel>) -> Result<Loaded<dyn Transcriber>,
         Device::Auto if has_gpu => Compute::Gpu,
         Device::Auto | Device::CpuOnly => Compute::Cpu,
     };
-    let engine = Runtime::start(compute)?.load_transcriber(&load.config.file, compute)?;
+    let engine = Runtime::start(compute)
+        .map_err(|error| refusal(error, system::is_intel_on_apple()))?
+        .load_transcriber(&load.config.file, compute)?;
     Ok(Loaded {
         engine: Box::new(engine),
         on_gpu: compute == Compute::Gpu,
     })
+}
+
+/// Rosetta looks like an old processor to the engine, and what solves it is the right version.
+fn refusal(error: SpeechError, intel_on_apple: bool) -> SpeechError {
+    match error {
+        SpeechError::ProcessorTooOld if intel_on_apple => SpeechError::IntelOnApple,
+        error => error,
+    }
 }
 
 pub(crate) fn start_voices(
@@ -163,6 +175,17 @@ fn setup(argument: &str, patience: Patience) -> Result<WorkerSetup, SpeechError>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_rosetta_turns_an_old_processor_into_the_wrong_version() {
+        let refused = |intel_on_apple| refusal(SpeechError::ProcessorTooOld, intel_on_apple).code();
+        assert_eq!(refused(true), "intel_on_apple");
+        assert_eq!(refused(false), "processor_too_old");
+        assert_eq!(
+            refusal(SpeechError::ModelMissing, true),
+            SpeechError::ModelMissing
+        );
+    }
 
     #[test]
     fn a_small_computer_reads_with_all_but_one_processor() {

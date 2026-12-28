@@ -29,6 +29,8 @@ pub const COMMANDS: &[&str] = &[
     "models_list",
     "open_permission_settings",
     "page_open",
+    "intel_keep",
+    "intel_change",
     "settings_get",
     "settings_save",
     "shortcuts_suspend",

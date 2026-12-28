@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-intel-keep"
+description = "Enables the intel_keep command without any pre-configured scope."
+commands.allow = ["intel_keep"]
+
+[[permission]]
+identifier = "deny-intel-keep"
+description = "Denies the intel_keep command without any pre-configured scope."
+commands.deny = ["intel_keep"]

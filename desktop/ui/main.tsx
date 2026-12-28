@@ -17,11 +17,15 @@ async function start() {
     !("__TAURI_INTERNALS__" in window)
   ) {
     const { installMock } = await import("./lib/mock");
-    // `#tryReading` opens on that step, and `#error` with something that went wrong.
+    // `#tryReading` opens on that step, `#error` with something that went wrong (`#error=offline` with
+    // that code) and `#intel` as the version for Intel on an Apple chip.
     const hash = location.hash.slice(1);
-    if (hash === "error") {
-      const error = { code: "engine_failed", params: {} };
+    const [kind, code = "engine_failed"] = hash.split("=");
+    if (kind === "error") {
+      const error = { code, params: {} };
       installMock("finished", { code: "speech_failed", error });
+    } else if (kind === "intel") {
+      installMock("welcome", null, null, true);
     } else {
       installMock((hash as OnboardingStep) || undefined);
     }

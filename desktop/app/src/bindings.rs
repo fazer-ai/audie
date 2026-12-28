@@ -40,6 +40,8 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             commands::models_list,
             commands::open_permission_settings,
             commands::page_open,
+            commands::intel_keep,
+            commands::intel_change,
             commands::settings_get,
             commands::settings_save,
             commands::shortcuts_suspend,

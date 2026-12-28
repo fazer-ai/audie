@@ -54,6 +54,8 @@ pub(crate) fn open_bar(
     Ok(Box::new(bar))
 }
 
+pub(crate) use audie_platform_macos::is_intel_on_apple;
+
 /// Only Ubuntu has a switch for the apps to say what is in them.
 pub(crate) fn support() -> Access {
     Access::NotNeeded

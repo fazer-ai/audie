@@ -36,6 +36,8 @@
     "allow-models-list",
     "allow-open-permission-settings",
     "allow-page-open",
+    "allow-intel-keep",
+    "allow-intel-change",
     "allow-settings-get",
     "allow-settings-save",
     "allow-shortcuts-suspend",

@@ -71,6 +71,11 @@ export function errorText({ code, params }: AppError): string {
         "desktop.errors.processorTooOld",
         "The processor of this computer is too old for dictation.",
       );
+    case "intel_on_apple":
+      return t(
+        "desktop.errors.intelOnApple",
+        "Dictation needs the version of audie for Apple chips.",
+      );
     case "model_not_loaded":
     case "engine_failed":
     case "engine_stopped":

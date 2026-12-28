@@ -26,6 +26,7 @@ export function installMock(
   step: OnboardingStep = "finished",
   notice: Notice | null = null,
   highlightProblem: string | null = null,
+  intelOnApple = false,
 ) {
   let document: SettingsDocument = {
     revision: 0,
@@ -152,6 +153,7 @@ export function installMock(
             platform: "macos",
             highlightProblem,
             canHoldShortcut: true,
+            intelOnApple,
           };
         case "settings_get":
           return document;

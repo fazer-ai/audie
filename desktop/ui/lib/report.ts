@@ -16,6 +16,7 @@ const THEIRS = new Set([
   "download_connection",
   "download_stalled",
   "feedback_refused",
+  "intel_on_apple",
   "microphone_denied",
   "microphone_not_asked",
   "model_busy",

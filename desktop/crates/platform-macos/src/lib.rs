@@ -36,6 +36,12 @@ pub fn reduced_motion() -> bool {
     sys::settings::reduced_motion()
 }
 
+/// This is the version for Intel, running on a Mac with an Apple chip.
+#[must_use]
+pub fn is_intel_on_apple() -> bool {
+    sys::settings::is_translated()
+}
+
 /// Reading and typing in other apps. One for the whole app: two would not know about each other's
 /// use of the clipboard.
 #[derive(Default)]
