@@ -65,7 +65,7 @@ for raw in try! String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8
   let soft = raw.hasPrefix("?"), a = (soft ? String(raw.dropFirst()) : raw).components(separatedBy: "|"), arg = a.count > 1 ? a[1] : ""
   var o: [String: String] = [:]; for x in a.dropFirst(2) { let kv = x.components(separatedBy: "="); o[kv[0]] = kv.count > 1 ? kv[1] : "" }
   let secs = Double(o["in"] ?? "") ?? 20
-  func miss(_ w: String) { failed += soft ? 0 : 1; log("MISS \(raw)"); sh("screencapture -x -m '\(out)/miss-\(failed)-\(w.prefix(14).filter { $0.isLetter }).png'"); print("      " + read().map(\.text).joined(separator: " / ")) }
+  func miss(_ w: String) { failed += soft ? 0 : 1; log("MISS \(raw)"); sh("screencapture -x -m '\(out)/miss-\(failed)-\(w.prefix(14).filter { $0.isLetter }).png'"); print("      " + read().map(\.text).joined(separator: " / ")); if !soft && ProcessInfo.processInfo.environment["STRICT"] != nil { exit(1) } }
   switch a[0] {
   case "mark": log("## " + arg)
   case "sleep": usleep(UInt32(Double(arg)! * 1e6))

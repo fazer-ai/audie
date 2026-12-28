@@ -17,13 +17,17 @@ mark|abrir
 at|1095,102
 sleep|1
 shot|bolha
-click|aarch64.dmg|minx=700|miny=120|maxy=420|in=8
-sleep|7
+at|936,186
+sleep|8
 shot|dmg-1
+key|cmd+opt+h
+sleep|2
+shot|dmg-so
 mark|arrastar
-drag|audie|miny=150|dy=-60|to=Aplicativos
+drag|audie|miny=150|last|dy=-60|to=Aplicativos
 sleep|6
 shot|dmg-2
+key|cmd+w
 mark|abrir o app
 sh|open -R "/Applications/fazer.ai audie.app"
 sleep|4

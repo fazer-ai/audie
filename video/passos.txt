@@ -22,7 +22,7 @@ mark|acessibilidade
 click|=Permitir|near=Acessibilidade
 sleep|4
 shot|ax-1
-?click|Abrir Ajustes|in=8
+click|Abrir Ajustes|in=8
 sleep|5
 shot|ax-2
 click|fazer.ai audie|minx=200|maxx=620|miny=60|edge=Ajustes|in=10
@@ -47,7 +47,7 @@ sh|bash video/espera.sh
 shot|ax-4
 ?click|Continuar|in=6
 mark|experimentar-leitura
-?wait|Ouça um texto
+wait|Ouça um texto
 sleep|2
 shot|ler-1
 click|O relógio da cozinha
