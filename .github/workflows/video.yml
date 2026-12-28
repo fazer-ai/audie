@@ -1,16 +1,15 @@
-name: Record
+name: Video
 on: { push: { branches: [teste/video] } }
 permissions: { contents: read, actions: read }
 jobs:
-  cena:
-    strategy: { fail-fast: false, matrix: { cena: [telas, telas2] } }
-    runs-on: macos-26
-    timeout-minutes: 12
-    env: { GH_TOKEN: "${{ github.token }}" }
+  sonda:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: pwsh } }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: bash video/prepara.sh
-      - run: bash video/${{ matrix.cena }}.sh
-      - if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with: { name: "${{ matrix.cena }}", path: out }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: ./video/win/sonda.ps1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with: { name: "sonda-${{ matrix.os }}", path: out }
