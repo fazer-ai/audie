@@ -1,8 +1,8 @@
 ﻿param([string]$Scene)
 $ErrorActionPreference = "Continue"; $ProgressPreference = "SilentlyContinue"
 $out = (Resolve-Path out).Path; $root = (Get-Location).Path
-$ID = "ai.fazer.reader"; $NAME = "FazerAI.audieProva"
-$ROAM = "$env:APPDATA\$ID"; $LOC = "$env:LOCALAPPDATA\$ID"; $NORMAL = "$env:LOCALAPPDATA\fazer.ai audie"
+$APP = "ai.fazer.reader"; $NAME = "FazerAI.audieProva"
+$ROAM = "$env:APPDATA\$APP"; $LOC = "$env:LOCALAPPDATA\$APP"; $NORMAL = "$env:LOCALAPPDATA\fazer.ai audie"
 Start-Transcript "$out\log.txt" | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @"
@@ -58,7 +58,7 @@ function Click($re, $secs = 30) {
 function Screen { $n = @(); foreach ($p in (Get-Process fazer-ai-audie -EA SilentlyContinue)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { foreach ($e in $w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) { $n += $e.Current.Name } } }; Say "on screen: $(($n | Where-Object { $_ } | Select-Object -Unique) -join ' ; ')" }
 function Cache { if ($script:pfn) { "$env:LOCALAPPDATA\Packages\$script:pfn\LocalCache" } }
 # Where a file of the app is: what the package keeps for itself comes first, as Windows does.
-function Where-Is($rel, $base = "Roaming") { $real = if ($base -eq "Roaming") { "$ROAM\$rel" } else { "$LOC\$rel" }; $c = Cache; if ($c -and (Test-Path "$c\$base\$ID\$rel")) { "$c\$base\$ID\$rel" } elseif (Test-Path $real) { $real } }
+function Where-Is($rel, $base = "Roaming") { $real = if ($base -eq "Roaming") { "$ROAM\$rel" } else { "$LOC\$rel" }; $c = Cache; if ($c -and (Test-Path "$c\$base\$APP\$rel")) { "$c\$base\$APP\$rel" } elseif (Test-Path $real) { $real } }
 function Tree($t) {
   Head "files: $t"
   $dirs = @("$ROAM", "$LOC"); if (Cache) { $dirs += "$(Cache)\Roaming", "$(Cache)\Local" }
@@ -71,12 +71,12 @@ function Settings($json) { New-Item -ItemType Directory -Force $ROAM | Out-Null;
 function Json($step, $read = "true", $dict = "true", $login = "false") { '{"version":1,"language":"pt-BR","launchAtLogin":' + $login + ',"onboarding":{"step":"' + $step + '","reading":' + $read + ',"dictation":' + $dict + '}}' }
 function History {
   $t = "$env:RUNNER_TEMP\db$(Get-Random)"; New-Item -ItemType Directory $t | Out-Null
-  $dirs = @($ROAM); if (Cache) { $dirs += "$(Cache)\Roaming\$ID" }
+  $dirs = @($ROAM); if (Cache) { $dirs += "$(Cache)\Roaming\$APP" }
   foreach ($d in $dirs) { Get-ChildItem $d -Filter "*.db*" -EA SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $t -Force; Say "database file $($_.FullName) $($_.Length)" } }
   [IO.File]::WriteAllText("$t\q.py", "import sqlite3,sys,glob`nsys.stdout.reconfigure(encoding='utf-8')`nfor f in glob.glob(sys.argv[1]+'/*.db'):`n  c=sqlite3.connect(f)`n  try:`n    for r in c.execute('select id,kind,language,voice,duration_ms,audio_file,text from entry'): print('ENTRY',r)`n  except Exception as e: print(f,e)`n")
   [Console]::OutputEncoding = [Text.Encoding]::UTF8; python -I "$t\q.py" $t | Out-Host
 }
-function Logs { Head "log of the app"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$ID\logs") { if ($d -and (Test-Path $d)) { Get-ChildItem $d | ForEach-Object { Say $_.FullName; Get-Content $_.FullName -Encoding UTF8 | Out-Host; Copy-Item $_.FullName "$out\app-$(Get-Random -Max 999)-$($_.Name)" } } } }
+function Logs { Head "log of the app"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$APP\logs") { if ($d -and (Test-Path $d)) { Get-ChildItem $d | ForEach-Object { Say $_.FullName; Get-Content $_.FullName -Encoding UTF8 | Out-Host; Copy-Item $_.FullName "$out\app-$(Get-Random -Max 999)-$($_.Name)" } } } }
 function InstallNormal($exe) { $p = Start-Process $exe -ArgumentList /S -Wait -PassThru; Say "setup ended with $($p.ExitCode)"; Get-ChildItem $NORMAL | ForEach-Object { "      $($_.Name) $($_.Length)" } | Out-Host }
 function KitTool($n) { $k = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"; $a = $env:ARCH; $f = Get-ChildItem "$k\10.*\$a\$n", "$k\10.*\x64\$n" -EA SilentlyContinue | Sort-Object { $_.FullName -match "\\$a\\" }, FullName | Select-Object -Last 1; $f.FullName }
 function Pack($from, $version, [switch]$Free) {
@@ -126,7 +126,7 @@ function TryRead($tag) {
 function Modules($kind) { $p = Apps | Where-Object { $_.CommandLine -match "worker=$kind" } | Select-Object -First 1; if (-not $p) { Say "no worker $kind"; return }; Say "libraries of the worker $kind from outside System32, and the Vulkan and C runtime ones:"; (Get-Process -Id $p.ProcessId).Modules | Where-Object { $_.FileName -notmatch "\\System32\\|\\WinSxS\\" -or $_.ModuleName -match "vulkan|vcruntime|msvcp|dxcore" } | ForEach-Object { "      $($_.FileName)" } | Out-Host }
 function TryDictate($tag) {
   Head "dictate into Notepad with the shortcut ($tag)"
-  $wav = $null; foreach ($d in @("$ROAM", "$(Cache)\Roaming\$ID")) { if (Test-Path $d) { $w = Get-ChildItem $d -Recurse -Filter *.wav -EA SilentlyContinue | Sort-Object Length | Select-Object -Last 1; if ($w) { $wav = $w.FullName } } }
+  $wav = $null; foreach ($d in @("$ROAM", "$(Cache)\Roaming\$APP")) { if (Test-Path $d) { $w = Get-ChildItem $d -Recurse -Filter *.wav -EA SilentlyContinue | Sort-Object Length | Select-Object -Last 1; if ($w) { $wav = $w.FullName } } }
   if (-not $wav) { Say "no sound to say"; return }; Say "saying $wav"
   Copy-Item $wav "$env:RUNNER_TEMP\fala.wav" -Force
   $n = Notepad "Ditado: "; Keys 0x11, 0x23
