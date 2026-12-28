@@ -28,6 +28,25 @@ shot|ax-2
 click|fazer.ai audie|minx=200|maxx=620|miny=60|edge=Ajustes|in=10
 sleep|2
 shot|ax-senha
+mark|nome da conta (cortar)
+at|424,394
+key|cmd+a
+key|m
+sleep|0.1
+key|a
+sleep|0.1
+key|r
+sleep|0.1
+key|i
+sleep|0.1
+key|n
+sleep|0.1
+key|a
+sleep|0.1
+key|tab
+sleep|1
+mark|senha
+shot|ax-senha-2
 key|s
 sleep|0.12
 key|a

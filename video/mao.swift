@@ -51,7 +51,7 @@ func find(_ spec: String, _ o: [String: String], _ secs: Double) -> CGPoint? {
   } while Date() < end
   return nil
 }
-let codes: [String: CGKeyCode] = ["s": 1, "space": 49, "return": 36, "a": 0, "l": 37, "w": 13, "n": 45, "t": 17, "h": 4, "down": 125, "up": 126, "end": 119, "esc": 53, "right": 124]
+let codes: [String: CGKeyCode] = ["s": 1, "space": 49, "return": 36, "a": 0, "l": 37, "w": 13, "n": 45, "t": 17, "h": 4, "down": 125, "up": 126, "end": 119, "esc": 53, "right": 124, "m": 46, "r": 15, "i": 34, "tab": 48]
 let mods: [String: (CGKeyCode, CGEventFlags)] = ["opt": (58, .maskAlternate), "shift": (56, .maskShift), "cmd": (55, .maskCommand), "ctrl": (59, .maskControl)]
 func chord(_ c: String, _ hold: () -> Void) {
   let parts = c.components(separatedBy: "+"), ms = parts.dropLast().map { mods[$0]! }, k = codes[parts.last!]!; var f: CGEventFlags = []
