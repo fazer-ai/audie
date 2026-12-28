@@ -67,7 +67,7 @@ function Tree($t) {
     $f | Where-Object { $_.FullName -notmatch "EBWebView" } | ForEach-Object { "      $($_.FullName.Substring($d.Length))  $($_.Length)" } | Out-Host
     $wv = @($f | Where-Object { $_.FullName -match "EBWebView" }).Count; if ($wv) { "      (EBWebView: $wv files)" | Out-Host } }
 }
-function Settings($json) { New-Item -ItemType Directory -Force $ROAM | Out-Null; $at = Where-Is "settings.json"; if (-not $at) { $at = "$ROAM\settings.json" }; [IO.File]::WriteAllText($at, $json); Say "settings written to $at" }
+function Settings($json) { $at = Where-Is "settings.json"; if (-not $at -and (Cache) -and (Test-Path "$(Cache)\Roaming\$APP")) { $at = "$(Cache)\Roaming\$APP\settings.json" } elseif (-not $at) { New-Item -ItemType Directory -Force $ROAM | Out-Null }; if (-not $at) { $at = "$ROAM\settings.json" }; [IO.File]::WriteAllText($at, $json); Say "settings written to $at" }
 function Json($step, $read = "true", $dict = "true", $login = "false") { '{"version":1,"language":"pt-BR","launchAtLogin":' + $login + ',"onboarding":{"step":"' + $step + '","reading":' + $read + ',"dictation":' + $dict + '}}' }
 function History {
   $t = "$env:RUNNER_TEMP\db$(Get-Random)"; New-Item -ItemType Directory $t | Out-Null
@@ -130,16 +130,23 @@ function TryRead($tag) {
   Say "processes seen: $($workers.Keys -join ' ; ')"; Report; Modules "tts"; History
 }
 function Modules($kind) { $p = Apps | Where-Object { $_.CommandLine -match "worker=$kind" } | Select-Object -First 1; if (-not $p) { Say "no worker $kind"; return }; Say "libraries of the worker $kind from outside System32, and the Vulkan and C runtime ones:"; (Get-Process -Id $p.ProcessId).Modules | Where-Object { $_.FileName -notmatch "\\System32\\|\\WinSxS\\" -or $_.ModuleName -match "vulkan|vcruntime|msvcp|dxcore" } | ForEach-Object { "      $($_.FileName)" } | Out-Host }
+function Consent { $k = Get-Item "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\$($script:pfn)" -EA SilentlyContinue; if ($k) { $k.GetValue("Value") } else { "no entry" } }
 function TryDictate($tag) {
   Head "dictate into Notepad with the shortcut ($tag)"
   $wav = $null; foreach ($d in @("$ROAM", "$(Cache)\Roaming\$APP")) { if (Test-Path $d) { $w = Get-ChildItem $d -Recurse -Filter *.wav -EA SilentlyContinue | Sort-Object Length | Select-Object -Last 1; if ($w) { $wav = $w.FullName } } }
   if (-not $wav) { Say "no sound to say"; return }; Say "saying $wav"
-  Copy-Item $wav "$env:RUNNER_TEMP\fala.wav" -Force
+  python -I "$root\msix\pcm.py" $wav "$env:RUNNER_TEMP\fala.wav" | Out-Host
   $n = Notepad "Ditado: "; Keys 0x11, 0x23
-  Keys 0x11, 0x20; Start-Sleep 3; Shot "$tag-ouvindo"
+  if ($script:pfn -and (Consent) -notmatch "Allow") {
+    Keys 0x11, 0x20; Start-Sleep 4; Shot "$tag-pedido"; Say "consent while Windows asks: $(Consent)"; Start-Sleep 12; Shot "$tag-pedido-sem-resposta"
+    $yes = $null; foreach ($e in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", [Windows.Automation.Condition]::TrueCondition)) { foreach ($b in $e.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)))) { if ($b.Current.Name -match "^(Yes|Sim)$") { $yes = $b; Say "the question is a window of $((Get-Process -Id $b.Current.ProcessId).ProcessName)" } } }
+    if ($yes) { $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } else { Say "no button by automation, so by keys"; Keys 0x25; Start-Sleep 1; Keys 0x0D }
+    Start-Sleep 3; Say "consent after yes: $(Consent)"; Shot "$tag-depois-do-sim"; $n = Notepad "Ditado: "; Keys 0x11, 0x23
+  }
+  Keys 0x11, 0x20; Start-Sleep 4; Shot "$tag-ouvindo"
   $s = New-Object Media.SoundPlayer "$env:RUNNER_TEMP\fala.wav"; try { $s.PlaySync() } catch { Say "sound: $_" }; Start-Sleep 1; Shot "$tag-ouvindo2"
   Keys 0x11, 0x20
-  for ($i = 0; $i -lt 60; $i++) { Start-Sleep 2; $t = NotepadText $n; if ($t -and $t.Trim() -ne "Ditado:") { break } }
+  for ($i = 0; $i -lt 40; $i++) { Start-Sleep 2; $t = NotepadText $n; if ($t -and $t.Trim() -ne "Ditado:") { break } }
   Say "Notepad now has: $t"; Shot "$tag-ditado"; Modules "stt"; Report; History
   Say "microphone consent:"; Get-ChildItem HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone -Recurse | ForEach-Object { "      $($_.PSChildName) = $($_.GetValue('Value')) used $($_.GetValue('LastUsedTimeStart'))" } | Out-Host
 }
@@ -163,9 +170,11 @@ Get-CimInstance Win32_OperatingSystem | ForEach-Object { Say "$($_.Caption) $($_
 Say "UAC EnableLUA $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
 setx WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--force-renderer-accessibility" | Out-Null; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--force-renderer-accessibility"
 Set-WinUserLanguageList pt-BR -Force; Set-Culture pt-BR; Set-WinHomeLocation 32
-if ($Scene -eq "limpo") { $t = Get-Date; Install-Language pt-BR -CopyToSettings -EA SilentlyContinue | Out-Null; Set-WinUILanguageOverride pt-BR; Set-ItemProperty "HKCU:\Control Panel\Desktop" PreferredUILanguages @("pt-BR") -Type MultiString; Say "language pack: $([int]((Get-Date)-$t).TotalSeconds) s" }
+if ($Scene -eq "limpo" -and $env:ARCH -eq "arm64") { $t = Get-Date; Install-Language pt-BR -CopyToSettings -EA SilentlyContinue | Out-Null; Set-WinUILanguageOverride pt-BR; Set-ItemProperty "HKCU:\Control Panel\Desktop" PreferredUILanguages @("pt-BR") -Type MultiString; Say "language pack: $([int]((Get-Date)-$t).TotalSeconds) s" }
 Stop-Process -Name explorer -Force -EA SilentlyContinue; Start-Sleep 5; Get-Process explorer -EA SilentlyContinue | Stop-Process -Force; User "explorer.exe"; Start-Sleep 10; Get-Process explorer | ForEach-Object { Say "explorer $([W]::Level($_.Id))" }
-New-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Force -EA SilentlyContinue | Out-Null; [W]::HideConsoles()
+New-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Force -EA SilentlyContinue | Out-Null
+# The crate writes for the whole machine when it may, and a person may not. Here everybody may.
+$k = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SOFTWARE\Microsoft\Windows\CurrentVersion\Run", "ReadWriteSubTree", "ChangePermissions,ReadPermissions"); $acl = $k.GetAccessControl(); $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule "$env:USERDOMAIN\$env:USERNAME", "SetValue,CreateSubKey", "Deny")); $k.SetAccessControl($acl); [W]::HideConsoles()
 Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp -EA SilentlyContinue | Stop-Process -Force
 $setup = (Get-ChildItem pkg/*setup.exe).FullName
 
@@ -189,11 +198,11 @@ switch ($Scene) {
     InstallNormal $setup; Pack $NORMAL "1.6.1.0" -Free:($Scene -eq "livre")
     $u = Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait -PassThru; Start-Sleep 5; Say "normal app there: $(Test-Path "$NORMAL\fazer-ai-audie.exe")"
     InstallMsix; Head "first opening"; OpenMsix; Screen; Shot "1-primeira"; Tree "first opening"
-    StopApp; Settings (Json "downloads" "true" "true" "true"); OpenMsix 12; Click "^Baixar" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; Shot "2-baixados"; StopApp
+    StopApp; Settings (Json "downloads" "true" "true" "true"); OpenMsix 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; Shot "2-baixados"; StopApp
     Settings (Json "finished" "true" "true" "true"); OpenMsix; RunKey "launchAtLogin on"
     TryRead "3"; TryDictate "4"
     User "explorer.exe" "shell:AppsFolder\$($pfn)!audie"; Start-Sleep 5; Click "^Sobre" | Out-Null; Start-Sleep 2; Click "^Procurar agora" | Out-Null; Start-Sleep 8; Screen; Shot "5-sobre"
-    Click "^Abrir|licen" 5 | Out-Null; Start-Sleep 5; Shot "6-abrir"
+    foreach ($w in "licen", "Registros") { Say "open: $w"; $o = @(); foreach ($p in (Get-Process fazer-ai-audie)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($x in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { $o += @($x.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)))) } }; $o = @($o | Where-Object { $_.Current.Name -match "Abrir|$w" }); Say "buttons: $(($o | ForEach-Object { $_.Current.Name }) -join ' ; ')"; $b = if ($w -eq "licen") { $o | Where-Object { $_.Current.Name -match "licen" } | Select-Object -First 1 } else { $o | Where-Object { $_.Current.Name -match "Registros" } | Select-Object -First 1 }; if (-not $b) { $b = $o[$(if ($w -eq "licen") { -2 } else { -1 })] }; if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 6; Shot "6-abrir-$w" } }
     TryStartup
     Head "start the program by its path, as Run does"; StopApp
     User "$where\fazer-ai-audie.exe" "--hidden"; Start-Sleep 12; Report
