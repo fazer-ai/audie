@@ -26,6 +26,12 @@ func read() -> [Seen] {
   return (r.results ?? []).compactMap { o in o.topCandidates(1).first.map { Seen(text: $0.string, o: $0, box: o.boundingBox) } }
 }
 func point(_ b: CGRect) -> CGPoint { CGPoint(x: b.midX * s.width, y: (1 - b.midY) * s.height) }
+// The switch of a row sits at the right side of the window of that app.
+func right(_ app: String) -> Double? {
+  let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+  let w = all.filter { ($0[kCGWindowOwnerName as String] as? String ?? "").contains(app) && $0[kCGWindowLayer as String] as? Int == 0 }
+  return w.compactMap { ($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }.max { $0.width < $1.width }.map { Double($0.maxX) - 42 }
+}
 func find(_ spec: String, _ o: [String: String], _ secs: Double) -> CGPoint? {
   let end = Date().addingTimeInterval(secs), exact = spec.hasPrefix("="), w = (exact ? String(spec.dropFirst()) : spec).lowercased()
   repeat {
@@ -34,12 +40,13 @@ func find(_ spec: String, _ o: [String: String], _ secs: Double) -> CGPoint? {
       if exact ? l == w : l.contains(w), let r = t.text.range(of: exact ? w : spec, options: .caseInsensitive) {
         hits.append(point((try? t.o.boundingBox(for: r))??.boundingBox ?? t.box)) } }
     if let v = o["minx"].flatMap(Double.init) { hits = hits.filter { $0.x > v } }
+    if let n = o["maxy"].flatMap(Double.init) { hits = hits.filter { $0.y < n } }
     if let v = o["maxx"].flatMap(Double.init) { hits = hits.filter { $0.x < v } }
     if let v = o["miny"].flatMap(Double.init) { hits = hits.filter { $0.y > v } }
     if let n = o["near"], let a = all.first(where: { $0.text.lowercased().contains(n.lowercased()) }) { let y = point(a.box).y; hits.sort { abs($0.y - y) < abs($1.y - y) } }
     else { hits.sort { $0.y < $1.y } }
     if let p = o["last"] != nil ? hits.last : hits.first {
-      return CGPoint(x: o["x"].flatMap(Double.init) ?? (p.x + (Double(o["dx"] ?? "") ?? 0)), y: p.y + (Double(o["dy"] ?? "") ?? 0)) }
+      return CGPoint(x: o["edge"].flatMap(right) ?? o["x"].flatMap(Double.init) ?? (p.x + (Double(o["dx"] ?? "") ?? 0)), y: p.y + (Double(o["dy"] ?? "") ?? 0)) }
     usleep(300_000)
   } while Date() < end
   return nil
@@ -69,6 +76,7 @@ for raw in try! String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8
   case "type": for c in arg { var u = Array(String(c).utf16); for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d)!; e.flags = []; e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u); e.post(tap: .cghidEventTap) }; usleep(55_000) }
   case "scroll": let total = Double(arg)!, n = Int(abs(total) / 7) + 1; for _ in 0..<n { CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(total > 0 ? 7 : -7), wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap); usleep(16_000) }
   case "go": let v = arg.components(separatedBy: ",").map { Double($0)! }; glide(CGPoint(x: v[0], y: v[1]))
+  case "at": let v = arg.components(separatedBy: ",").map { Double($0)! }; glide(CGPoint(x: v[0], y: v[1])); usleep(250_000); press(); log("at \(arg)")
   case "wait": if find(arg, o, secs) == nil { miss(arg) } else { log("saw \(arg)") }
   case "move", "click", "double", "triple":
     guard let p = find(arg, o, secs) else { miss(arg); continue }

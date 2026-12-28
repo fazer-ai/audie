@@ -1,20 +1,58 @@
 mark|boas-vindas
 wait|O que você quer fazer|in=40
-sleep|3
-click|Continuar
+sleep|2
+at|1019,685
 mark|downloads
 wait|Voz e modelo de fala
 sleep|3
+shot|downloads
 click|Baixar e continuar
-mark|permissoes
+mark|microfone
 wait|Deixe o audie funcionar
 sleep|2
 click|=Permitir|near=Microfone
+wait|Não Permitir
+sleep|2
+click|=Permitir|maxx=780|maxy=400
 sleep|3
-shot|pedido-microfone
-?click|=Permitir|last|in=8
+mark|acessibilidade
+click|=Permitir|near=Acessibilidade
+sleep|4
+shot|ax-1
+?click|Abrir Ajustes|in=8
+sleep|5
+shot|ax-2
+?click|fazer.ai audie|minx=300|miny=60|last|edge=Ajustes|in=10
+sleep|4
+shot|ax-3
+mark|esperando os downloads (cortar)
+sh|bash video/espera.sh
+shot|ax-4
+?click|Continuar|in=6
+mark|experimentar-leitura
+?wait|Ouça um texto
+sleep|2
+shot|ler-1
+click|O relógio da cozinha
+sleep|1
+key|opt+shift+s
+sleep|5
+shot|ler-2
+sleep|11
+shot|ler-3
+?click|Continuar|in=6
+mark|experimentar-ditado
+?wait|Dite uma frase
+sleep|2
+shot|ditar-1
+hold|opt+space|afplay /tmp/frase.aiff
+sleep|5
+shot|ditar-2
+?click|Continuar|in=6
+mark|pronto
+?wait|Tudo pronto
 sleep|3
-shot|depois-microfone
-click|=Permitir|near=Para ler o texto
-sleep|6
-shot|acessibilidade
+shot|pronto
+?click|Concluir|in=6
+sleep|3
+shot|fim

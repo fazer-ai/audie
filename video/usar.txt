@@ -14,3 +14,9 @@ sleep|1
 shot|ditando
 sleep|6
 shot|ditado-pronto
+mark|historico
+sh|open -a "fazer.ai audie"
+sleep|2
+at|255,246
+sleep|3
+shot|historico
