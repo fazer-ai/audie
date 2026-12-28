@@ -123,6 +123,7 @@ function NotepadText($n) { $w = [Windows.Automation.AutomationElement]::FromHand
 function TryRead($tag) {
   Head "read the selection of Notepad with the shortcut ($tag)"
   $n = Notepad "O relógio da cozinha parou às três e quinze, e ninguém percebeu."
+  if ((Front) -ne "notepad") { Start-Sleep 5; $n = Notepad "O relógio da cozinha parou às três e quinze, e ninguém percebeu." }
   Keys 0x11, 0x41; Start-Sleep 1; [Windows.Forms.Clipboard]::SetText("sentinela"); $before = [W]::GetClipboardSequenceNumber()
   Keys 0x11, 0x10, 0x53
   $workers = @{}; for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Milliseconds 700; foreach ($p in (Apps)) { $workers["$($p.Name)$($p.CommandLine -replace '^("[^"]*"|\S+)','')"] = $p }; if ($i -in 8, 14, 20, 26) { Shot "$tag-lendo-$i" } }
@@ -201,7 +202,7 @@ switch ($Scene) {
     StopApp; Settings (Json "downloads" "true" "true" "true"); OpenMsix 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; Shot "2-baixados"; StopApp
     Settings (Json "finished" "true" "true" "true"); OpenMsix; RunKey "launchAtLogin on"
     TryRead "3"
-    User "explorer.exe" "shell:AppsFolder\$($pfn)!audie"; Start-Sleep 5; Click "^Sobre" | Out-Null; Start-Sleep 2; Click "^Procurar agora" | Out-Null; Start-Sleep 8; Screen; Shot "5-sobre"
+    StopApp; OpenMsix 12; Click "^Sobre" | Out-Null; Start-Sleep 2; Click "^Procurar agora" | Out-Null; Start-Sleep 8; Screen; Shot "5-sobre"
     foreach ($w in "licen", "Registros") { Say "open: $w"; $o = @(); foreach ($p in (Get-Process fazer-ai-audie)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($x in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { $o += @($x.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)))) } }; $o = @($o | Where-Object { $_.Current.Name -match "Abrir|$w" }); Say "buttons: $(($o | ForEach-Object { $_.Current.Name }) -join ' ; ')"; $b = if ($w -eq "licen") { $o | Where-Object { $_.Current.Name -match "licen" } | Select-Object -First 1 } else { $o | Where-Object { $_.Current.Name -match "Registros" } | Select-Object -First 1 }; if (-not $b) { $b = $o[$(if ($w -eq "licen") { -2 } else { -1 })] }; if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 6; Shot "6-abrir-$w" } }
     TryStartup
     Head "start the program by its path, as Run does"; StopApp
