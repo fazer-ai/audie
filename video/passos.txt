@@ -28,23 +28,6 @@ shot|ax-2
 click|fazer.ai audie|minx=200|maxx=620|miny=60|edge=Ajustes|in=10
 sleep|2
 shot|ax-senha
-mark|nome da conta (cortar)
-at|424,394
-key|cmd+a
-key|m
-sleep|0.1
-key|a
-sleep|0.1
-key|r
-sleep|0.1
-key|i
-sleep|0.1
-key|n
-sleep|0.1
-key|a
-sleep|0.1
-key|tab
-sleep|1
 mark|senha
 shot|ax-senha-2
 key|s
@@ -57,10 +40,13 @@ key|t
 sleep|0.12
 key|a
 sleep|0.12
-key|return
+sleep|1
+mark|liberar (cortar)
+key|esc
+sleep|1
+sh|bash video/libera.sh
 sleep|4
 shot|ax-3
-?wait|Permitido|in=6
 mark|esperando os downloads (cortar)
 sh|bash video/espera.sh
 shot|ax-4

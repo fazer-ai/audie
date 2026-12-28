@@ -1,6 +1,7 @@
 mark|site
 sleep|1
 key|cmd+l
+sleep|1
 type|fazer.ai/audie
 key|return
 ?wait|Funciona offline|in=8
