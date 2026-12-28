@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: |
-          mkdir out; csrutil status; sw_vers; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string; which ffmpeg
+          set +e; mkdir out; exec > >(tee out/log.txt) 2>&1; csrutil status; sw_vers; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
           HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg blackhole-2ch switchaudio-osx 2>&1 | tail -4 || true
           sudo killall coreaudiod; sleep 3; SwitchAudioSource -a
           clang -fobjc-arc -framework Cocoa video/tela.m -o /tmp/tela && (/tmp/tela 1280 720 > out/tela.txt 2>&1 &) ; sleep 7; cat out/tela.txt
