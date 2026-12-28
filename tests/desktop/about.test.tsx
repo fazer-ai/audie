@@ -12,7 +12,7 @@ interface Internals {
   invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
 }
 
-test("the line about the paid version opens the page of the waitlist", async () => {
+test("the line about audie Pro opens the page of the waitlist", async () => {
   installMock();
   const internals = (window as unknown as { __TAURI_INTERNALS__: Internals })
     .__TAURI_INTERNALS__;
@@ -37,10 +37,10 @@ test("the line about the paid version opens the page of the waitlist", async () 
   );
   const sections = await screen.findByRole("navigation", { name: "Sections" });
   fireEvent.click(within(sections).getByText("About"));
-  const hint = await screen.findByText(/This audie stays free/);
+  const hint = await screen.findByText(/The audie you use today stays free/);
   // The nearest box around the line that has a button is the line itself.
   let line = hint.parentElement;
   while (line && !within(line).queryByRole("button")) line = line.parentElement;
   fireEvent.click(within(line as HTMLElement).getByRole("button"));
-  expect(pages).toEqual([{ page: "paidVersion" }]);
+  expect(pages).toEqual([{ page: "waitlist" }]);
 });

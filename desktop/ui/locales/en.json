@@ -17,8 +17,8 @@
       "open": "Open",
       "openSource": "Open source",
       "openSourceHint": "Built on Handy, Parrot and others, under the MIT License.",
-      "paidVersion": "A paid version is coming",
-      "paidVersionHint": "This audie stays free. On the site you can ask to be told when it is out.",
+      "pro": "audie Pro is on its way",
+      "proHint": "The audie you use today stays free. Want an email when Pro is out?",
       "source": "Source code",
       "upToDate": "This is the newest version.",
       "version": "Version {{version}}"

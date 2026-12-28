@@ -578,8 +578,8 @@ export type Onboarding_Serialize = {
 export type Page = 
 /**  Where the newest version is downloaded. */
 "download" | "source" | 
-/**  The list of who wants to know about the paid version, on the site. */
-"paidVersion" | "licenses" | 
+/**  The list of who wants to be told of audie Pro, on the site. */
+"waitlist" | "licenses" | 
 /**  The folder with what the app wrote about itself, for when something goes wrong. */
 "logs";
 

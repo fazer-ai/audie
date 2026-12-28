@@ -148,7 +148,7 @@ pub(crate) fn open(app: &AppHandle, page: Page) -> Result<(), AppError> {
     let result = match page {
         Page::Download => opener.open_url(format!("{REPOSITORY}/releases/latest"), None::<&str>),
         Page::Source => opener.open_url(REPOSITORY, None::<&str>),
-        Page::PaidVersion => {
+        Page::Waitlist => {
             let settings = app.state::<AppState>().settings().current().settings;
             let page = site_page(&own_language(&settings), "/audie#lista");
             opener.open_url(page, None::<&str>)

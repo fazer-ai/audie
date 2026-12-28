@@ -44,13 +44,13 @@ export function AboutScreen() {
           />
         </SettingsRow>
         <SettingsRow
-          label={t("desktop.about.paidVersion", "A paid version is coming")}
+          label={t("desktop.about.pro", "audie Pro is on its way")}
           description={t(
-            "desktop.about.paidVersionHint",
-            "This audie stays free. On the site you can ask to be told when it is out.",
+            "desktop.about.proHint",
+            "The audie you use today stays free. Want an email when Pro is out?",
           )}
         >
-          <PageButton page="paidVersion" />
+          <PageButton page="waitlist" />
         </SettingsRow>
       </SettingsSection>
       <SettingsSection
