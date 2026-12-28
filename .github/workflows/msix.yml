@@ -1,0 +1,36 @@
+name: MSIX proof
+on: { push: { branches: [prova/msix] } }
+permissions: { contents: read, actions: read }
+jobs:
+  prova:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        scene: [migra, limpo, livre, atualiza, wack]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARCH: ${{ matrix.os == 'windows-11-arm' && 'arm64' || 'x64' }}
+      TARGET: ${{ matrix.os == 'windows-11-arm' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { repository: LABSN/sound-ci-helpers, ref: 19599c3a177e6420c061a473b5aa63d1bc73c925, path: sound }
+      - name: Sound
+        shell: powershell
+        run: ./msix/sound.ps1
+      - name: Get the installers
+        shell: bash
+        run: |
+          mkdir -p pkg out
+          gh run download 52357508328 -R fazer-ai/audie -n "$TARGET" -D pkg
+          gh release download v0.5.1 -R fazer-ai/audie -p "*$ARCH-setup.exe" -D old
+          ls -la pkg old
+      - name: Try it
+        shell: powershell
+        run: ./msix/prova.ps1 -Scene ${{ matrix.scene }}
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with: { name: "${{ matrix.scene }}-${{ matrix.os }}", path: out }

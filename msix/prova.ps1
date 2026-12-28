@@ -1,0 +1,218 @@
+﻿param([string]$Scene)
+$ErrorActionPreference = "Continue"; $ProgressPreference = "SilentlyContinue"
+$out = (Resolve-Path out).Path; $root = (Get-Location).Path
+$ID = "ai.fazer.reader"; $NAME = "FazerAI.audieProva"
+$ROAM = "$env:APPDATA\$ID"; $LOC = "$env:LOCALAPPDATA\$ID"; $NORMAL = "$env:LOCALAPPDATA\fazer.ai audie"
+Start-Transcript "$out\log.txt" | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class W {
+ [DllImport("user32.dll")] public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);
+ [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+ [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);
+ [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p,IntPtr a,string c,string t);
+ public static void HideConsoles(){ IntPtr h=IntPtr.Zero; while((h=FindWindowExW(IntPtr.Zero,h,"ConsoleWindowClass",null))!=IntPtr.Zero) ShowWindow(h,0); }
+ [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a,bool i,uint p);
+ [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern int GetPackageFullName(IntPtr h,ref uint n,StringBuilder s);
+ [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p,uint a,out IntPtr t);
+ [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t,int c,IntPtr b,int l,out int n);
+ [DllImport("advapi32.dll")] static extern IntPtr GetSidSubAuthority(IntPtr s,uint i);
+ public static string Package(int pid){ IntPtr h=OpenProcess(0x1000,false,(uint)pid); uint n=300; var s=new StringBuilder(300); int r=GetPackageFullName(h,ref n,s); CloseHandle(h); return r==0?s.ToString():"none("+r+")"; }
+ public static string Level(int pid){ IntPtr h=OpenProcess(0x1000,false,(uint)pid),t; if(!OpenProcessToken(h,8,out t)) return "?"; int n; IntPtr b=Marshal.AllocHGlobal(200); GetTokenInformation(t,25,b,200,out n); int l=Marshal.ReadInt32(GetSidSubAuthority(Marshal.ReadIntPtr(b),0)); GetTokenInformation(t,29,b,200,out n); int c=Marshal.ReadInt32(b); CloseHandle(t); CloseHandle(h); return "integrity 0x"+l.ToString("x")+" appContainer "+c; }
+}
+"@
+function Say($t) { "[{0:HH:mm:ss}] {1}" -f (Get-Date), $t | Out-Host }
+function Head($t) { "`n######## $t" | Out-Host }
+function Shot($n) { $w = [W]::GetSystemMetrics(0); $h = [W]::GetSystemMetrics(1); $i = New-Object Drawing.Bitmap $w, $h; $g = [Drawing.Graphics]::FromImage($i); try { $g.CopyFromScreen(0, 0, 0, 0, $i.Size) } catch { Say "shot $n $_" }; $i.Save("$out\$n.png"); $g.Dispose(); $i.Dispose() }
+function Keys([byte[]]$ks, $hold = 90) { foreach ($k in $ks) { [W]::keybd_event($k, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds $hold; [array]::Reverse($ks); foreach ($k in $ks) { [W]::keybd_event($k, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 } }
+function Front { $p = 0; [W]::GetWindowThreadProcessId([W]::GetForegroundWindow(), [ref]$p) | Out-Null; (Get-Process -Id $p -EA SilentlyContinue).ProcessName }
+function Apps { @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in "fazer-ai-audie.exe", "espeak-ng.exe" }) }
+function Report { foreach ($p in (Apps)) { Say "process $($p.ProcessId) $($p.Name) | $($p.ExecutablePath) | args: $(($p.CommandLine -replace '^("[^"]*"|\S+)','')) | package $([W]::Package($p.ProcessId)) | $([W]::Level($p.ProcessId))" } }
+function StopApp { Apps | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue }; Start-Sleep 3 }
+function Find($re, $secs = 20, [switch]$Quiet) {
+  $end = (Get-Date).AddSeconds($secs); $seen = @{}
+  while ((Get-Date) -lt $end) {
+    foreach ($p in (Get-Process fazer-ai-audie -EA SilentlyContinue)) {
+      $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id
+      foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) {
+        foreach ($e in $w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) { try { $n = $e.Current.Name; if ($n) { $seen[$n] = 1 }; if ($n -match $re) { return $e } } catch {} }
+      }
+    }
+    Start-Sleep -Milliseconds 700
+  }
+  if (-not $Quiet) { Say "not found: $re | on screen: $($seen.Keys -join ' ; ')" }
+}
+function Click($re, $secs = 30) {
+  $e = Find $re $secs; if (-not $e) { return $false }
+  $p = $null
+  if ($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); Say "clicked: $($e.Current.Name)"; return $true }
+  if ($e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $p.Toggle(); Say "toggled: $($e.Current.Name)"; return $true }
+  Say "no way to click: $($e.Current.Name) $($e.Current.ControlType.ProgrammaticName)"; $false
+}
+function Screen { $n = @(); foreach ($p in (Get-Process fazer-ai-audie -EA SilentlyContinue)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { foreach ($e in $w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) { $n += $e.Current.Name } } }; Say "on screen: $(($n | Where-Object { $_ } | Select-Object -Unique) -join ' ; ')" }
+function Cache { if ($script:pfn) { "$env:LOCALAPPDATA\Packages\$script:pfn\LocalCache" } }
+# Where a file of the app is: what the package keeps for itself comes first, as Windows does.
+function Where-Is($rel, $base = "Roaming") { $real = if ($base -eq "Roaming") { "$ROAM\$rel" } else { "$LOC\$rel" }; $c = Cache; if ($c -and (Test-Path "$c\$base\$ID\$rel")) { "$c\$base\$ID\$rel" } elseif (Test-Path $real) { $real } }
+function Tree($t) {
+  Head "files: $t"
+  $dirs = @("$ROAM", "$LOC"); if (Cache) { $dirs += "$(Cache)\Roaming", "$(Cache)\Local" }
+  foreach ($d in $dirs) { if (-not (Test-Path $d)) { Say "$d : is not there"; continue }
+    $f = @(Get-ChildItem $d -Recurse -File -Force -EA SilentlyContinue); Say "$d : $($f.Count) files, $([math]::Round(($f | Measure-Object Length -Sum).Sum/1MB,1)) MB"
+    $f | Where-Object { $_.FullName -notmatch "EBWebView" } | ForEach-Object { "      $($_.FullName.Substring($d.Length))  $($_.Length)" } | Out-Host
+    $wv = @($f | Where-Object { $_.FullName -match "EBWebView" }).Count; if ($wv) { "      (EBWebView: $wv files)" | Out-Host } }
+}
+function Settings($json) { New-Item -ItemType Directory -Force $ROAM | Out-Null; $at = Where-Is "settings.json"; if (-not $at) { $at = "$ROAM\settings.json" }; [IO.File]::WriteAllText($at, $json); Say "settings written to $at" }
+function Json($step, $read = "true", $dict = "true", $login = "false") { '{"version":1,"language":"pt-BR","launchAtLogin":' + $login + ',"onboarding":{"step":"' + $step + '","reading":' + $read + ',"dictation":' + $dict + '}}' }
+function History {
+  $t = "$env:RUNNER_TEMP\db$(Get-Random)"; New-Item -ItemType Directory $t | Out-Null
+  $dirs = @($ROAM); if (Cache) { $dirs += "$(Cache)\Roaming\$ID" }
+  foreach ($d in $dirs) { Get-ChildItem $d -Filter "*.db*" -EA SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $t -Force; Say "database file $($_.FullName) $($_.Length)" } }
+  [IO.File]::WriteAllText("$t\q.py", "import sqlite3,sys,glob`nsys.stdout.reconfigure(encoding='utf-8')`nfor f in glob.glob(sys.argv[1]+'/*.db'):`n  c=sqlite3.connect(f)`n  try:`n    for r in c.execute('select id,kind,language,voice,duration_ms,audio_file,text from entry'): print('ENTRY',r)`n  except Exception as e: print(f,e)`n")
+  [Console]::OutputEncoding = [Text.Encoding]::UTF8; python -I "$t\q.py" $t | Out-Host
+}
+function Logs { Head "log of the app"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$ID\logs") { if ($d -and (Test-Path $d)) { Get-ChildItem $d | ForEach-Object { Say $_.FullName; Get-Content $_.FullName -Encoding UTF8 | Out-Host; Copy-Item $_.FullName "$out\app-$(Get-Random -Max 999)-$($_.Name)" } } } }
+function InstallNormal($exe) { $p = Start-Process $exe -ArgumentList /S -Wait -PassThru; Say "setup ended with $($p.ExitCode)"; Get-ChildItem $NORMAL | ForEach-Object { "      $($_.Name) $($_.Length)" } | Out-Host }
+function KitTool($n) { $k = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"; $a = $env:ARCH; $f = Get-ChildItem "$k\10.*\$a\$n", "$k\10.*\x64\$n" -EA SilentlyContinue | Sort-Object { $_.FullName -match "\\$a\\" }, FullName | Select-Object -Last 1; $f.FullName }
+function Pack($from, $version, [switch]$Free) {
+  Head "pack $version"
+  $l = "$root\layout-$version"; Remove-Item $l -Recurse -Force -EA SilentlyContinue; Copy-Item $from $l -Recurse; Remove-Item "$l\uninstall.exe" -EA SilentlyContinue; New-Item -ItemType Directory "$l\Assets" | Out-Null
+  $src = [Drawing.Image]::FromFile("$root\desktop\app\icons\128x128@2x.png")
+  foreach ($s in @(50, "StoreLogo"), @(44, "Square44x44Logo"), @(150, "Square150x150Logo")) { $b = New-Object Drawing.Bitmap $s[0], $s[0]; $g = [Drawing.Graphics]::FromImage($b); $g.InterpolationMode = "HighQualityBicubic"; $g.DrawImage($src, 0, 0, $s[0], $s[0]); $b.Save("$l\Assets\$($s[1]).png"); $g.Dispose(); $b.Dispose() }
+  $props = ""; $cap = ""
+  if ($Free) { $props = "<desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization><desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>"; $cap = '<rescap:Capability Name="unvirtualizedResources"/>' }
+  $m = @"
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap uap10 desktop desktop6 rescap">
+  <Identity Name="$NAME" Publisher="CN=audie-prova" Version="$version" ProcessorArchitecture="$env:ARCH"/>
+  <Properties><DisplayName>fazer.ai audie prova</DisplayName><PublisherDisplayName>prova</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo>$props</Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
+  <Resources><Resource Language="pt-BR"/><Resource Language="en-US"/></Resources>
+  <Applications><Application Id="audie" Executable="fazer-ai-audie.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+    <uap:VisualElements DisplayName="fazer.ai audie prova" Description="Technical proof" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/>
+    <Extensions><desktop:Extension Category="windows.startupTask" Executable="fazer-ai-audie.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--hidden"><desktop:StartupTask TaskId="audieLogin" Enabled="false" DisplayName="fazer.ai audie prova"/></desktop:Extension></Extensions>
+  </Application></Applications>
+  <Capabilities><Capability Name="internetClient"/><rescap:Capability Name="runFullTrust"/>$cap<DeviceCapability Name="microphone"/></Capabilities>
+</Package>
+"@
+  [IO.File]::WriteAllText("$l\AppxManifest.xml", $m); if (-not $Free) { [IO.File]::WriteAllText("$out\AppxManifest.xml", $m) }
+  $f = "$root\audie-$version.msix"
+  & (KitTool makeappx.exe) pack /o /d $l /p $f 2>&1 | Select-Object -Last 4 | Out-Host
+  if (-not $script:cert) { $script:cert = New-SelfSignedCertificate -Type Custom -Subject "CN=audie-prova" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate $script:cert "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null } }
+  & (KitTool signtool.exe) sign /fd SHA256 /sha1 $script:cert.Thumbprint $f 2>&1 | Out-Host
+  Say "$f $([math]::Round((Get-Item $f).Length/1MB,1)) MB"; $script:msix = $f
+}
+function InstallMsix { Head "install the MSIX"; try { Add-AppxPackage $script:msix -ErrorAction Stop } catch { Say "FAILED: $_" }; $k = Get-AppxPackage $NAME; $script:pfn = $k.PackageFamilyName; $script:where = $k.InstallLocation; Say "$($k.PackageFullName) in $($k.InstallLocation), status $($k.Status), signature $($k.SignatureKind)" }
+function OpenMsix($secs = 20) { Start-Process "shell:AppsFolder\$($script:pfn)!audie"; Start-Sleep $secs; $a = Apps; Say "alive after $secs s: $(@($a).Count)"; Report; Say "WebView2: $(@(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'fazer|ai\.fazer' }).Count) processes, folder $((Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'user-data-dir="?([^"]*fazer[^"]*?)"? ' } | Select-Object -First 1 | ForEach-Object { $matches[1] }))" }
+function Inside($code) { $f = "$env:RUNNER_TEMP\in$(Get-Random).ps1"; $r = "$f.txt"; [IO.File]::WriteAllText($f, "& { $code } *>&1 | Out-File -Encoding utf8 '$r'"); Invoke-CommandInDesktopPackage -PackageFamilyName $script:pfn -AppId audie -Command powershell.exe -Args "-NoProfile -ExecutionPolicy Bypass -File $f" -PreventBreakaway; for ($i = 0; $i -lt 40 -and -not (Test-Path $r); $i++) { Start-Sleep 1 }; Start-Sleep 4; if (Test-Path $r) { Get-Content $r -Encoding UTF8 | Where-Object { $_ } | ForEach-Object { "      in the package: $_" } | Out-Host } else { Say "nothing came from inside" } }
+function RunKey($t) { Say "Run ($t), seen from outside:"; $k = Get-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Run; $k.Property | ForEach-Object { "      $_ = $($k.GetValue($_))" } | Out-Host; if ($script:pfn -and (Get-AppxPackage $NAME)) { Inside 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run' } }
+function WaitModel($id, $secs = 600) { $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt $secs) { $at = Where-Is "speech-models\$id"; if ($at) { Say "model $id installed in $at after $([int]((Get-Date)-$t).TotalSeconds) s"; return }; Start-Sleep 3 }; Say "model $id DID NOT ARRIVE"; Screen; Shot "sem-$id" }
+function Notepad($text) { $f = "$env:USERPROFILE\Documents\nota-$(Get-Random -Max 9999).txt"; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, $text, (New-Object Text.UTF8Encoding $true)); Get-Process notepad -EA SilentlyContinue | Stop-Process -Force; Start-Process notepad.exe $f; Start-Sleep 6; [W]::HideConsoles(); $n = Get-Process notepad | Where-Object MainWindowHandle | Select-Object -First 1; Keys 0x12 20; [W]::SetForegroundWindow($n.MainWindowHandle) | Out-Null; Start-Sleep 1; Keys 0x1B; Say "in front: $(Front), notepad $([W]::Level($n.Id))"; $n }
+function NotepadText($n) { $w = [Windows.Automation.AutomationElement]::FromHandle($n.MainWindowHandle); foreach ($t in [Windows.Automation.ControlType]::Document, [Windows.Automation.ControlType]::Edit) { $e = $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), $t)); if ($e) { $p = $null; if ($e.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$p)) { return $p.DocumentRange.GetText(-1) }; if ($e.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { return $p.Current.Value } } } }
+function TryRead($tag) {
+  Head "read the selection of Notepad with the shortcut ($tag)"
+  $n = Notepad "O relógio da cozinha parou às três e quinze, e ninguém percebeu."
+  Keys 0x11, 0x41; Start-Sleep 1; [Windows.Forms.Clipboard]::SetText("sentinela"); $before = [W]::GetClipboardSequenceNumber()
+  Keys 0x11, 0x10, 0x53
+  $workers = @{}; for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Milliseconds 700; foreach ($p in (Apps)) { $workers["$($p.Name)$($p.CommandLine -replace '^("[^"]*"|\S+)','')"] = $p }; if ($i -in 8, 14, 20, 26) { Shot "$tag-lendo-$i" } }
+  Say "clipboard touched: $(([W]::GetClipboardSequenceNumber()) -ne $before), content: $([Windows.Forms.Clipboard]::GetText())"
+  Say "processes seen: $($workers.Keys -join ' ; ')"; Report; Modules "tts"; History
+}
+function Modules($kind) { $p = Apps | Where-Object { $_.CommandLine -match "worker=$kind" } | Select-Object -First 1; if (-not $p) { Say "no worker $kind"; return }; Say "libraries of the worker $kind from outside System32, and the Vulkan and C runtime ones:"; (Get-Process -Id $p.ProcessId).Modules | Where-Object { $_.FileName -notmatch "\\System32\\|\\WinSxS\\" -or $_.ModuleName -match "vulkan|vcruntime|msvcp|dxcore" } | ForEach-Object { "      $($_.FileName)" } | Out-Host }
+function TryDictate($tag) {
+  Head "dictate into Notepad with the shortcut ($tag)"
+  $wav = $null; foreach ($d in @("$ROAM", "$(Cache)\Roaming\$ID")) { if (Test-Path $d) { $w = Get-ChildItem $d -Recurse -Filter *.wav -EA SilentlyContinue | Sort-Object Length | Select-Object -Last 1; if ($w) { $wav = $w.FullName } } }
+  if (-not $wav) { Say "no sound to say"; return }; Say "saying $wav"
+  Copy-Item $wav "$env:RUNNER_TEMP\fala.wav" -Force
+  $n = Notepad "Ditado: "; Keys 0x11, 0x23
+  Keys 0x11, 0x20; Start-Sleep 3; Shot "$tag-ouvindo"
+  $s = New-Object Media.SoundPlayer "$env:RUNNER_TEMP\fala.wav"; try { $s.PlaySync() } catch { Say "sound: $_" }; Start-Sleep 1; Shot "$tag-ouvindo2"
+  Keys 0x11, 0x20
+  for ($i = 0; $i -lt 60; $i++) { Start-Sleep 2; $t = NotepadText $n; if ($t -and $t.Trim() -ne "Ditado:") { break } }
+  Say "Notepad now has: $t"; Shot "$tag-ditado"; Modules "stt"; Report; History
+  Say "microphone consent:"; Get-ChildItem HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone -Recurse | ForEach-Object { "      $($_.PSChildName) = $($_.GetValue('Value')) used $($_.GetValue('LastUsedTimeStart'))" } | Out-Host
+}
+function TryStartup {
+  Head "StartupTask"
+  Inside @'
+[void][Windows.ApplicationModel.StartupTask,Windows.ApplicationModel,ContentType=WindowsRuntime]
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$m=([System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq "IAsyncOperation`1"})[0]
+function W($o,$t){ $k=$m.MakeGenericMethod($t).Invoke($null,@($o)); [void]$k.Wait(15000); $k.Result }
+$t=W ([Windows.ApplicationModel.StartupTask]::GetAsync("audieLogin")) ([Windows.ApplicationModel.StartupTask])
+"before: $($t.State)"
+"asked: $(W ($t.RequestEnableAsync()) ([Windows.ApplicationModel.StartupTaskState]))"
+"after: $($t.State)"
+'@
+  Get-ChildItem "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$pfn" -EA SilentlyContinue | ForEach-Object { "      $($_.PSChildName): $(($_.Property | ForEach-Object { "$_=" + $_ }) -join ', ')"; $k = $_; $_.Property | ForEach-Object { "         $_ = $($k.GetValue($_))" } } | Out-Host
+}
+function RemoveMsix { Head "remove the MSIX"; StopApp; Get-AppxPackage $NAME | Remove-AppxPackage; Start-Sleep 5; Say "left: $(@(Get-AppxPackage $NAME).Count); Packages folder there: $(Test-Path "$env:LOCALAPPDATA\Packages\$pfn")" }
+
+Get-CimInstance Win32_OperatingSystem | ForEach-Object { Say "$($_.Caption) $($_.Version) $($_.OSArchitecture)" }
+Say "UAC EnableLUA $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
+setx WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--force-renderer-accessibility" | Out-Null; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--force-renderer-accessibility"
+Set-WinUserLanguageList pt-BR -Force; Set-Culture pt-BR; Set-WinHomeLocation 32
+if ($Scene -eq "limpo") { $t = Get-Date; Install-Language pt-BR -CopyToSettings -EA SilentlyContinue | Out-Null; Set-WinUILanguageOverride pt-BR; Set-ItemProperty "HKCU:\Control Panel\Desktop" PreferredUILanguages @("pt-BR") -Type MultiString; Say "language pack: $([int]((Get-Date)-$t).TotalSeconds) s" }
+Stop-Process -Name explorer -Force -EA SilentlyContinue; Start-Sleep 5; if (-not (Get-Process explorer -EA SilentlyContinue)) { Start-Process explorer }; Start-Sleep 8; [W]::HideConsoles()
+Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp -EA SilentlyContinue | Stop-Process -Force
+$setup = (Get-ChildItem pkg/*setup.exe).FullName
+
+switch ($Scene) {
+  "migra" {
+    Head "a normal install, used before"
+    InstallNormal $setup; Settings (Json "downloads" "true" "false" "true")
+    Start-Process "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 15; Report
+    Click "^Baixar" | Out-Null; WaitModel "canora-portuguese"; Shot "0-normal"; StopApp
+    Settings (Json "finished" "true" "false" "true"); Start-Process "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Report; TryRead "0-normal"; RunKey "normal app"; Tree "after the normal app"
+    Pack $NORMAL "1.6.1.0"; InstallMsix
+    Head "open the MSIX with the normal one running"; OpenMsix 10; StopApp
+    Head "open the MSIX alone"; OpenMsix; Screen; Shot "1-msix"; RunKey "after the MSIX"
+    TryRead "2-msix"
+    Head "download inside the package"; StopApp; Settings (Json "downloads" "false" "true" "true"); OpenMsix 12; Click "^Baixar" | Out-Null; WaitModel "parakeet-ultra"; StopApp
+    Settings (Json "finished"); OpenMsix 10; TryDictate "3-msix"; Tree "after the MSIX"; RunKey "launchAtLogin turned off in the MSIX"
+    Head "back to the normal app"; StopApp; Start-Process "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Report; Click "^Hist" | Out-Null; Start-Sleep 3; Screen; Shot "4-volta-normal"; StopApp
+    RemoveMsix; Tree "after removing the MSIX"
+  }
+  { $_ -in "limpo", "livre" } {
+    InstallNormal $setup; Pack $NORMAL "1.6.1.0" -Free:($Scene -eq "livre")
+    $u = Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait -PassThru; Start-Sleep 5; Say "normal app there: $(Test-Path "$NORMAL\fazer-ai-audie.exe")"
+    InstallMsix; Head "first opening"; OpenMsix; Screen; Shot "1-primeira"; Tree "first opening"
+    StopApp; Settings (Json "downloads" "true" "true" "true"); OpenMsix 12; Click "^Baixar" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; Shot "2-baixados"; StopApp
+    Settings (Json "finished" "true" "true" "true"); OpenMsix; RunKey "launchAtLogin on"
+    TryRead "3"; TryDictate "4"
+    Start-Process "shell:AppsFolder\$pfn!audie"; Start-Sleep 5; Click "^Sobre" | Out-Null; Start-Sleep 2; Click "^Procurar agora" | Out-Null; Start-Sleep 8; Screen; Shot "5-sobre"
+    Click "^Abrir|licen" 5 | Out-Null; Start-Sleep 5; Shot "6-abrir"
+    TryStartup
+    Head "start the program by its path, as Run does"; StopApp
+    try { Start-Process "$where\fazer-ai-audie.exe" -ArgumentList "--hidden" -ErrorAction Stop } catch { Say "refused: $_" }; Start-Sleep 12; Report
+    Head "write in the folder of the package"; try { [IO.File]::WriteAllText("$where\x.txt", "x"); Say "written" } catch { Say "refused: $($_.Exception.InnerException.Message)" }
+    Tree "all used"; Logs; RemoveMsix; Tree "after removing the MSIX"; RunKey "after removing"
+  }
+  "atualiza" {
+    InstallNormal (Get-ChildItem old/*setup.exe).FullName; Pack $NORMAL "1.5.1.0"
+    Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait; Start-Sleep 5; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue
+    InstallMsix; Settings (Json "finished"); OpenMsix 25; Shot "1-antes"
+    Click "^(Sobre|About)" 60 | Out-Null; Start-Sleep 5; Screen; Shot "2-sobre"
+    Click "^(Instalar e reabrir|Install and reopen)" 60 | Out-Null
+    foreach ($i in 1..12) { Start-Sleep 5; Report }; Shot "3-depois"; Screen
+    Say "package version: $((Get-AppxPackage $NAME).Version)"
+    Say "normal copy outside: $(Test-Path "$NORMAL\fazer-ai-audie.exe") $((Get-Item "$NORMAL\fazer-ai-audie.exe" -EA SilentlyContinue).VersionInfo.FileVersion)"
+    Say "normal copy inside the package's own folder: $(Test-Path "$(Cache)\Local\fazer.ai audie\fazer-ai-audie.exe")"
+    Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA SilentlyContinue | Where-Object DisplayName -like "*audie*" | ForEach-Object { Say "uninstall entry outside: $($_.DisplayName) $($_.DisplayVersion)" }
+    Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$(Cache)\Roaming" -Recurse -Filter *.lnk -EA SilentlyContinue | Where-Object Name -match audie | ForEach-Object { Say "shortcut $($_.FullName)" }
+    StopApp; OpenMsix 15; Tree "end"; Logs
+  }
+  "wack" {
+    InstallNormal $setup; Pack $NORMAL "1.6.1.0"; Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait
+    $k = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe" -EA SilentlyContinue; Say "appcert: $($k.FullName) $($k.VersionInfo.FileVersion)"
+    if ($k) { & $k.FullName reset | Out-Host; $p = Start-Process $k.FullName -ArgumentList "test -appxpackagepath `"$msix`" -reportoutputpath `"$out\wack.xml`"" -PassThru -NoNewWindow -RedirectStandardOutput "$out\appcert.txt"; if (-not $p.WaitForExit(2100000)) { Say "appcert did not end"; Shot "wack"; Stop-Process -Id $p.Id -Force }; Say "appcert ended with $($p.ExitCode)"; Get-Content "$out\appcert.txt" | Select-Object -Last 40 | Out-Host
+      if (Test-Path "$out\wack.xml") { $x = [xml](Get-Content "$out\wack.xml"); Say "overall: $($x.REPORT.OVERALL_RESULT)"; $x.SelectNodes("//TEST") | ForEach-Object { "      $($_.RESULT.InnerText) | $($_.NAME) | optional $($_.OPTIONAL) | $((@($_.MESSAGES.MESSAGE.TEXT) | Select-Object -First 6) -join ' / ')" } | Out-Host } }
+  }
+}
+if ($Scene -in "migra") { Logs }
+Stop-Transcript | Out-Null; exit 0
