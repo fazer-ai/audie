@@ -161,3 +161,15 @@ fn the_ui_hears_only_about_changes() {
     let first = rig.snapshots.recv_timeout(PATIENCE).expect("a snapshot");
     assert_eq!(first.permissions, allowed);
 }
+
+#[test]
+fn the_same_notice_again_is_news() {
+    let rig = rig();
+    let reporter = rig.coordinator.handle().reporter();
+    let refuse = || reporter.notice("dictation_off", AppError::new("intel_on_apple"));
+    refuse();
+    rig.wait_for(|s| s.notice.is_some());
+    refuse();
+    rig.wait_for(|s| s.notice.is_none());
+    rig.wait_for(|s| s.notice.is_some());
+}
