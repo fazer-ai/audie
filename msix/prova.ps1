@@ -16,7 +16,7 @@ public static class W {
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p,IntPtr a,string c,string t);
- public static void HideConsoles(){ IntPtr h=IntPtr.Zero; while((h=FindWindowExW(IntPtr.Zero,h,"ConsoleWindowClass",null))!=IntPtr.Zero) ShowWindow(h,0); }
+ public static void HideConsoles(){ IntPtr h=IntPtr.Zero; while((h=FindWindowExW(IntPtr.Zero,h,"ConsoleWindowClass",null))!=IntPtr.Zero) ShowWindow(h,0); while((h=FindWindowExW(IntPtr.Zero,h,"CASCADIA_HOSTING_WINDOW_CLASS",null))!=IntPtr.Zero) ShowWindow(h,6); }
  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a,bool i,uint p);
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern int GetPackageFullName(IntPtr h,ref uint n,StringBuilder s);
@@ -72,11 +72,17 @@ function Json($step, $read = "true", $dict = "true", $login = "false") { '{"vers
 function History {
   $t = "$env:RUNNER_TEMP\db$(Get-Random)"; New-Item -ItemType Directory $t | Out-Null
   $dirs = @($ROAM); if (Cache) { $dirs += "$(Cache)\Roaming\$APP" }
-  foreach ($d in $dirs) { Get-ChildItem $d -Filter "*.db*" -EA SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $t -Force; Say "database file $($_.FullName) $($_.Length)" } }
-  [IO.File]::WriteAllText("$t\q.py", "import sqlite3,sys,glob`nsys.stdout.reconfigure(encoding='utf-8')`nfor f in glob.glob(sys.argv[1]+'/*.db'):`n  c=sqlite3.connect(f)`n  try:`n    for r in c.execute('select id,kind,language,voice,duration_ms,audio_file,text from entry'): print('ENTRY',r)`n  except Exception as e: print(f,e)`n")
+  foreach ($d in $dirs) { Get-ChildItem $d -Filter "history.sqlite3*" -EA SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $t -Force; Say "database file $($_.FullName) $($_.Length)" } }
+  [IO.File]::WriteAllText("$t\q.py", "import sqlite3,sys,glob`nsys.stdout.reconfigure(encoding='utf-8')`nfor f in glob.glob(sys.argv[1]+'/*.sqlite3'):`n  c=sqlite3.connect(f)`n  try:`n    for r in c.execute('select id,kind,language,voice,duration_ms,audio_file,text from entry'): print('ENTRY',r)`n  except Exception as e: print(f,e)`n")
   [Console]::OutputEncoding = [Text.Encoding]::UTF8; python -I "$t\q.py" $t | Out-Host
 }
 function Logs { Head "log of the app"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$APP\logs") { if ($d -and (Test-Path $d)) { Get-ChildItem $d | ForEach-Object { Say $_.FullName; Get-Content $_.FullName -Encoding UTF8 | Out-Host; Copy-Item $_.FullName "$out\app-$(Get-Random -Max 999)-$($_.Name)" } } } }
+# As a person does it: without the powers of an administrator, which the machine of the CI has.
+function User($exe, $arguments) {
+  $n = "u$(Get-Random)"; $a = if ($arguments) { New-ScheduledTaskAction -Execute $exe -Argument $arguments } else { New-ScheduledTaskAction -Execute $exe }
+  Register-ScheduledTask -TaskName $n -Action $a -Principal (New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -ExecutionTimeLimit 0) | Out-Null
+  Start-ScheduledTask $n
+}
 function InstallNormal($exe) { $p = Start-Process $exe -ArgumentList /S -Wait -PassThru; Say "setup ended with $($p.ExitCode)"; Get-ChildItem $NORMAL | ForEach-Object { "      $($_.Name) $($_.Length)" } | Out-Host }
 function KitTool($n) { $k = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"; $a = $env:ARCH; $f = Get-ChildItem "$k\10.*\$a\$n", "$k\10.*\x64\$n" -EA SilentlyContinue | Sort-Object { $_.FullName -match "\\$a\\" }, FullName | Select-Object -Last 1; $f.FullName }
 function Pack($from, $version, [switch]$Free) {
@@ -103,16 +109,16 @@ function Pack($from, $version, [switch]$Free) {
   [IO.File]::WriteAllText("$l\AppxManifest.xml", $m); if (-not $Free) { [IO.File]::WriteAllText("$out\AppxManifest.xml", $m) }
   $f = "$root\audie-$version.msix"
   & (KitTool makeappx.exe) pack /o /d $l /p $f 2>&1 | Select-Object -Last 4 | Out-Host
-  if (-not $script:cert) { $script:cert = New-SelfSignedCertificate -Type Custom -Subject "CN=audie-prova" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate $script:cert "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null } }
+  if (-not $script:cert) { $script:cert = New-SelfSignedCertificate -Type Custom -Subject "CN=audie-prova" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $script:cert -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null } }
   & (KitTool signtool.exe) sign /fd SHA256 /sha1 $script:cert.Thumbprint $f 2>&1 | Out-Host
   Say "$f $([math]::Round((Get-Item $f).Length/1MB,1)) MB"; $script:msix = $f
 }
 function InstallMsix { Head "install the MSIX"; try { Add-AppxPackage $script:msix -ErrorAction Stop } catch { Say "FAILED: $_" }; $k = Get-AppxPackage $NAME; $script:pfn = $k.PackageFamilyName; $script:where = $k.InstallLocation; Say "$($k.PackageFullName) in $($k.InstallLocation), status $($k.Status), signature $($k.SignatureKind)" }
-function OpenMsix($secs = 20) { Start-Process "shell:AppsFolder\$($script:pfn)!audie"; Start-Sleep $secs; $a = Apps; Say "alive after $secs s: $(@($a).Count)"; Report; Say "WebView2: $(@(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'fazer|ai\.fazer' }).Count) processes, folder $((Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'user-data-dir="?([^"]*fazer[^"]*?)"? ' } | Select-Object -First 1 | ForEach-Object { $matches[1] }))" }
+function OpenMsix($secs = 20) { User "explorer.exe" "shell:AppsFolder\$($script:pfn)!audie"; Start-Sleep $secs; $a = Apps; Say "alive after $secs s: $(@($a).Count)"; Report; Say "WebView2: $(@(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'fazer|ai\.fazer' }).Count) processes, folder $((Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'user-data-dir="?([^"]*fazer[^"]*?)"? ' } | Select-Object -First 1 | ForEach-Object { $matches[1] }))" }
 function Inside($code) { $f = "$env:RUNNER_TEMP\in$(Get-Random).ps1"; $r = "$f.txt"; [IO.File]::WriteAllText($f, "& { $code } *>&1 | Out-File -Encoding utf8 '$r'"); Invoke-CommandInDesktopPackage -PackageFamilyName $script:pfn -AppId audie -Command powershell.exe -Args "-NoProfile -ExecutionPolicy Bypass -File $f" -PreventBreakaway; for ($i = 0; $i -lt 40 -and -not (Test-Path $r); $i++) { Start-Sleep 1 }; Start-Sleep 4; if (Test-Path $r) { Get-Content $r -Encoding UTF8 | Where-Object { $_ } | ForEach-Object { "      in the package: $_" } | Out-Host } else { Say "nothing came from inside" } }
 function RunKey($t) { Say "Run ($t), seen from outside:"; $k = Get-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Run; $k.Property | ForEach-Object { "      $_ = $($k.GetValue($_))" } | Out-Host; if ($script:pfn -and (Get-AppxPackage $NAME)) { Inside 'reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run' } }
 function WaitModel($id, $secs = 600) { $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt $secs) { $at = Where-Is "speech-models\$id"; if ($at) { Say "model $id installed in $at after $([int]((Get-Date)-$t).TotalSeconds) s"; return }; Start-Sleep 3 }; Say "model $id DID NOT ARRIVE"; Screen; Shot "sem-$id" }
-function Notepad($text) { $f = "$env:USERPROFILE\Documents\nota-$(Get-Random -Max 9999).txt"; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, $text, (New-Object Text.UTF8Encoding $true)); Get-Process notepad -EA SilentlyContinue | Stop-Process -Force; Start-Process notepad.exe $f; Start-Sleep 6; [W]::HideConsoles(); $n = Get-Process notepad | Where-Object MainWindowHandle | Select-Object -First 1; Keys 0x12 20; [W]::SetForegroundWindow($n.MainWindowHandle) | Out-Null; Start-Sleep 1; Keys 0x1B; Say "in front: $(Front), notepad $([W]::Level($n.Id))"; $n }
+function Notepad($text) { $f = "$env:USERPROFILE\Documents\nota-$(Get-Random -Max 9999).txt"; New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, $text, (New-Object Text.UTF8Encoding $true)); Get-Process notepad -EA SilentlyContinue | Stop-Process -Force; User "notepad.exe" $f; Start-Sleep 6; [W]::HideConsoles(); $n = Get-Process notepad | Where-Object MainWindowHandle | Select-Object -First 1; Keys 0x12 20; [W]::SetForegroundWindow($n.MainWindowHandle) | Out-Null; Start-Sleep 1; Keys 0x1B; Say "in front: $(Front), notepad $([W]::Level($n.Id))"; $n }
 function NotepadText($n) { $w = [Windows.Automation.AutomationElement]::FromHandle($n.MainWindowHandle); foreach ($t in [Windows.Automation.ControlType]::Document, [Windows.Automation.ControlType]::Edit) { $e = $w.FindFirst("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), $t)); if ($e) { $p = $null; if ($e.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$p)) { return $p.DocumentRange.GetText(-1) }; if ($e.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { return $p.Current.Value } } } }
 function TryRead($tag) {
   Head "read the selection of Notepad with the shortcut ($tag)"
@@ -158,7 +164,8 @@ Say "UAC EnableLUA $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentV
 setx WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--force-renderer-accessibility" | Out-Null; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--force-renderer-accessibility"
 Set-WinUserLanguageList pt-BR -Force; Set-Culture pt-BR; Set-WinHomeLocation 32
 if ($Scene -eq "limpo") { $t = Get-Date; Install-Language pt-BR -CopyToSettings -EA SilentlyContinue | Out-Null; Set-WinUILanguageOverride pt-BR; Set-ItemProperty "HKCU:\Control Panel\Desktop" PreferredUILanguages @("pt-BR") -Type MultiString; Say "language pack: $([int]((Get-Date)-$t).TotalSeconds) s" }
-Stop-Process -Name explorer -Force -EA SilentlyContinue; Start-Sleep 5; if (-not (Get-Process explorer -EA SilentlyContinue)) { Start-Process explorer }; Start-Sleep 8; [W]::HideConsoles()
+Stop-Process -Name explorer -Force -EA SilentlyContinue; Start-Sleep 5; Get-Process explorer -EA SilentlyContinue | Stop-Process -Force; User "explorer.exe"; Start-Sleep 10; Get-Process explorer | ForEach-Object { Say "explorer $([W]::Level($_.Id))" }
+New-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -Force -EA SilentlyContinue | Out-Null; [W]::HideConsoles()
 Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp -EA SilentlyContinue | Stop-Process -Force
 $setup = (Get-ChildItem pkg/*setup.exe).FullName
 
@@ -166,16 +173,16 @@ switch ($Scene) {
   "migra" {
     Head "a normal install, used before"
     InstallNormal $setup; Settings (Json "downloads" "true" "false" "true")
-    Start-Process "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 15; Report
+    User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 15; Report
     Click "^Baixar" | Out-Null; WaitModel "canora-portuguese"; Shot "0-normal"; StopApp
-    Settings (Json "finished" "true" "false" "true"); Start-Process "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Report; TryRead "0-normal"; RunKey "normal app"; Tree "after the normal app"
+    Settings (Json "finished" "true" "false" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Report; TryRead "0-normal"; RunKey "normal app"; Tree "after the normal app"
     Pack $NORMAL "1.6.1.0"; InstallMsix
     Head "open the MSIX with the normal one running"; OpenMsix 10; StopApp
     Head "open the MSIX alone"; OpenMsix; Screen; Shot "1-msix"; RunKey "after the MSIX"
     TryRead "2-msix"
     Head "download inside the package"; StopApp; Settings (Json "downloads" "false" "true" "true"); OpenMsix 12; Click "^Baixar" | Out-Null; WaitModel "parakeet-ultra"; StopApp
     Settings (Json "finished"); OpenMsix 10; TryDictate "3-msix"; Tree "after the MSIX"; RunKey "launchAtLogin turned off in the MSIX"
-    Head "back to the normal app"; StopApp; Start-Process "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Report; Click "^Hist" | Out-Null; Start-Sleep 3; Screen; Shot "4-volta-normal"; StopApp
+    Head "back to the normal app"; StopApp; User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Report; Click "^Hist" | Out-Null; Start-Sleep 3; Screen; Shot "4-volta-normal"; StopApp
     RemoveMsix; Tree "after removing the MSIX"
   }
   { $_ -in "limpo", "livre" } {
@@ -185,11 +192,11 @@ switch ($Scene) {
     StopApp; Settings (Json "downloads" "true" "true" "true"); OpenMsix 12; Click "^Baixar" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; Shot "2-baixados"; StopApp
     Settings (Json "finished" "true" "true" "true"); OpenMsix; RunKey "launchAtLogin on"
     TryRead "3"; TryDictate "4"
-    Start-Process "shell:AppsFolder\$pfn!audie"; Start-Sleep 5; Click "^Sobre" | Out-Null; Start-Sleep 2; Click "^Procurar agora" | Out-Null; Start-Sleep 8; Screen; Shot "5-sobre"
+    User "explorer.exe" "shell:AppsFolder\$($pfn)!audie"; Start-Sleep 5; Click "^Sobre" | Out-Null; Start-Sleep 2; Click "^Procurar agora" | Out-Null; Start-Sleep 8; Screen; Shot "5-sobre"
     Click "^Abrir|licen" 5 | Out-Null; Start-Sleep 5; Shot "6-abrir"
     TryStartup
     Head "start the program by its path, as Run does"; StopApp
-    try { Start-Process "$where\fazer-ai-audie.exe" -ArgumentList "--hidden" -ErrorAction Stop } catch { Say "refused: $_" }; Start-Sleep 12; Report
+    User "$where\fazer-ai-audie.exe" "--hidden"; Start-Sleep 12; Report
     Head "write in the folder of the package"; try { [IO.File]::WriteAllText("$where\x.txt", "x"); Say "written" } catch { Say "refused: $($_.Exception.InnerException.Message)" }
     Tree "all used"; Logs; RemoveMsix; Tree "after removing the MSIX"; RunKey "after removing"
   }
@@ -211,7 +218,7 @@ switch ($Scene) {
     InstallNormal $setup; Pack $NORMAL "1.6.1.0"; Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait
     $k = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe" -EA SilentlyContinue; Say "appcert: $($k.FullName) $($k.VersionInfo.FileVersion)"
     if ($k) { & $k.FullName reset | Out-Host; $p = Start-Process $k.FullName -ArgumentList "test -appxpackagepath `"$msix`" -reportoutputpath `"$out\wack.xml`"" -PassThru -NoNewWindow -RedirectStandardOutput "$out\appcert.txt"; if (-not $p.WaitForExit(2100000)) { Say "appcert did not end"; Shot "wack"; Stop-Process -Id $p.Id -Force }; Say "appcert ended with $($p.ExitCode)"; Get-Content "$out\appcert.txt" | Select-Object -Last 40 | Out-Host
-      if (Test-Path "$out\wack.xml") { $x = [xml](Get-Content "$out\wack.xml"); Say "overall: $($x.REPORT.OVERALL_RESULT)"; $x.SelectNodes("//TEST") | ForEach-Object { "      $($_.RESULT.InnerText) | $($_.NAME) | optional $($_.OPTIONAL) | $((@($_.MESSAGES.MESSAGE.TEXT) | Select-Object -First 6) -join ' / ')" } | Out-Host } }
+      if (Test-Path "$out\wack.xml") { $x = [xml](Get-Content "$out\wack.xml"); Say "overall: $($x.REPORT.OVERALL_RESULT)"; $x.SelectNodes("//TEST") | ForEach-Object { "      $($_.RESULT.InnerText) | $($_.NAME) | optional $($_.OPTIONAL) | $((@($_.MESSAGES.MESSAGE.TEXT) | Select-Object -First 80) -join ' / ')" } | Out-Host } }
   }
 }
 if ($Scene -in "migra") { Logs }
