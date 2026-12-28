@@ -14,11 +14,14 @@ import {
   type ModelState_Serialize as ModelState,
   type Notice_Serialize as Notice,
   type OnboardingStep,
+  type ProCard,
   type SettingsDocument_Serialize as SettingsDocument,
   type Topic,
   type UpdateState_Serialize as UpdateState,
   type Voice_Serialize as Voice,
 } from "@/desktop/bindings.gen";
+
+export const PRO_CARD = "mock:proCard";
 
 // The Rust side for a page opened in a browser: enough to work on a screen without building the app.
 // `step` is where the first steps are.
@@ -27,6 +30,7 @@ export function installMock(
   notice: Notice | null = null,
   highlightProblem: string | null = null,
   intelOnApple = false,
+  proCard: ProCard = "new",
 ) {
   let document: SettingsDocument = {
     revision: 0,
@@ -77,6 +81,7 @@ export function installMock(
       },
       history: { keep: "month", keepAudio: true },
       onboarding: { step, reading: true, dictation: true },
+      proCard,
     },
   };
   const status: AppStatus = {
@@ -160,6 +165,8 @@ export function installMock(
         case "settings_save": {
           const next = (args as { document: SettingsDocument }).document;
           document = { ...next, revision: document.revision + 1 };
+          // A reload is the next opening of the window.
+          sessionStorage.setItem(PRO_CARD, next.settings.proCard);
           return document;
         }
         case "status_get":

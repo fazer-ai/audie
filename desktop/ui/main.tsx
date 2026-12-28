@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { ToastProvider } from "@/client/components/Toast";
 import { DensityProvider } from "@/client/contexts/DensityContext";
 import { ThemeProvider } from "@/client/contexts/ThemeContext";
-import type { OnboardingStep } from "@/desktop/bindings.gen";
+import type { OnboardingStep, ProCard } from "@/desktop/bindings.gen";
 import { App } from "./App";
 import { BackendProvider } from "./lib/backend";
 import "./lib/i18n";
@@ -16,7 +16,7 @@ async function start() {
     process.env.NODE_ENV !== "production" &&
     !("__TAURI_INTERNALS__" in window)
   ) {
-    const { installMock } = await import("./lib/mock");
+    const { installMock, PRO_CARD } = await import("./lib/mock");
     // `#tryReading` opens on that step, `#error` with something that went wrong (`#error=offline` with
     // that code) and `#intel` as the version for Intel on an Apple chip.
     const hash = location.hash.slice(1);
@@ -27,7 +27,14 @@ async function start() {
     } else if (kind === "intel") {
       installMock("welcome", null, null, true);
     } else {
-      installMock((hash as OnboardingStep) || undefined);
+      const proCard = sessionStorage.getItem(PRO_CARD) as ProCard | null;
+      installMock(
+        (hash as OnboardingStep) || undefined,
+        null,
+        null,
+        false,
+        proCard ?? undefined,
+      );
     }
   }
   const element = document.getElementById("root");

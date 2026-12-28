@@ -5,6 +5,8 @@
     reason = "a test stops at the first surprise"
 )]
 
+use audie_contract::ProCard;
+
 use super::*;
 
 fn file() -> (tempfile::TempDir, PathBuf) {
@@ -148,4 +150,17 @@ fn a_failed_write_changes_nothing() {
             settings: Settings::default()
         }
     );
+}
+
+#[test]
+fn a_closed_card_stays_closed_and_a_file_from_before_it_starts_new() {
+    let (_folder, path) = file();
+    put(&path, "{\"reading\": {\"speed\": 200}}");
+    let store = SettingsStore::open(path.clone());
+    assert_eq!(store.current().settings.pro_card, ProCard::New);
+    store.update(|s| s.pro_card = ProCard::Closed).unwrap();
+
+    let again = SettingsStore::open(path);
+    assert_eq!(again.current().settings.pro_card, ProCard::Closed);
+    assert_eq!(again.current().settings.reading.speed, 200);
 }
