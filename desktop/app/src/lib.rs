@@ -16,6 +16,8 @@ mod keys;
 mod language;
 mod logging;
 mod login;
+#[cfg(target_os = "macos")]
+mod menu_bar;
 mod models;
 mod native_text;
 mod old_version;
@@ -56,6 +58,8 @@ pub fn main() -> ExitCode {
 fn run() -> tauri::Result<()> {
     let specta = bindings::builder();
     let app = tauri::Builder::default()
+        // `menu_bar` has one in the language of the app.
+        .enable_macos_default_menu(false)
         // First, so a second copy hands over its request and leaves before touching anything.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             cli::from_another_copy(app, args);
@@ -73,6 +77,8 @@ fn run() -> tauri::Result<()> {
             updates::start(app.handle());
             feedback::start(app.handle());
             tray::create(app.handle())?;
+            #[cfg(target_os = "macos")]
+            menu_bar::apply(app.handle());
             shortcuts::start(app.handle())?;
             shortcuts::apply(app.handle());
             permissions::refresh(app.handle());

@@ -18,6 +18,8 @@ Beside them go a `.sig` for each file of the last column, `latest.json`, the sou
 
 `bun desktop/scripts/release/build.ts --no-sign` makes and checks every package of the system it runs on, in `desktop/target/packaging/release`. It builds eSpeak NG, gathers the licenses, runs Tauri with `desktop/app/tauri.release.conf.json`, gives each file its public name, and opens each one to check it. Without `--no-sign` it needs the key of the updates in `TAURI_SIGNING_PRIVATE_KEY`, and stops right away when it is not there.
 
+On macOS, Finder draws the window of the `.dmg` while the image is made, so the build opens it for a moment. `macos/dmg-background.tiff` holds the picture in both densities. To change it, edit the `.svg`, export it as 660x400 and as 1320x800, and join the two with `tiffutil -cathidpicheck`. `macos/en.lproj` and `macos/pt.lproj` have the text of the microphone question.
+
 `bun desktop/scripts/tauri.ts build` alone makes the development app, with another name and identifier, which installs beside the real one.
 
 What each system needs, besides Bun and rustup:

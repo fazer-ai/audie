@@ -1,0 +1,2 @@
+/* macOS reads this in its own language, not in the one chosen in the app. */
+"NSMicrophoneUsageDescription" = "O fazer.ai audie só ouve enquanto você dita, e transforma a sua fala em texto neste computador.";

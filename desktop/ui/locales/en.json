@@ -317,6 +317,28 @@
       "title": "This Mac needs another version of audie",
       "why": "This is the version for Macs with an Intel processor, and this Mac has an Apple chip. Dictation does not work this way."
     },
+    "menu": {
+      "about": "About fazer.ai audie",
+      "closeWindow": "Close Window",
+      "copy": "Copy",
+      "cut": "Cut",
+      "edit": "Edit",
+      "file": "File",
+      "fullScreen": "Enter Full Screen",
+      "help": "Help",
+      "hide": "Hide fazer.ai audie",
+      "hideOthers": "Hide Others",
+      "minimize": "Minimize",
+      "paste": "Paste",
+      "quit": "Quit fazer.ai audie",
+      "redo": "Redo",
+      "selectAll": "Select All",
+      "services": "Services",
+      "undo": "Undo",
+      "view": "View",
+      "window": "Window",
+      "zoom": "Zoom"
+    },
     "models": {
       "cancel": "Cancel the download",
       "download": "Download",
@@ -409,7 +431,6 @@
       "tryReadingHint": "It is the same in any app: a page, an email, a document.",
       "voice": "To listen",
       "voiceName": "Voice",
-      "voiceOptional": "The voices of the system already work, and this one sounds more natural.",
       "welcome": "What do you want to do with audie?",
       "welcomeHint": "Choose one or both. The next steps prepare only what you choose."
     },

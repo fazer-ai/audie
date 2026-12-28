@@ -61,6 +61,8 @@ pub(crate) fn settings_save(
     login::apply(&app);
     state.over_apps().apply(&saved.settings);
     tray::refresh(&app);
+    #[cfg(target_os = "macos")]
+    crate::menu_bar::apply(&app);
     state::trim_history(&app);
     announce(&app, Topic::Settings);
     Ok(saved)

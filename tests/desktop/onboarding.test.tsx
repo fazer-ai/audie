@@ -50,13 +50,14 @@ test("the rows of a choice take the whole width of the card", async () => {
   }
 });
 
-test("the speech model starts to download on the way to the next step", async () => {
+test("everything on the list starts to download on the way to the next step", async () => {
   open("downloads");
   await press("Download and continue");
   await title("Let audie work in the other apps");
   await press("Back");
   await screen.findByRole("progressbar", { name: "Parakeet Ultra" });
-  // Nothing else is needed: the voices of the system read.
+  // The voice too, on a computer that already has the voices of the system.
+  await screen.findByRole("progressbar", { name: "Canora Portuguese" });
   await screen.findByRole("button", { name: "Continue" });
 });
 

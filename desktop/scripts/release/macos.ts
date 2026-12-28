@@ -1,5 +1,5 @@
 // What has to be true of the macOS app before it is published.
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ReleaseError, run } from "./system";
 
@@ -35,6 +35,30 @@ export async function checkMacApp(app: string) {
     }
   }
   if (problems.length > 0) throw new ReleaseError(problems.join("\n"));
+}
+
+/** Finder keeps the places of the icons and the picture behind them in these two. The bundler skips
+ * both without a word when it thinks it is on a runner, and the window opens with loose icons. */
+export function checkImageLayout(mounted: string) {
+  for (const file of [".DS_Store", ".background/dmg-background.tiff"]) {
+    if (!existsSync(path.join(mounted, file))) {
+      throw new ReleaseError(`the disk image has no ${file}`);
+    }
+  }
+}
+
+/** macOS asks for the microphone in its own language, with the text of these folders. */
+export async function checkMacLanguages(app: string) {
+  const key = "NSMicrophoneUsageDescription";
+  const texts = await Promise.all(
+    ["en", "pt"].map((language) => {
+      const file = `Contents/Resources/${language}.lproj/InfoPlist.strings`;
+      return run(["plutil", "-extract", key, "raw", path.join(app, file)]);
+    }),
+  );
+  if (new Set(texts).size !== texts.length) {
+    throw new ReleaseError("the microphone question has one language");
+  }
 }
 
 /** The signature closes the whole app, the program of eSpeak NG included. */

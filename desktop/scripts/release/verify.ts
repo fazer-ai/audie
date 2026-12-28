@@ -20,7 +20,9 @@ import {
 } from "./identity";
 import { checkDependencies } from "./linux";
 import {
+  checkImageLayout,
   checkMacApp,
+  checkMacLanguages,
   checkMacSignature,
   checkNotarized,
   plistValue,
@@ -90,6 +92,7 @@ async function open(file: string, signed: boolean) {
       ...["-mountpoint", mounted, file],
     ]);
     try {
+      checkImageLayout(mounted);
       await run(["ditto", path.join(mounted, APP), path.join(OPENED, APP)]);
     } finally {
       await run(["hdiutil", "detach", mounted]);
@@ -123,6 +126,7 @@ async function checkApp(app: string, signed: boolean) {
     throw new ReleaseError(`the app is ${identifier}, and runs ${program}`);
   }
   await checkMacApp(app);
+  await checkMacLanguages(app);
   if (!signed) return;
   await checkMacSignature(app);
   await checkNotarized(app, APPLE_TEAM);

@@ -1,0 +1,2 @@
+/* The same sentence as in desktop/app/Info.plist, for every language that is not Portuguese. */
+"NSMicrophoneUsageDescription" = "fazer.ai audie listens only while you dictate, and turns what you say into text on this computer.";
