@@ -312,7 +312,7 @@
     },
     "intelOnApple": {
       "change": "Download the right version",
-      "how": "When you do, audie closes so you can replace it in Applications.",
+      "how": "When you download it, audie closes so you can replace it in Applications.",
       "keep": "Continue anyway",
       "title": "This Mac needs another version of audie",
       "why": "This is the version for Macs with an Intel processor, and this Mac has an Apple chip. Dictation does not work this way."

@@ -52,7 +52,7 @@ export function IntelOnApple({ onKeep }: { onKeep: () => void }) {
           <p className="text-text-muted text-sm text-balance">
             {t(
               "desktop.intelOnApple.how",
-              "When you do, audie closes so you can replace it in Applications.",
+              "When you download it, audie closes so you can replace it in Applications.",
             )}
           </p>
         </div>
