@@ -22,6 +22,7 @@ import { commands } from "@/desktop/bindings.gen";
 import { Brand } from "./components/Brand";
 import { NoticeBar } from "./components/NoticeBar";
 import { PageHeader } from "./components/PageHeader";
+import { ProCard, useProCard } from "./components/ProCard";
 import { useBackend } from "./lib/backend";
 import { setFeedbackKind } from "./lib/feedbackDraft";
 import { useLive } from "./lib/live";
@@ -47,15 +48,16 @@ export function App() {
   usePreferences();
   const { info, settings } = useBackend();
   const [goesOn, setGoesOn] = useState(false);
+  const hasProCard = useProCard();
   if (info.intelOnApple && !goesOn) {
     return <IntelOnApple onKeep={() => setGoesOn(true)} />;
   }
   const { step } = settings.onboarding;
   if (step !== "finished") return <Onboarding step={step} />;
-  return <Settings />;
+  return <Settings hasProCard={hasProCard} />;
 }
 
-function Settings() {
+function Settings({ hasProCard }: { hasProCard: boolean }) {
   const { t } = useTranslation();
   const { current, canGoBack, canGoForward, move, goTo } = useVisits("reading");
   const isMac = useBackend().info.platform === "macos";
@@ -153,6 +155,7 @@ function Settings() {
               ))}
             </nav>
             <div className="mt-auto flex flex-col">
+              {hasProCard && <ProCard />}
               <SidebarButton
                 label={feedback.label}
                 icon={feedback.icon}

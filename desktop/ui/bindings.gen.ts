@@ -603,6 +603,15 @@ export type Preset = {
 	instructions: string,
 };
 
+/**  The card of the sidebar that tells about audie Pro. It waits for the second opening of the window. */
+export type ProCard = 
+/**  The window was not opened since the first steps. */
+"new" | 
+/**  The next opening shows it. */
+"due" | 
+/**  Closed by the person, for good. */
+"closed";
+
 export type Prompt = {
 	id: string,
 	name: string,
@@ -736,6 +745,7 @@ export type Settings_Deserialize = {
 	assistant?: AssistantSettings_Deserialize,
 	history?: HistorySettings_Deserialize,
 	onboarding?: Onboarding_Deserialize,
+	proCard?: ProCard,
 };
 
 /**  Every field has a default, so a file written by an older version still opens. */
@@ -750,6 +760,7 @@ export type Settings_Serialize = {
 	assistant: AssistantSettings_Serialize,
 	history: HistorySettings_Serialize,
 	onboarding: Onboarding_Serialize,
+	proCard: ProCard,
 };
 
 export type Theme = "system" | "light" | "dark";

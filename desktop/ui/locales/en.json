@@ -436,6 +436,12 @@
       "welcome": "What do you want to do with audie?",
       "welcomeHint": "Choose one or both. The next steps prepare only what you choose."
     },
+    "pro": {
+      "close": "Close",
+      "hint": "Want to know when it’s out?",
+      "join": "Let me know",
+      "title": "audie Pro is on its way"
+    },
     "prompts": {
       "clean": "Clean up",
       "copyOf": "{{name}} (mine)",

@@ -438,6 +438,12 @@
       "welcome": "O que você quer fazer com o audie?",
       "welcomeHint": "Escolha uma opção ou as duas. As próximas etapas preparam só o que você escolher."
     },
+    "pro": {
+      "close": "Fechar",
+      "hint": "Quer saber quando sair?",
+      "join": "Me avise",
+      "title": "Vem aí o audie Pro"
+    },
     "prompts": {
       "clean": "Limpar",
       "copyOf": "{{name}} (meu)",

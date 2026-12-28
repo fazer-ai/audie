@@ -23,7 +23,7 @@ pub use library::{Device, Devices, Model, ModelKind, ModelState, Voice};
 pub use settings::{
     Activation, AssistantSettings, BarPlace, DictationSettings, Effort, Fillers, Highlight,
     HighlightColor, HighlightStyle, HistoryKeep, HistorySettings, Language, Loudness, MAX_SPEED,
-    MAX_WAIT, MIN_SPEED, MIN_WAIT, Onboarding, OnboardingStep, Prompt, Pronunciation,
+    MAX_WAIT, MIN_SPEED, MIN_WAIT, Onboarding, OnboardingStep, ProCard, Prompt, Pronunciation,
     ReadingSettings, Rewrite, SendWith, Settings, SettingsDocument, Theme, Tidy,
 };
 pub use status::{Access, Activity, AppInfo, AppStatus, Notice, Permissions, Topic, Trigger};

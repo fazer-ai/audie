@@ -33,6 +33,21 @@ pub struct Settings {
     pub assistant: AssistantSettings,
     pub history: HistorySettings,
     pub onboarding: Onboarding,
+    pub pro_card: ProCard,
+}
+
+/// The card of the sidebar that tells about audie Pro. It waits for the second opening of the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum ProCard {
+    /// The window was not opened since the first steps.
+    #[default]
+    New,
+    /// The next opening shows it.
+    Due,
+    /// Closed by the person, for good.
+    Closed,
 }
 
 /// The steps that take the person from the first opening to using the app. Kept here because the
@@ -103,6 +118,7 @@ impl Default for Settings {
             assistant: AssistantSettings::default(),
             history: HistorySettings::default(),
             onboarding: Onboarding::default(),
+            pro_card: ProCard::default(),
         }
     }
 }
