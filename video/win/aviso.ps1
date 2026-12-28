@@ -41,6 +41,9 @@ New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\System | Out-Null
 Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\System EnableSmartScreen 1 -Type DWord; Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\System ShellSmartScreenLevel Warn
 Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer SmartScreenEnabled Warn
 New-Item -Force HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE | Out-Null; Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE DisablePrivacyExperience 1 -Type DWord
+# The folder window asks the Linux subsystem for its files, and that opens a console on top of everything.
+$k="HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe"; New-Item -Force $k | Out-Null; Set-ItemProperty $k Debugger "C:\Windows\System32\rundll32.exe"
+$k="HKCU:\Software\Classes\CLSID\{B2B4A4D1-2754-4140-A2EB-9A76D9D7CDC6}"; New-Item -Force $k | Out-Null; Set-ItemProperty $k System.IsPinnedToNameSpaceTree 0 -Type DWord
 $t=Get-Date; Install-Language pt-BR -CopyToSettings | Out-Null; "lang $([int]((Get-Date)-$t).TotalSeconds) s"
 Set-WinUserLanguageList (New-WinUserLanguageList pt-BR) -Force; Set-WinUILanguageOverride -Language pt-BR; Set-Culture pt-BR; Set-WinHomeLocation 32
 Set-ItemProperty "HKCU:\Control Panel\Desktop" PreferredUILanguages @("pt-BR") -Type MultiString
