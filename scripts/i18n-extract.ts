@@ -232,7 +232,7 @@ export async function alignSourceSeeds(
 
 // NOTE: the same word in both languages, on purpose. Anything else that is equal was never translated:
 // the parser writes the English default into pt-BR for a key it lacks.
-const SAME_IN_BOTH = new Set(["fazer.ai audie", "{{speed}}x"]);
+const SAME_IN_BOTH = new Set(["fazer.ai audie", "{{speed}}x", "Zoom"]);
 
 async function untranslatedTexts(staging: string): Promise<string[]> {
   const en = await readIfExists(join(staging, "desktop", "en.json"));
