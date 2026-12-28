@@ -14,19 +14,17 @@ export function DownloadsStep({ steps }: { steps: Steps }) {
   const { t } = useTranslation();
   const { reading, dictation } = useBackend().settings.onboarding;
   const models = useLive("models", commands.modelsList);
-  const voices = useLive("voices", commands.voicesList);
   const { run } = useAction();
-  if (!models || !voices) return null;
+  if (!models) return null;
   const best = (kind: Model["kind"]) =>
     models.find((model) => model.kind === kind && model.recommended);
   const voice = reading ? best("voices") : undefined;
   const speech = dictation ? best("transcription") : undefined;
-  // The voices of the system can read while the better one is not here.
-  const needed = [voices.length === 0 ? voice : undefined, speech].filter(
+  const missing = [voice, speech].filter(
     (model) => model?.state.kind === "available",
   );
   const start = async () => {
-    for (const model of needed) {
+    for (const model of missing) {
       if (model && !(await run(() => commands.modelDownload(model.id)))) return;
     }
     steps.onNext();
@@ -40,7 +38,7 @@ export function DownloadsStep({ steps }: { steps: Steps }) {
         "They run on this computer, also without the internet. You can go on to the next steps while they download.",
       )}
       next={
-        needed.length > 0
+        missing.length > 0
           ? t("desktop.onboarding.downloadAndGo", "Download and continue")
           : undefined
       }
@@ -48,14 +46,6 @@ export function DownloadsStep({ steps }: { steps: Steps }) {
       {(voice || speech) && (
         <SettingsSection
           title={t("desktop.onboarding.toDownload", "To download")}
-          description={
-            voice && voices.length > 0
-              ? t(
-                  "desktop.onboarding.voiceOptional",
-                  "The voices of the system already work, and this one sounds more natural.",
-                )
-              : undefined
-          }
         >
           {voice && (
             <ModelRow

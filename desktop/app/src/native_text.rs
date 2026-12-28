@@ -1,4 +1,4 @@
-//! The words the system draws and not the window: the tray and the bar. They come from the same catalogs as the
+//! The words the system draws and not the window: the tray, the menu at the top and the bar. They come from the same catalogs as the
 //! window's, so there is one place to translate.
 
 use audie_contract::{Language, Notice};
@@ -46,6 +46,84 @@ impl Text {
     }
 }
 
+/// The menu at the top of the screen, in the words macOS uses for them.
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MenuText {
+    About,
+    CloseWindow,
+    Copy,
+    Cut,
+    Edit,
+    File,
+    FullScreen,
+    Help,
+    Hide,
+    HideOthers,
+    Minimize,
+    Paste,
+    Quit,
+    Redo,
+    SelectAll,
+    Services,
+    Undo,
+    View,
+    Window,
+    Zoom,
+}
+
+#[cfg(target_os = "macos")]
+impl MenuText {
+    #[cfg(test)]
+    const ALL: [Self; 20] = [
+        Self::About,
+        Self::CloseWindow,
+        Self::Copy,
+        Self::Cut,
+        Self::Edit,
+        Self::File,
+        Self::FullScreen,
+        Self::Help,
+        Self::Hide,
+        Self::HideOthers,
+        Self::Minimize,
+        Self::Paste,
+        Self::Quit,
+        Self::Redo,
+        Self::SelectAll,
+        Self::Services,
+        Self::Undo,
+        Self::View,
+        Self::Window,
+        Self::Zoom,
+    ];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::About => "about",
+            Self::CloseWindow => "closeWindow",
+            Self::Copy => "copy",
+            Self::Cut => "cut",
+            Self::Edit => "edit",
+            Self::File => "file",
+            Self::FullScreen => "fullScreen",
+            Self::Help => "help",
+            Self::Hide => "hide",
+            Self::HideOthers => "hideOthers",
+            Self::Minimize => "minimize",
+            Self::Paste => "paste",
+            Self::Quit => "quit",
+            Self::Redo => "redo",
+            Self::SelectAll => "selectAll",
+            Self::Services => "services",
+            Self::Undo => "undo",
+            Self::View => "view",
+            Self::Window => "window",
+            Self::Zoom => "zoom",
+        }
+    }
+}
+
 pub(crate) struct NativeText {
     catalog: Value,
 }
@@ -64,6 +142,11 @@ impl NativeText {
 
     pub(crate) fn get(&self, text: Text) -> &str {
         self.at("tray", text.key())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn menu(&self, text: MenuText) -> &str {
+        self.at("menu", text.key())
     }
 
     /// The sentence for something that went wrong. The bar has room for one: the cause, when the
@@ -165,6 +248,10 @@ mod tests {
                     value.as_str().is_some_and(|value| !value.is_empty()),
                     "{text:?} in {language:?}"
                 );
+            }
+            #[cfg(target_os = "macos")]
+            for text in MenuText::ALL {
+                assert_ne!(texts.menu(text), "", "{text:?} in {language:?}");
             }
             #[cfg(target_os = "macos")]
             for line in audie_guide::Line::ALL {

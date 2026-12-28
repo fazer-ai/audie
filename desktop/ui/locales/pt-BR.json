@@ -318,6 +318,28 @@
       "title": "Este Mac precisa de outra versão do audie",
       "why": "Esta é a versão para Macs com processador Intel, e este Mac tem chip Apple. O ditado não funciona deste jeito."
     },
+    "menu": {
+      "about": "Sobre o fazer.ai audie",
+      "closeWindow": "Fechar Janela",
+      "copy": "Copiar",
+      "cut": "Recortar",
+      "edit": "Editar",
+      "file": "Arquivo",
+      "fullScreen": "Entrar em Tela Cheia",
+      "help": "Ajuda",
+      "hide": "Ocultar o fazer.ai audie",
+      "hideOthers": "Ocultar Outros",
+      "minimize": "Minimizar",
+      "paste": "Colar",
+      "quit": "Encerrar o fazer.ai audie",
+      "redo": "Refazer",
+      "selectAll": "Selecionar Tudo",
+      "services": "Serviços",
+      "undo": "Desfazer",
+      "view": "Visualizar",
+      "window": "Janela",
+      "zoom": "Zoom"
+    },
     "models": {
       "cancel": "Cancelar o download",
       "download": "Baixar",
@@ -411,7 +433,6 @@
       "tryReadingHint": "É igual em qualquer app: uma página, um e-mail, um documento.",
       "voice": "Para ouvir",
       "voiceName": "Voz",
-      "voiceOptional": "As vozes do sistema já funcionam, e esta soa mais natural.",
       "welcome": "O que você quer fazer com o audie?",
       "welcomeHint": "Escolha uma opção ou as duas. As próximas etapas preparam só o que você escolher."
     },

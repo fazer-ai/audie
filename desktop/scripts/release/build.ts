@@ -85,6 +85,8 @@ async function build(target: Target, signed: boolean) {
         ...compilerOf(target),
         ...(linux ? toolsEnv(arch) : {}),
         ...intel?.env,
+        // Without it the bundler leaves the window of the disk image without a layout on a runner.
+        TAURI_BUNDLER_DMG_IGNORE_CI: "true",
       },
       show: true,
     },

@@ -1,4 +1,4 @@
-// The texts Rust draws (the tray, the bar, the guide of the permissions of macOS and the screens of Ubuntu), declared here so `bun i18n:extract` keeps them in the catalogs.
+// The texts Rust draws (the tray, the menu at the top, the bar, the guide of the permissions of macOS and the screens of Ubuntu), declared here so `bun i18n:extract` keeps them in the catalogs.
 // Rust reads them from there: desktop/app/src/native_text.rs.
 //
 // t('desktop.tray.copyDictation', 'Copy the last dictation')
@@ -9,6 +9,27 @@
 // t('desktop.tray.resume', 'Resume')
 // t('desktop.tray.stop', 'Stop reading')
 // t('desktop.tray.update', 'A new version is ready')
+//
+// t('desktop.menu.about', 'About fazer.ai audie')
+// t('desktop.menu.closeWindow', 'Close Window')
+// t('desktop.menu.copy', 'Copy')
+// t('desktop.menu.cut', 'Cut')
+// t('desktop.menu.edit', 'Edit')
+// t('desktop.menu.file', 'File')
+// t('desktop.menu.fullScreen', 'Enter Full Screen')
+// t('desktop.menu.help', 'Help')
+// t('desktop.menu.hide', 'Hide fazer.ai audie')
+// t('desktop.menu.hideOthers', 'Hide Others')
+// t('desktop.menu.minimize', 'Minimize')
+// t('desktop.menu.paste', 'Paste')
+// t('desktop.menu.quit', 'Quit fazer.ai audie')
+// t('desktop.menu.redo', 'Redo')
+// t('desktop.menu.selectAll', 'Select All')
+// t('desktop.menu.services', 'Services')
+// t('desktop.menu.undo', 'Undo')
+// t('desktop.menu.view', 'View')
+// t('desktop.menu.window', 'Window')
+// t('desktop.menu.zoom', 'Zoom')
 //
 // t('desktop.bar.copy', 'Copy the text')
 // t('desktop.bar.inserting', 'Typing…')

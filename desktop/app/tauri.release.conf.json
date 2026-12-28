@@ -13,22 +13,54 @@
       "../target/packaging/espeak-ng/": "espeak-ng/",
       "../target/packaging/licenses/": "licenses/"
     },
+    "macOS": {
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "../packaging/macos/en.lproj/InfoPlist.strings",
+        "Resources/pt.lproj/InfoPlist.strings": "../packaging/macos/pt.lproj/InfoPlist.strings"
+      },
+      "dmg": {
+        "background": "../packaging/macos/dmg-background.tiff",
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 190
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 190
+        }
+      }
+    },
     "linux": {
       "deb": {
-        "provides": ["fazer-ai-reader"],
-        "conflicts": ["fazer-ai-reader"],
-        "replaces": ["fazer-ai-reader"]
+        "provides": [
+          "fazer-ai-reader"
+        ],
+        "conflicts": [
+          "fazer-ai-reader"
+        ],
+        "replaces": [
+          "fazer-ai-reader"
+        ]
       }
     },
     "windows": {
-      "wix": { "upgradeCode": "ce9d1f34-e002-5ce7-a0c6-d5597f75438a" },
+      "wix": {
+        "upgradeCode": "ce9d1f34-e002-5ce7-a0c6-d5597f75438a"
+      },
       "nsis": {
         "installerHooks": "../packaging/windows/rename-from-reader.nsh",
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico",
         "headerImage": "../packaging/windows/installer-header.bmp",
         "sidebarImage": "../packaging/windows/installer-sidebar.bmp",
-        "languages": ["English", "PortugueseBR"]
+        "languages": [
+          "English",
+          "PortugueseBR"
+        ]
       }
     }
   }
