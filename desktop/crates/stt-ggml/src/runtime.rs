@@ -83,22 +83,15 @@ impl Runtime {
 }
 
 /// With `vulkan` the engine has a build for each processor, and picks one. Without it there is one
-/// build for all, with what the build turns on where `GGML_NATIVE` is off.
+/// build for all, with what the build turns on where `GGML_NATIVE` is off. The packages for Intel
+/// Macs ask for the same instructions (`desktop/scripts/release/intel.ts`).
 fn is_processor_enough() -> bool {
-    #[cfg(all(
-        target_arch = "x86_64",
-        not(target_os = "macos"),
-        not(feature = "vulkan")
-    ))]
+    #[cfg(all(target_arch = "x86_64", not(feature = "vulkan")))]
     return std::arch::is_x86_feature_detected!("avx2")
         && std::arch::is_x86_feature_detected!("fma")
         && std::arch::is_x86_feature_detected!("f16c")
         && std::arch::is_x86_feature_detected!("bmi2");
-    #[cfg(not(all(
-        target_arch = "x86_64",
-        not(target_os = "macos"),
-        not(feature = "vulkan")
-    )))]
+    #[cfg(not(all(target_arch = "x86_64", not(feature = "vulkan"))))]
     true
 }
 

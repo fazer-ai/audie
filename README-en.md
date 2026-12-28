@@ -99,7 +99,7 @@ On macOS, you can also use the built-in voices without downloading anything.
 
 ## Where it runs
 
-- **macOS 13.4 or later on Apple silicon.** audie requests Accessibility access to read selections and type, and microphone access for dictation.
+- **macOS 13.4 or later on Apple silicon or Intel.** audie requests Accessibility access to read selections and type, and microphone access for dictation.
 - **64-bit Windows 10 and 11.** Dictation uses your GPU via Vulkan when possible and falls back to your CPU.
 - **Ubuntu 24.04 or later with GNOME.** On 24.04, you’ll find the shortcuts in GNOME Settings. Tap to start dictation and tap again to finish. On 26.04, audie disables the bar and word highlighting until XWayland 24.1.11. Earlier 24.1 releases can end your session when either window opens.
 

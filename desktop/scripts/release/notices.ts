@@ -7,6 +7,8 @@ import { cp, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import pinned from "../../packaging/notices/texts.json";
+import intel from "../../packaging/onnxruntime-intel.json";
+import { INTEL_MAC } from "./intel";
 import {
   DESKTOP,
   download,
@@ -61,7 +63,7 @@ export async function writeNotices(target: string) {
       { cwd: DESKTOP },
     ),
   ) as Metadata;
-  checkOnnxRuntime(metadata);
+  if (target !== INTEL_MAC) checkOnnxRuntime(metadata);
 
   await rm(LICENSES, { recursive: true, force: true });
   await mkdir(LICENSES, { recursive: true });
@@ -76,7 +78,7 @@ export async function writeNotices(target: string) {
     `Software inside fazer.ai audie for ${target}, and its licenses.`,
     "eSpeak NG is a program of its own, with its license and source in the folder espeak-ng.",
   ];
-  for (const { title, url, sha256: digest } of pinned.texts) {
+  for (const { title, url, sha256: digest } of textsFor(target)) {
     const kept = path.join(WORK, "downloads", digest);
     await download(url, digest, kept);
     parts.push(section(title, await Bun.file(kept).text()));
@@ -86,6 +88,14 @@ export async function writeNotices(target: string) {
     listing("npm packages", "https://www.npmjs.com", shippedModules(ROOT)),
   );
   await Bun.write(path.join(LICENSES, "THIRD-PARTY.txt"), parts.join("\n\n"));
+}
+
+/** The Intel Macs have an ONNX Runtime of their own, with other notices. */
+export function textsFor(target: string) {
+  const version = target === INTEL_MAC ? intel.version : pinned.onnxRuntime;
+  return pinned.texts.filter(
+    ({ onnxRuntime = version }) => onnxRuntime === version,
+  );
 }
 
 /** What cargo compiles into the app: neither the build scripts nor the macros, which only run while
