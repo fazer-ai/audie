@@ -28,29 +28,43 @@ shot|ax-2
 click|fazer.ai audie|minx=200|maxx=620|miny=60|edge=Ajustes|in=10
 sleep|2
 shot|ax-senha
-mark|senha
-shot|ax-senha-2
-key|s
-sleep|0.12
+mark|usuario (cortar)
+at|424,394
+key|cmd+a
+key|m
+sleep|0.08
 key|a
-sleep|0.12
+sleep|0.08
+key|r
+sleep|0.08
+key|i
+sleep|0.08
 key|n
-sleep|0.12
-key|t
-sleep|0.12
+sleep|0.08
 key|a
-sleep|0.12
+sleep|0.08
+key|tab
 sleep|1
-mark|liberar (cortar)
-key|esc
-sleep|1
+mark|senha
+sleep|0.6
+key|s
+sleep|0.08
+key|a
+sleep|0.08
+key|n
+sleep|0.08
+key|t
+sleep|0.08
+key|a
+sleep|0.08
+sleep|0.6
+click|Modificar Ajustes|in=6
+sleep|9
+shot|ax-4
 mark|esperando os downloads (cortar)
 sh|bash video/espera.sh
-sh|bash video/libera.sh
-wait|Deixe o audie funcionar|in=15
-sleep|2
 mark|permitido
-shot|ax-4
+sleep|1
 ?click|Continuar|in=6
 mark|experimentar-leitura
 wait|Ouça um texto
@@ -69,7 +83,7 @@ mark|experimentar-ditado
 sleep|2
 shot|ditar-1
 mark|aquecer (cortar)
-hold|opt+space|afplay /tmp/frase.aiff
+hold|opt+space|afplay video/fala1.wav
 wait|Isso mesmo|in=110
 sleep|1
 at|878,246
@@ -81,7 +95,7 @@ at|1019,685
 wait|Dite uma frase
 sleep|2
 mark|ditar
-hold|opt+space|afplay /tmp/frase.aiff
+hold|opt+space|afplay video/fala1.wav
 wait|Isso mesmo|in=60
 mark|escreveu
 sleep|3

@@ -21,20 +21,18 @@ shot|bolha
 at|936,186
 sleep|8
 shot|dmg-1
-key|cmd+opt+h
-sleep|2
-shot|dmg-so
 mark|arrastar
 drag|fazer.ai audie|miny=150|dy=-38|to=274,164
 sleep|6
 shot|dmg-2
-at|196,111
-sleep|1
 mark|abrir o app
-sh|open -R "/Applications/fazer.ai audie.app"
+double|Applications|miny=150|maxy=230|dy=-38
 sleep|4
+shot|pasta
+type|fazer
+sleep|2
 shot|aplicativos
-double|fazer.ai audie|miny=100
+double|fazer.ai audie|miny=100|minx=200|maxy=560
 sleep|5
 shot|gatekeeper
 ?click|=Abrir|in=5|miny=300

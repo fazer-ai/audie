@@ -1,7 +1,7 @@
 sleep|1
 at|640,400
 key|cmd+down
-hold|opt+space|afplay /tmp/fala.aiff
+hold|opt+space|afplay video/fala2.wav
 ?wait|roteiro hoje|in=90
 sleep|1
 sh|pkill -x TextEdit; open -a "fazer.ai audie"

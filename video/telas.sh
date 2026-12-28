@@ -4,7 +4,7 @@ G="insert or replace into access (service,client,client_type,auth_value,auth_rea
 sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "$G ('kTCCServiceAccessibility','ai.fazer.reader',0,2,3,1);"
 sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "$G ('kTCCServiceMicrophone','ai.fazer.reader',0,2,3,1);"
 C="$HOME/Library/Application Support/ai.fazer.reader"; mkdir -p "$C"; echo '{"version":1,"language":"pt-BR","onboarding":{"step":"downloads","reading":true,"dictation":true}}' > "$C/settings.json"
-say -v '?' | grep -i pt_; say -v Luciana -r 175 -o /tmp/fala.aiff "Combinado! Eu leio o roteiro hoje à noite e respondo amanhã cedo."
+say -v '?' | grep -i pt_
 open "$(ls -d /Applications/*audie*.app)"; sleep 8
 /tmp/mao video/baixar.txt out $(date +%s)
 cat > /tmp/r.html <<'H'

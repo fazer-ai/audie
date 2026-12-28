@@ -3,7 +3,7 @@ on: { push: { branches: [teste/video] } }
 permissions: { contents: read }
 jobs:
   cena:
-    strategy: { fail-fast: false, matrix: { cena: [instalar, senha, voz] } }
+    strategy: { fail-fast: false, matrix: { cena: [instalar, passos, voz] } }
     runs-on: macos-26
     timeout-minutes: 12
     env: { GH_TOKEN: "${{ github.token }}" }
