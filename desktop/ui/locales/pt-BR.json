@@ -17,6 +17,8 @@
       "open": "Abrir",
       "openSource": "Código aberto",
       "openSourceHint": "Feito a partir do Handy, do Parrot e de outros, sob a licença MIT.",
+      "pro": "Vem aí o audie Pro",
+      "proHint": "O audie que você usa hoje continua grátis. Quer receber um e-mail quando o Pro sair?",
       "source": "Código-fonte",
       "upToDate": "Esta é a versão mais nova.",
       "version": "Versão {{version}}"

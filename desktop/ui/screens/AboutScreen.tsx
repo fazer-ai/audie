@@ -43,6 +43,15 @@ export function AboutScreen() {
             }
           />
         </SettingsRow>
+        <SettingsRow
+          label={t("desktop.about.pro", "audie Pro is on its way")}
+          description={t(
+            "desktop.about.proHint",
+            "The audie you use today stays free. Want an email when Pro is out?",
+          )}
+        >
+          <PageButton page="waitlist" />
+        </SettingsRow>
       </SettingsSection>
       <SettingsSection
         title={t("desktop.about.openSource", "Open source")}
