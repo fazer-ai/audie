@@ -577,7 +577,9 @@ export type Onboarding_Serialize = {
 /**  Outside of the app, in the browser. */
 export type Page = 
 /**  Where the newest version is downloaded. */
-"download" | "source" | "licenses" | 
+"download" | "source" | 
+/**  The list of who wants to know about the paid version, on the site. */
+"paidVersion" | "licenses" | 
 /**  The folder with what the app wrote about itself, for when something goes wrong. */
 "logs";
 

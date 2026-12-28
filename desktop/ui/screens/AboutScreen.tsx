@@ -43,6 +43,15 @@ export function AboutScreen() {
             }
           />
         </SettingsRow>
+        <SettingsRow
+          label={t("desktop.about.paidVersion", "A paid version is coming")}
+          description={t(
+            "desktop.about.paidVersionHint",
+            "This audie stays free. On the site you can ask to be told when it is out.",
+          )}
+        >
+          <PageButton page="paidVersion" />
+        </SettingsRow>
       </SettingsSection>
       <SettingsSection
         title={t("desktop.about.openSource", "Open source")}

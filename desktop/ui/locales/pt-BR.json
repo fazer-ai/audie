@@ -17,6 +17,8 @@
       "open": "Abrir",
       "openSource": "Código aberto",
       "openSourceHint": "Feito a partir do Handy, do Parrot e de outros, sob a licença MIT.",
+      "paidVersion": "Vem aí uma versão paga",
+      "paidVersionHint": "Este audie continua grátis. No site, você pode pedir para ser avisado quando ela sair.",
       "source": "Código-fonte",
       "upToDate": "Esta é a versão mais nova.",
       "version": "Versão {{version}}"

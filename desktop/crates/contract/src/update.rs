@@ -35,6 +35,8 @@ pub enum Page {
     /// Where the newest version is downloaded.
     Download,
     Source,
+    /// The list of who wants to know about the paid version, on the site.
+    PaidVersion,
     Licenses,
     /// The folder with what the app wrote about itself, for when something goes wrong.
     Logs,

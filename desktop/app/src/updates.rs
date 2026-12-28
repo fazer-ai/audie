@@ -11,6 +11,7 @@ use tauri_plugin_opener::OpenerExt as _;
 use tauri_plugin_updater::{Error, Update, UpdaterExt as _};
 
 use crate::commands::announce;
+use crate::language::{own_language, site_page};
 use crate::state::AppState;
 use crate::tray;
 
@@ -147,6 +148,11 @@ pub(crate) fn open(app: &AppHandle, page: Page) -> Result<(), AppError> {
     let result = match page {
         Page::Download => opener.open_url(format!("{REPOSITORY}/releases/latest"), None::<&str>),
         Page::Source => opener.open_url(REPOSITORY, None::<&str>),
+        Page::PaidVersion => {
+            let settings = app.state::<AppState>().settings().current().settings;
+            let page = site_page(&own_language(&settings), "/audie#lista");
+            opener.open_url(page, None::<&str>)
+        }
         // The ones of this very build, which came with it.
         Page::Licenses => app
             .path()
