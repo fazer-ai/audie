@@ -1,0 +1,62 @@
+mark|boas-vindas
+wait|O que você quer fazer|in=40
+sleep|2
+at|1019,685
+mark|downloads
+wait|Voz e modelo de fala
+sleep|3
+shot|downloads
+click|=Baixar|near=Canora
+sleep|3
+click|Baixar e continuar
+mark|microfone
+wait|Deixe o audie funcionar
+sleep|2
+click|=Permitir|near=Microfone
+wait|Não Permitir
+sleep|2
+click|=Permitir|maxx=780|maxy=400
+sleep|3
+sh|bash video/lista.sh
+mark|acessibilidade
+click|=Permitir|near=Acessibilidade
+sleep|4
+shot|ax-1
+click|Abrir Ajustes|in=8
+sleep|5
+shot|ax-2
+click|fazer.ai audie|minx=200|maxx=620|miny=60|edge=Ajustes|in=10
+sleep|2
+shot|ax-senha
+at|424,394
+key|cmd+a
+key|m
+sleep|0.1
+key|a
+sleep|0.1
+key|r
+sleep|0.1
+key|i
+sleep|0.1
+key|n
+sleep|0.1
+key|a
+sleep|0.1
+key|tab
+sleep|1
+mark|senha
+shot|ax-senha-2
+key|s
+sleep|0.12
+key|a
+sleep|0.12
+key|n
+sleep|0.12
+key|t
+sleep|0.12
+key|a
+sleep|0.12
+sleep|1
+key|return
+sleep|5
+shot|depois

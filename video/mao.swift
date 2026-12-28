@@ -1,8 +1,13 @@
 import AppKit
+import QuartzCore
 import Vision
 // Plays a list of steps on the screen like a person: a moving cursor, clicks on what it reads, keys, scroll.
 let out = CommandLine.arguments[2], start = Date(timeIntervalSince1970: Double(CommandLine.arguments[3])!)
 func log(_ s: String) { print(String(format: "%6.1f  ", Date().timeIntervalSince(start)) + s); fflush(stdout) }
+// What the hand does, in the time of the host clock: the cursor and the keys are drawn later from it.
+let events = ProcessInfo.processInfo.environment["EV"].flatMap { p -> UnsafeMutablePointer<FILE>? in fopen(p, "w") }
+func now() -> Double { CACurrentMediaTime() }
+func ev(_ s: String) { if let f = events { fputs(s + "\n", f); fflush(f) } }
 func sh(_ c: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/bash"); p.arguments = ["-c", c]; try? p.run(); p.waitUntilExit() }
 var at = CGEvent(source: nil)!.location
 func post(_ k: CGEventType, _ p: CGPoint, _ n: Int64 = 1) {
@@ -10,12 +15,13 @@ func post(_ k: CGEventType, _ p: CGPoint, _ n: Int64 = 1) {
   e.setIntegerValueField(.mouseEventClickState, value: n); e.post(tap: .cghidEventTap)
 }
 func glide(_ to: CGPoint, drag: Bool = false) {
-  let from = at, d = hypot(to.x - from.x, to.y - from.y), n = max(12, Int(min(1.0, 0.35 + d / 1400) * 60))
+  let t0 = now(), from = at, d = hypot(to.x - from.x, to.y - from.y), n = max(12, Int(min(1.0, 0.35 + d / 1400) * 60))
   for i in 1...n { let t = Double(i) / Double(n), e = t * t * (3 - 2 * t)
     at = CGPoint(x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e)
     post(drag ? .leftMouseDragged : .mouseMoved, at); usleep(16_000) }
+  ev("m \(t0) \(now()) \(from.x) \(from.y) \(to.x) \(to.y)")
 }
-func press(_ n: Int64 = 1) { for i in 1...n { post(.leftMouseDown, at, i); usleep(60_000); post(.leftMouseUp, at, i); usleep(70_000) } }
+func press(_ n: Int64 = 1) { for i in 1...n { ev("c \(now()) \(at.x) \(at.y)"); post(.leftMouseDown, at, i); usleep(60_000); post(.leftMouseUp, at, i); usleep(70_000) } }
 let s = CGDisplayBounds(CGMainDisplayID())
 struct Seen { let text: String; let o: VNRecognizedText; let box: CGRect }
 func read() -> [Seen] {
@@ -67,25 +73,25 @@ for raw in try! String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8
   let secs = Double(o["in"] ?? "") ?? 20
   func miss(_ w: String) { failed += soft ? 0 : 1; log("MISS \(raw)"); sh("screencapture -x -m '\(out)/miss-\(failed)-\(w.prefix(14).filter { $0.isLetter }).png'"); print("      " + read().map(\.text).joined(separator: " / ")); if !soft && ProcessInfo.processInfo.environment["STRICT"] != nil { exit(1) } }
   switch a[0] {
-  case "mark": log("## " + arg)
+  case "mark": log("## " + arg); ev("t \(now()) \(arg)")
   case "sleep": usleep(UInt32(Double(arg)! * 1e6))
   case "sh": sh(arg)
   case "shot": sh("screencapture -x -m '\(out)/\(arg).png'")
-  case "key": chord(arg) { usleep(70_000) }; log("key \(arg)")
-  case "hold": log("hold \(arg)"); chord(arg) { usleep(900_000); sh(a[2]); usleep(700_000) }; log("released")
+  case "key": ev("k \(now()) \(arg)"); chord(arg) { usleep(70_000) }; ev("K \(now())"); log("key \(arg)")
+  case "hold": log("hold \(arg)"); ev("k \(now()) \(arg)"); chord(arg) { usleep(900_000); sh(a[2]); usleep(700_000) }; ev("K \(now())"); log("released")
   case "type": for c in arg { var u = Array(String(c).utf16); for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d)!; e.flags = []; e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u); e.post(tap: .cghidEventTap) }; usleep(55_000) }
   case "scroll": let total = Double(arg)!, n = Int(abs(total) / 7) + 1; for _ in 0..<n { CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(total > 0 ? 7 : -7), wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap); usleep(16_000) }
   case "go": let v = arg.components(separatedBy: ",").map { Double($0)! }; glide(CGPoint(x: v[0], y: v[1]))
   case "at": let v = arg.components(separatedBy: ",").map { Double($0)! }; glide(CGPoint(x: v[0], y: v[1])); usleep(250_000); press(); log("at \(arg)")
-  case "wait": if find(arg, o, secs) == nil { miss(arg) } else { log("saw \(arg)") }
+  case "wait": ev("w \(now())"); if find(arg, o, secs) == nil { miss(arg) } else { log("saw \(arg)") }
   case "move", "click", "double", "triple":
     guard let p = find(arg, o, secs) else { miss(arg); continue }
     glide(p); usleep(250_000); if a[0] != "move" { press(a[0] == "click" ? 1 : a[0] == "double" ? 2 : 3) }; log("\(a[0]) \(arg) @\(Int(p.x)),\(Int(p.y))")
   case "drag":
     guard let p = find(arg, o, secs) else { miss(arg); continue }
-    glide(p); usleep(300_000); post(.leftMouseDown, at); usleep(350_000)
+    glide(p); usleep(300_000); ev("d \(now())"); post(.leftMouseDown, at); usleep(350_000)
     if let to = o["to"]?.components(separatedBy: ",").compactMap(Double.init), to.count == 2 { glide(CGPoint(x: to[0], y: to[1]), drag: true) } else if let q = find(o["to"] ?? "", ["dy": o["dy"] ?? "0"], 5) { glide(q, drag: true) }
-    usleep(500_000); post(.leftMouseUp, at); log("drag \(arg) -> \(at)")
+    usleep(500_000); post(.leftMouseUp, at); ev("u \(now())"); log("drag \(arg) -> \(at)")
   default: log("? \(raw)")
   }
 }

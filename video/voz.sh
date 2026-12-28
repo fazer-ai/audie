@@ -1,0 +1,3 @@
+sed -e '/^cat > \/tmp\/r.html/,$d' -e 's/"dictation":true}}/"dictation":true},"reading":{"voices":{"pt-BR":"canora-portuguese\/pm_rafael","pt":"canora-portuguese\/pm_rafael"}}}/' video/telas.sh > /tmp/abre.sh; bash /tmp/abre.sh
+i=0; for F in "Amanhã às nove eu passo aí e levo o pão de queijo." "Combinado! Eu leio o roteiro hoje à noite e respondo amanhã cedo."; do i=$((i+1)); echo "$F" > /tmp/f$i.txt; open -a TextEdit /tmp/f$i.txt; sleep 4; printf 'key|cmd+a\nsleep|1\nkey|opt+shift+s\nsleep|14\n' > /tmp/v.txt; /tmp/mao /tmp/v.txt out $(date +%s); done
+C="$HOME/Library/Application Support/ai.fazer.reader"; cat "$C/settings.json"; find "$C/audio" -type f | xargs ls -la; cp -R "$C/audio" out/; screencapture -x -m out/fim.png
