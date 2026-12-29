@@ -68,16 +68,21 @@ function usePermissionText(): Record<
     microphone: {
       label: t("desktop.setup.microphone", "Microphone"),
       hint:
-        info.platform === "windows"
+        info.platform === "windows" && !info.fromStore
           ? t(
               "desktop.setup.microphoneWindows",
               "To hear what you dictate. In the settings, turn on microphone access, also for desktop apps.",
             )
           : permissions.microphone === "denied"
-            ? t(
-                "desktop.setup.microphoneDenied",
-                "To hear what you dictate. It is off: the settings open with the step beside them.",
-              )
+            ? info.fromStore
+              ? t(
+                  "desktop.setup.microphoneStore",
+                  "To hear what you dictate. It is off: turn it on for audie in the settings of Windows.",
+                )
+              : t(
+                  "desktop.setup.microphoneDenied",
+                  "To hear what you dictate. It is off: the settings open with the step beside them.",
+                )
             : t("desktop.setup.microphoneHint", "To hear what you dictate."),
     },
     shortcuts: {

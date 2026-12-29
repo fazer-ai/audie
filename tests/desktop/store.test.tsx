@@ -16,7 +16,7 @@ import { installMock } from "@/desktop/lib/mock";
 
 afterEach(cleanup);
 
-async function open(section: string) {
+function show() {
   render(
     <ThemeProvider>
       <DensityProvider>
@@ -30,6 +30,10 @@ async function open(section: string) {
       </DensityProvider>
     </ThemeProvider>,
   );
+}
+
+async function open(section: string) {
+  show();
   const sections = await screen.findByRole("navigation", { name: "Sections" });
   fireEvent.click(within(sections).getByText(section));
 }
@@ -62,4 +66,21 @@ test("turned off in Windows, opening at login has no switch until the person und
   windows.loginBlocked = false;
   fireEvent.focus(window);
   await screen.findByRole("switch", { name: "Open at login" });
+});
+
+test("the copy of the Store says that the microphone is off only after a No", async () => {
+  for (const [microphone, hint] of [
+    ["notAsked", "To hear what you dictate."],
+    [
+      "denied",
+      "To hear what you dictate. It is off: turn it on for audie in the settings of Windows.",
+    ],
+  ] as const) {
+    const store = { fromStore: true, microphone };
+    installMock("permissions", null, null, false, "closed", store);
+    show();
+    await screen.findByText(hint);
+    expect(screen.queryByText(/desktop apps/)).toBeNull();
+    cleanup();
+  }
 });

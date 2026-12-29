@@ -1,5 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import {
+  type Access,
   type AppStatus_Serialize as AppStatus,
   type AssistantTexts,
   type Devices,
@@ -31,7 +32,11 @@ export function installMock(
   highlightProblem: string | null = null,
   intelOnApple = false,
   proCard: ProCard = "new",
-  store: { fromStore?: boolean; loginBlocked?: boolean } = {},
+  store: {
+    fromStore?: boolean;
+    loginBlocked?: boolean;
+    microphone?: Access;
+  } = {},
 ) {
   let document: SettingsDocument = {
     revision: 0,
@@ -88,8 +93,8 @@ export function installMock(
   const status: AppStatus = {
     activity: { kind: "idle" },
     permissions: {
-      accessibility: "notAsked",
-      microphone: "full",
+      accessibility: store.fromStore ? "notNeeded" : "notAsked",
+      microphone: store.microphone ?? "full",
       shortcuts: "notNeeded",
       support: "notNeeded",
     },

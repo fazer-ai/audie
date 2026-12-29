@@ -494,6 +494,7 @@
       "microphone": "Microfone",
       "microphoneDenied": "Para ouvir o que você dita. Está desligado: os Ajustes abrem com o passo ao lado.",
       "microphoneHint": "Para ouvir o que você dita.",
+      "microphoneStore": "Para ouvir o que você dita. Está desligado: ligue para o audie nas configurações do Windows.",
       "microphoneWindows": "Para ouvir o que você dita. Nas Configurações, ligue o acesso ao microfone, também para aplicativos da área de trabalho.",
       "shortcuts": "Atalhos",
       "shortcutsHint": "Para funcionarem enquanto você está em outro app.",

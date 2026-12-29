@@ -492,6 +492,7 @@
       "microphone": "Microphone",
       "microphoneDenied": "To hear what you dictate. It is off: the settings open with the step beside them.",
       "microphoneHint": "To hear what you dictate.",
+      "microphoneStore": "To hear what you dictate. It is off: turn it on for audie in the settings of Windows.",
       "microphoneWindows": "To hear what you dictate. In the settings, turn on microphone access, also for desktop apps.",
       "shortcuts": "Shortcuts",
       "shortcutsHint": "So that they work while you are in another app.",

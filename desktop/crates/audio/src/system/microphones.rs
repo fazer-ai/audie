@@ -30,7 +30,7 @@ impl Microphones for SystemMicrophones {
     }
 
     fn open(&self, device: &Device, capture: Capture) -> Result<Box<dyn Microphone>, AudioError> {
-        may_open(handy::permission_status())?;
+        may_open(permission())?;
         let config = handy::RecorderConfig {
             device: Some(device.id.as_str().to_owned()),
             sample_rate: Some(RECORDING_RATE),
@@ -45,6 +45,15 @@ impl Microphones for SystemMicrophones {
             handy::Recorder::open_with_failure_handler(config, failed)
         })
     }
+}
+
+/// On Windows the library reads the switch of the desktop apps, which says nothing about the copy of
+/// the Microsoft Store. The system refuses to open what it does not allow, so opening it tells.
+fn permission() -> handy::Permission {
+    if cfg!(windows) {
+        return handy::Permission::Unknown;
+    }
+    handy::permission_status()
 }
 
 /// Opening the microphone without an answer to the question would show it.
