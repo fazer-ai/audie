@@ -23,18 +23,18 @@ public class F : Form {
   if (c == 0x8001 && (Flags(Handle) & 4) != 0) Log.Append(" EndMenu=" + EndMenu());
  }
  static void Key(byte k) { keybd_event(k, 0, 0, IntPtr.Zero); Thread.Sleep(40); keybd_event(k, 0, 2, IntPtr.Zero); Thread.Sleep(40); }
- static void Menu() { keybd_event(0x12, 0, 0, IntPtr.Zero); Thread.Sleep(40); Key(0x20); keybd_event(0x12, 0, 2, IntPtr.Zero); Thread.Sleep(700); }
+ static void OpenIt() { keybd_event(0x12, 0, 0, IntPtr.Zero); Thread.Sleep(40); Key(0x20); keybd_event(0x12, 0, 2, IntPtr.Zero); Thread.Sleep(700); }
  public static void Try(string mode) {
   F f = null; var up = new ManualResetEvent(false);
   var t = new Thread(() => { f = new F { Mode = mode, Text = "menu", StartPosition = FormStartPosition.Manual, Location = new Point(100, 100), Size = new Size(500, 300), TopMost = true }; f.Shown += (a, b) => up.Set(); Application.Run(f); });
   t.IsBackground = true; t.SetApartmentState(ApartmentState.STA); t.Start(); up.WaitOne(); IntPtr h = IntPtr.Zero; f.Invoke((Action)(() => { h = f.Handle; f.Activate(); })); SetForegroundWindow(h); Thread.Sleep(700);
   Console.WriteLine("## " + mode + " front " + (GetForegroundWindow() == h));
-  Menu(); int open = Flags(h); Key(0x1B); Thread.Sleep(700); Console.WriteLine("open f" + open + ", after Esc f" + Flags(h)); Console.WriteLine("  esc:" + f.Log); f.Log.Clear();
+  OpenIt(); int open = Flags(h); Key(0x1B); Thread.Sleep(700); Console.WriteLine("open f" + open + ", after Esc f" + Flags(h)); Console.WriteLine("  esc:" + f.Log); f.Log.Clear();
   Key(0x1B); Thread.Sleep(300);
-  Menu(); Key(0x4D); Thread.Sleep(400); for (int i = 0; i < 5; i++) Key(0x27); Key(0x0D); Thread.Sleep(500); Console.WriteLine("moved to " + f.Left + ", f" + Flags(h)); Console.WriteLine("  move:" + f.Log); f.Log.Clear();
-  Menu(); Key(0x58); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState); Menu(); Key(0x52); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState);
-  Menu(); Key(0x27); Thread.Sleep(500); Console.WriteLine("right arrow f" + Flags(h)); Key(0x1B); Key(0x1B); Thread.Sleep(300);
-  Menu(); Key(0x4E); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState + " f" + Flags(h));
+  OpenIt(); Key(0x4D); Thread.Sleep(400); for (int i = 0; i < 5; i++) Key(0x27); Key(0x0D); Thread.Sleep(500); Console.WriteLine("moved to " + f.Left + ", f" + Flags(h)); Console.WriteLine("  move:" + f.Log); f.Log.Clear();
+  OpenIt(); Key(0x58); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState); OpenIt(); Key(0x52); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState);
+  OpenIt(); Key(0x27); Thread.Sleep(500); Console.WriteLine("right arrow f" + Flags(h)); Key(0x1B); Key(0x1B); Thread.Sleep(300);
+  OpenIt(); Key(0x4E); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState + " f" + Flags(h));
   f.BeginInvoke((Action)(() => f.Close())); t.Join(3000);
  }
 }
