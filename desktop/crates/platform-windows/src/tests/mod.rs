@@ -5,6 +5,7 @@ mod field;
 mod formats;
 mod insertion;
 mod keys;
+mod menu;
 mod microphone;
 mod private;
 mod selection;

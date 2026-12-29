@@ -49,7 +49,7 @@ fn open_with_its_page(
 ) -> tauri::Result<()> {
     use tauri::webview::PageLoadEvent;
 
-    builder
+    let window = builder
         .visible(false)
         .on_page_load(|window, page| {
             if matches!(page.event(), PageLoadEvent::Finished) {
@@ -57,6 +57,15 @@ fn open_with_its_page(
             }
         })
         .build()?;
+    let on_main = window.clone();
+    window.run_on_main_thread(move || {
+        let ignored = on_main
+            .hwnd()
+            .map(|handle| audie_platform_windows::ignore_alt_alone(handle.0 as isize));
+        if !matches!(ignored, Ok(Ok(()))) {
+            tracing::error!(?ignored, "Alt pressed alone may freeze the window");
+        }
+    })?;
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(PAGE_LIMIT);

@@ -6,6 +6,7 @@ mod clipboard;
 mod com;
 mod keyboard;
 mod memory;
+pub(crate) mod menu;
 pub(crate) mod package;
 pub(crate) mod privacy;
 mod process;
