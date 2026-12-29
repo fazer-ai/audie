@@ -48,13 +48,23 @@ export async function verifyFile(file: string, { signed = false } = {}) {
   await mkdir(OPENED, { recursive: true });
   try {
     await open(path.resolve(file), signed);
-    await checkResources(await resourcesIn(OPENED));
-    if (!/\.(dmg|gz)$/.test(file)) await checkSpeech(OPENED);
-    if (/\.(exe|msi)$/.test(file)) await checkRuntime(OPENED);
+    if (/\.(exe|msi)$/.test(file)) {
+      await checkContents(OPENED);
+    } else {
+      await checkResources(await resourcesIn(OPENED));
+      if (!/\.(dmg|gz)$/.test(file)) await checkSpeech(OPENED);
+    }
   } finally {
     await rm(OPENED, { recursive: true, force: true });
   }
   console.log(`${name} is right`);
+}
+
+/** Everything the app needs on Windows, in a package that was opened. */
+export async function checkContents(opened: string) {
+  await checkResources(await resourcesIn(opened));
+  await checkSpeech(opened);
+  await checkRuntime(opened);
 }
 
 export function checkSize(name: string, bytes: number, limit: number) {

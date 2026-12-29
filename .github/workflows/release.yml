@@ -1,7 +1,8 @@
 name: Release
 
 # Builds and checks the packages of the version in desktop/app/Cargo.toml. With `sign`, it ends in a draft
-# release with all of them. Publishing the draft is up to a person (desktop/packaging/README.md).
+# release with all of them, but the ones for the Microsoft Store. Publishing the draft, and sending those
+# to the Partner Center, is up to a person (desktop/packaging/README.md).
 on:
   workflow_dispatch:
     inputs:
@@ -35,6 +36,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test ./desktop/scripts/release
       - name: Refuse a version that is not above the published one
+        if: inputs.sign
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -242,6 +244,40 @@ jobs:
           name: ${{ matrix.target }}
           path: desktop/target/packaging/release
           if-no-files-found: error
+      # For a person to send to the Partner Center. The draft does not take it.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: microsoft-store-${{ matrix.compiler }}
+          path: desktop/target/packaging/store
+          if-no-files-found: error
+
+  # Apart from the draft, which does not wait for it: the Store has its own time.
+  store:
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, processor: amd64 }
+          - { runner: windows-11-arm, processor: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: microsoft-store-${{ matrix.processor }}
+          path: store
+      # PowerShell 7 does not install packages.
+      - name: Install the package, see it stay open and certify it
+        shell: powershell
+        run: ./desktop/scripts/release/try-store.ps1 -Folder store -Report "$env:RUNNER_TEMP\report"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: microsoft-store-report-${{ matrix.processor }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: ignore
 
   # Only a release with every system in it gets a latest.json: without one of them, the apps there
   # would stop finding updates.
@@ -260,6 +296,7 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           path: release
+          pattern: "{aarch64,x86_64}-*"
           merge-multiple: true
       - run: bun desktop/scripts/release/feed.ts make release
       - name: Make the draft

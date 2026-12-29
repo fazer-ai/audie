@@ -109,6 +109,13 @@ describe("latest.json", () => {
     ]);
   });
 
+  test("is refused beside a package for the Microsoft Store", async () => {
+    const files = release().set("fazer.ai.audie_1.2.3_x64.msix", ID);
+    expect(await problems(release(), files)).toEqual([
+      "fazer.ai.audie_1.2.3_x64.msix is only for the Store",
+    ]);
+  });
+
   test("is refused without the sources the licenses ask for", async () => {
     const files = release();
     files.delete(espeakSourceName());
