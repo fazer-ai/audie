@@ -1,12 +1,14 @@
 //! What Windows does only for a program that came in a package, such as the one of the Microsoft Store.
 #![allow(unsafe_code, reason = "a call that writes a text")]
 
+use std::thread;
+
 use audie_platform::Access;
 use windows::ApplicationModel::{StartupTask, StartupTaskState};
 use windows::Security::Authorization::AppCapabilityAccess::{
     AppCapability, AppCapabilityAccessStatus as Status,
 };
-use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Foundation::{E_UNEXPECTED, ERROR_SUCCESS};
 use windows::Win32::Storage::Packaging::Appx::{
     GetCurrentPackageFamilyName, PACKAGE_FAMILY_NAME_MAX_LENGTH,
 };
@@ -48,8 +50,17 @@ fn task() -> Result<StartupTask> {
 }
 
 /// The answer about this app alone, with the switches above it already counted.
+///
+/// The shortcuts ask from inside a message of the keyboard, where Windows refuses every call to
+/// another process, so the call is made on a thread of its own.
 pub(crate) fn microphone() -> Result<Access> {
-    Ok(allowed(capability()?.CheckAccess()?))
+    thread::scope(|scope| {
+        let look = || Ok(allowed(capability()?.CheckAccess()?));
+        scope
+            .spawn(look)
+            .join()
+            .unwrap_or_else(|_| Err(E_UNEXPECTED.into()))
+    })
 }
 
 /// Shows the question if there is no answer yet, and waits for it.
