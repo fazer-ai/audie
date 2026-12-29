@@ -76,6 +76,7 @@ function History {
   [IO.File]::WriteAllText("$t\q.py", "import sqlite3,sys,glob`nsys.stdout.reconfigure(encoding='utf-8')`nfor f in glob.glob(sys.argv[1]+'/*.sqlite3'):`n  c=sqlite3.connect(f)`n  try:`n    for r in c.execute('select id,kind,language,voice,duration_ms,audio_file,text from entry'): print('ENTRY',r)`n  except Exception as e: print(f,e)`n")
   [Console]::OutputEncoding = [Text.Encoding]::UTF8; python -I "$t\q.py" $t | Out-Host
 }
+function Toggle($re, $process, $secs = 20) { $end = (Get-Date).AddSeconds($secs); while ((Get-Date) -lt $end) { foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", [Windows.Automation.Condition]::TrueCondition)) { foreach ($e in $w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) { try { $p = $null; if ($e.Current.Name -match $re -and $e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $was = $p.Current.ToggleState; $p.Toggle(); Start-Sleep 3; Say "toggled $($e.Current.Name): $was to $($p.Current.ToggleState)"; return } } catch {} } }; Start-Sleep 1 }; Say "no switch $re" }
 function Settings-Now { $at = Where-Is "settings.json"; Say "settings: launchAtLogin $((Get-Content $at -Raw -Encoding UTF8 | ConvertFrom-Json).launchAtLogin)" }
 function Logs { Head "log of the app"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$APP\logs") { if ($d -and (Test-Path $d)) { Get-ChildItem $d | ForEach-Object { Say $_.FullName; Get-Content $_.FullName -Encoding UTF8 | Out-Host; Copy-Item $_.FullName "$out\app-$(Get-Random -Max 999)-$($_.Name)" } } } }
 # As a person does it: without the powers of an administrator, which the machine of the CI has.
@@ -136,7 +137,7 @@ function Consent { $k = Get-Item "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersio
 function TryDictate($tag) {
   Head "dictate into Notepad with the shortcut ($tag)"
   $wav = $null; foreach ($d in @("$ROAM", "$(Cache)\Roaming\$APP")) { if (Test-Path $d) { $w = Get-ChildItem $d -Recurse -Filter *.wav -EA SilentlyContinue | Sort-Object Length | Select-Object -Last 1; if ($w) { $wav = $w.FullName } } }
-  if (-not $wav) { Say "no sound to say"; return }; Say "saying $wav"
+  if ($script:wav) { $wav = $script:wav }; if (-not $wav) { Say "no sound to say"; return }; Say "saying $wav"
   python -I "$root\msix\pcm.py" $wav "$env:RUNNER_TEMP\fala.wav" | Out-Host
   $n = Notepad "Ditado: "; Keys 0x11, 0x23
   if ($script:pfn -and (Consent) -notmatch "Allow") {
@@ -284,6 +285,40 @@ switch ($Scene) {
     InstallNormal $setup; Settings (Json "permissions" "true" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 15; Screen; Shot "g1"; StopApp
     Settings (Json "finished" "true" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Click "^Sobre" | Out-Null; Start-Sleep 3; Screen; Shot "g2"; Click "^Geral" | Out-Null; Start-Sleep 2; Screen; RunKey "normal"
     Click "^Abrir ao entrar" | Out-Null; Start-Sleep 3; RunKey "normal, turned off"; Logs
+  }
+  "store2" {
+    $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
+    $made = Get-Item "store\*.msix"; $script:msix = "$root\$($made.Name)"; Copy-Item $made.FullName $script:msix
+    $c = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
+    & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Out-Host
+    $mic = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    function Others($v) { New-Item "$mic\NonPackaged" -Force -EA SilentlyContinue | Out-Null; Set-ItemProperty "$mic\NonPackaged" Value $v; Say "consent of desktop apps now: $v" }
+    function Fresh { InstallMsix; OpenMsix 12; StopApp; Settings (Json "downloads" "true" "true"); OpenMsix 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp; Settings (Json "finished"); OpenMsix; Say "consent of a fresh copy: $(Consent)" }
+    function Task { $v = (Get-ItemProperty "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$pfn\audieLogin" -EA SilentlyContinue).State; "startup task state: $v (0 off, 1 off by the person, 2 on)" }
+
+    Head "yes at the first dictation, and nothing changed by hand"
+    Fresh; TryRead "a0"
+    $w = Get-ChildItem "$(Cache)\Roaming\$APP" -Recurse -Filter *.wav | Sort-Object Length | Select-Object -Last 1; if ($w) { $script:wav = "$env:RUNNER_TEMP\voz.wav"; Copy-Item $w.FullName $script:wav }
+    TryDictate "a"
+    Others "Deny"; StopApp; OpenMsix; TryDictate "a-sem-apps-de-mesa"; Others "Allow"
+
+    Head "the switch of opening with Windows"
+    Click "^Geral" | Out-Null; Start-Sleep 2; Say (Task); Toggle "^Abrir ao entrar"; Settings-Now; Say (Task); Shot "b1"
+    Toggle "^Abrir ao entrar"; Settings-Now; Say (Task); Shot "b2"
+    Logs; RemoveMsix
+
+    Head "no at the first dictation, and on again in the settings of Windows"
+    Fresh; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Start-Sleep 14; Shot "c1"; Keys 0x0D; Start-Sleep 3; Say "consent after no: $(Consent)"; Screen; Shot "c2"
+    Start-Process "ms-settings:privacy-microphone"; Start-Sleep 8; Toggle "^fazer.ai audie"; Shot "c3"; Say "consent: $(Consent)"; Get-Process SystemSettings -EA SilentlyContinue | Stop-Process -Force
+    TryDictate "d"
+    Logs; RemoveMsix
+
+    Head "the normal app with the switch of the desktop apps off"
+    $script:pfn = $null; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue
+    InstallNormal $setup; Settings (Json "downloads" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12
+    TryDictate "e"
+    RunKey "off"; Click "^Geral" | Out-Null; Start-Sleep 2; Toggle "^Abrir ao entrar"; RunKey "on"; Toggle "^Abrir ao entrar"; RunKey "off again"
+    Others "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Start-Sleep 6; Screen; Shot "e-negado"; Logs
   }
   "wack" {
     InstallNormal $setup; Pack $NORMAL "1.6.1.0"; Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait
