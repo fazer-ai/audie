@@ -371,11 +371,35 @@ switch ($Scene) {
     function Busy { $a = @{}; Get-Process msedgewebview2, fazer-ai-audie -EA SilentlyContinue | ForEach-Object { $a[$_.Id] = $_.CPU }; Start-Sleep 3; Get-Process msedgewebview2, fazer-ai-audie -EA SilentlyContinue | ForEach-Object { $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine; $k = if ($c -match "--type=(\S+)") { $Matches[1] } else { "main" }; Say "  $($_.Name) $k $($_.Id): cpu in 3 s $([math]::Round($_.CPU - $a[$_.Id], 2)), responding $($_.Responding)" } }
     Add-Type -Namespace M -Name E -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
     function Mouse($x, $y) { [M.E]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300; [M.E]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [M.E]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Say "mouse at $x, $y" }
+    Add-Type -TypeDefinition @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class F {
+ [StructLayout(LayoutKind.Sequential)] public struct GTI { public int size; public int flags; public IntPtr active, focus, capture, menu, move, caret; public int l,t,r,b; }
+ delegate bool EP(IntPtr h, IntPtr l);
+ [DllImport("user32.dll")] static extern bool EnumWindows(EP e, IntPtr l);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EP e, IntPtr l);
+ [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint t, ref GTI i);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
+ static string N(IntPtr h) { if (h == IntPtr.Zero) return "0"; var s = new StringBuilder(200); GetClassNameW(h, s, 200); uint p; uint t = GetWindowThreadProcessId(h, out p); return h.ToString("x") + " " + s + " p" + p + " t" + t; }
+ static void One(IntPtr h, List<string> o, string pre) { IntPtr r; bool ok = SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 1500, out r) != IntPtr.Zero; o.Add(pre + N(h) + " visible " + IsWindowVisible(h) + " answers " + ok); }
+ public static string[] All(uint[] pids) { var o = new List<string>(); o.Add("foreground " + N(GetForegroundWindow())); var ts = new HashSet<uint>();
+  EnumWindows((h, l) => { uint p; uint t = GetWindowThreadProcessId(h, out p); if (Array.IndexOf(pids, p) >= 0) { One(h, o, ""); ts.Add(t); EnumChildWindows(h, (c, m) => { uint q; ts.Add(GetWindowThreadProcessId(c, out q)); One(c, o, "   "); return true; }, IntPtr.Zero); } return true; }, IntPtr.Zero);
+  foreach (var t in ts) { var g = new GTI(); g.size = Marshal.SizeOf(typeof(GTI)); if (GetGUIThreadInfo(t, ref g)) o.Add("thread " + t + " flags " + g.flags + " active " + N(g.active) + " | focus " + N(g.focus) + " | capture " + N(g.capture) + " | menu " + N(g.menu) + " | move " + N(g.move)); }
+  return o.ToArray(); }
+}
+"@
+    function Queues($t) { Say "windows, $t"; [F]::All([uint32[]]@(Get-Process fazer-ai-audie, msedgewebview2 -EA SilentlyContinue | ForEach-Object { $_.Id })) | ForEach-Object { "      $_" } | Out-Host }
     function Stacks {
-      $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -EA SilentlyContinue; Say "cdb: $($cdb.FullName)"; if (-not $cdb) { return }
-      foreach ($p in (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "fazer-ai-audie.exe" -or ($_.Name -eq "msedgewebview2.exe" -and ($_.CommandLine -notmatch "--type=" -or $_.CommandLine -match "--type=renderer")) })) {
-        $f = "$out\stack-$($p.Name)-$($p.ProcessId).txt"; $q = Start-Process $cdb.FullName -ArgumentList "-pv -p $($p.ProcessId) -y srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols -c `"~*k 40; qd`"" -PassThru -NoNewWindow -RedirectStandardOutput $f
-        if (-not $q.WaitForExit(150000)) { $q.Kill(); Say "stack of $($p.ProcessId) timed out" }; Say "stack of $($p.Name) $($p.ProcessId): $((Get-Item $f).Length)" }
+      $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\*\cdb.exe" -EA SilentlyContinue | Where-Object { $_.FullName -match $(if ($env:ARCH -eq "arm64") { "arm64" } else { "x64" }) } | Select-Object -First 1; Say "cdb: $($cdb.FullName)"; if (-not $cdb) { return }
+      foreach ($pass in "exports", "symbols") { foreach ($p in (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "fazer-ai-audie.exe" -or ($_.Name -eq "msedgewebview2.exe" -and $_.CommandLine -match "fazer-ai-audie" -and $_.CommandLine -notmatch "--type=") })) {
+        $f = "$out\stack-$pass-$($p.Name)-$($p.ProcessId).txt"; $y = if ($pass -eq "exports") { "$env:RUNNER_TEMP\none" } else { "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols" }; $c = if ($pass -eq "exports") { "~*k 50; qd" } else { "~0k 80; qd" }
+        $q = Start-Process $cdb.FullName -ArgumentList "-pv -p $($p.ProcessId) -y $y -c `"$c`"" -PassThru -NoNewWindow -RedirectStandardOutput $f
+        if (-not $q.WaitForExit($(if ($pass -eq "exports") { 45000 } else { 200000 }))) { $q.Kill(); Say "stack $pass of $($p.ProcessId) timed out" }; Say "stack $pass of $($p.Name) $($p.ProcessId): $((Get-Item $f).Length)"
+      } }
     }
     function One($name, $how, $then) {
       Head $name; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12
@@ -383,17 +407,14 @@ switch ($Scene) {
       elseif ($how -eq "mouse") { Mouse 170 251 }
       elseif ($how -eq "focus") { Press "Geral"; Call "focus" "(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('Geral')); b.focus(); return document.activeElement.textContent; })()" }
       elseif ($how -eq "other") { Copy-Item "$root\msix\clica.ps1" "$env:RUNNER_TEMP\clica.ps1" -Force; powershell -NoProfile -File "$env:RUNNER_TEMP\clica.ps1" | Out-Host } elseif ($how -eq "read") { Find "^Geral" | Out-Null; Press "Geral" } else { Press "Geral" }
-      Start-Sleep 2; Call "before" $text
+      Start-Sleep 2; Call "before" $text; Queues "before"
       if ($then -eq "shortcut") { Others2 "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20 } elseif ($then -eq "open") { Notepad "Ditado: " | Out-Null; User "$NORMAL\fazer-ai-audie.exe" } else { Press "Ver de novo" }
       Start-Sleep 4; Call "after 4 s" $text; Start-Sleep 8; Call "after 12 s" $text; Shot ($name -replace "[^a-z0-9]+", "-"); if ($name -match "stacks") { Stacks }; StopApp; Others2 "Allow"; Get-Process notepad -EA SilentlyContinue | Stop-Process -Force
     }
     Others2 "Allow"; InstallNormal $setup; Settings (Json "downloads" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Press "Baixar e"; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp
-    One "f mouse click, shortcut" "mouse" "shortcut"
-    One "g mouse click, opened again" "mouse" "open"
-    One "h focus by the page, shortcut" "focus" "shortcut"
-    One "i uia click by a process that ended, shortcut" "other" "shortcut"
-    One "j uia click, opened again" "uia" "open"
-    One "k uia click, shortcut, stacks" "uia" "shortcut"
+    One "l uia click, opened again, stacks" "uia" "open"
+    foreach ($i in 1..3) { One "m$i mouse click, opened again" "mouse" "open" }
+    foreach ($i in 1..2) { One "n$i mouse click, shortcut" "mouse" "shortcut" }
   }
   "s12" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
