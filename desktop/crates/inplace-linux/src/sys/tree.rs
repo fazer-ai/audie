@@ -149,8 +149,7 @@ impl Tree for Linux {
 
     fn parent(&self, node: &Node) -> Answer<Option<Node>> {
         let value: OwnedValue = self.read(node, ACCESSIBLE, "Parent")?;
-        let reference = Reference::try_from(value).map_err(|_| Silence::Refused)?;
-        Ok(Node::from_reference(reference))
+        parent_in(value)
     }
 
     fn is_viewport(&self, node: &Node) -> Answer<bool> {
@@ -243,5 +242,28 @@ impl Tree for Linux {
             &(range.start, range.end, wire(from)),
         )
         .map(rect)
+    }
+}
+
+/// What the app answered, which can have any shape.
+fn parent_in(value: OwnedValue) -> Answer<Option<Node>> {
+    let reference = Reference::try_from(value).map_err(|_| Silence::Refused)?;
+    Ok(Node::from_reference(reference))
+}
+
+#[cfg(test)]
+mod tests {
+    use zbus::zvariant::{ObjectPath, Value};
+
+    use super::*;
+
+    #[test]
+    fn a_parent_with_a_part_missing_is_refused_with_no_panic() {
+        let path = ObjectPath::try_from("/org/a11y/atspi/accessible/1").unwrap();
+        let whole = Value::from((":1.7", path)).try_into_owned().unwrap();
+        let short = Value::from((":1.7",)).try_into_owned().unwrap();
+
+        assert!(matches!(parent_in(whole), Ok(Some(_))));
+        assert!(matches!(parent_in(short), Err(Silence::Refused)));
     }
 }
