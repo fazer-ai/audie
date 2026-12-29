@@ -18,6 +18,7 @@ mod host;
 mod insertion;
 mod keys;
 mod lines;
+mod menu;
 mod microphone;
 #[cfg(target_os = "windows")]
 mod permissions;
@@ -42,6 +43,16 @@ pub use permissions::WindowsPermissions;
 pub use platform::{WindowsPlatform, WindowsSelectionReader, WindowsTextInserter};
 
 pub use startup::{AtStart, Startup, at_start, while_open};
+
+/// This window of the app, given by its handle, never waits for a menu that does not show. Without this
+/// it freezes after Alt pressed alone, which tao does to bring it to the front when Windows does not let
+/// it, and after Esc in the menu of the window.
+///
+/// Only on the thread of the window.
+#[cfg(target_os = "windows")]
+pub fn wait_for_no_hidden_menu(window: isize) -> Result<(), audie_platform::PlatformError> {
+    sys::menu::wait_for_no_hidden_menu(window).map_err(|error| sys::failed("the window", &error))
+}
 
 /// The person asked the system for less movement.
 #[cfg(target_os = "windows")]
