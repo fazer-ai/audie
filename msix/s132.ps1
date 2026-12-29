@@ -1,7 +1,7 @@
-# The sealed scenarios of issue 132. $env:SIDE is "head" (all the tries) or "base" (the control).
+﻿# The sealed scenarios of issue 132. $env:SIDE is "head" (all the tries) or "base" (the control).
 $base = $env:SIDE -eq "base"
 foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }
-$env:LIMIT = "5000"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:LIMIT = "5000"
 Add-Type -TypeDefinition @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Threading;
 public static class P {
@@ -127,7 +127,7 @@ if ($Scene -eq "teclas") {
     $ok = 0
     foreach ($i in 1..3) {
       Fresh; ClickOn "Geral" | Out-Null; Start-Sleep 1; $id = Id; [P]::Keys([uint16[]](0x12, 0x73)); Start-Sleep 5; $left = [P]::Settings($id).Count; $alive = [bool](Get-Process -Id $id -EA SilentlyContinue)
-      foreach ($k in 1..5) { Start-Process explorer.exe $exe }; Start-Sleep 10; $now = [P]::Settings($id).Count; $all = @(Get-Process fazer-ai-audie -EA SilentlyContinue).Count
+      foreach ($k in 1..5) { Start-Process explorer.exe "`"$exe`"" }; Start-Sleep 10; $now = [P]::Settings($id).Count; $all = @(Get-Process fazer-ai-audie -EA SilentlyContinue).Count
       [P]::MoveWindow((Win), 0, 0, 656, 520, $true) | Out-Null; $script:browser = [P]::Browser((Browser-Pids)); $r = Responds "s6 $i"; Say "s6 ${i}: windows after Alt+F4 $left, same process alive $alive, windows after five $now, processes $all"; if ($r.ok -and $left -eq 0 -and $alive -and $now -eq 1) { $ok++ }
     }
     Total "s6" $ok 3

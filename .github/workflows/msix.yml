@@ -8,7 +8,7 @@ jobs:
       matrix:
         os: [windows-2025, windows-11-arm]
         scene: [abre, alt, teclas]
-        side: [head, base]
+        side: [base]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p pkg out
-          if [ "$SIDE" = base ]; then gh release download v0.6.1 -R fazer-ai/audie -p "*_$ARCH-setup.exe" -D pkg
+          if [ "$SIDE" = base ]; then gh run download 52587089129 -R fazer-ai/audie -n "$TARGET" -D pkg
           else gh run download $(cat msix/run.txt) -R fazer-ai/audie -n "$TARGET" -D pkg; fi
           ls -la pkg
       - name: Try it
