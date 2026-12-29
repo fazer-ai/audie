@@ -3,7 +3,9 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{EndMenu, WM_SYSCOMMAND, WM_UNINITMENUPOPUP};
+use windows::Win32::UI::WindowsAndMessaging::{
+    PostMessageW, WM_CANCELMODE, WM_SYSCOMMAND, WM_UNINITMENUPOPUP,
+};
 use windows::core::Result;
 
 use crate::menu;
@@ -31,9 +33,11 @@ extern "system" fn answer(
     // SAFETY: the message goes on as it came.
     let answered = unsafe { DefSubclassProc(window, message, wparam, lparam) };
     if message == WM_UNINITMENUPOPUP && menu::is_of_the_window(lparam.0) {
-        // SAFETY: it takes nothing, and a thread with no menu open gets an error.
-        if let Err(error) = unsafe { EndMenu() } {
-            tracing::debug!(%error, "the menu of the window had already ended");
+        // Posted, since Windows ignores it until the menu has finished closing.
+        // SAFETY: a message with no data, to the window that is answering this one.
+        let posted = unsafe { PostMessageW(Some(window), WM_CANCELMODE, WPARAM(0), LPARAM(0)) };
+        if let Err(error) = posted {
+            tracing::warn!(%error, "the window may wait for a menu that does not show");
         }
     }
     answered
