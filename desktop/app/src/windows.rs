@@ -61,9 +61,9 @@ fn open_with_its_page(
     window.run_on_main_thread(move || {
         let ignored = on_main
             .hwnd()
-            .map(|handle| audie_platform_windows::ignore_alt_alone(handle.0 as isize));
+            .map(|handle| audie_platform_windows::wait_for_no_hidden_menu(handle.0 as isize));
         if !matches!(ignored, Ok(Ok(()))) {
-            tracing::error!(?ignored, "Alt pressed alone may freeze the window");
+            tracing::error!(?ignored, "a menu that does not show may freeze the window");
         }
     })?;
     let app = app.clone();

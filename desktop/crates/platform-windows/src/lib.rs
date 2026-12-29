@@ -44,13 +44,14 @@ pub use platform::{WindowsPlatform, WindowsSelectionReader, WindowsTextInserter}
 
 pub use startup::{AtStart, Startup, at_start, while_open};
 
-/// Alt pressed alone does nothing in this window of the app, given by its handle. Without this the
-/// window freezes: tao presses Alt to bring it to the front when Windows does not let it.
+/// This window of the app, given by its handle, never waits for a menu that does not show. Without this
+/// it freezes after Alt pressed alone, which tao does to bring it to the front when Windows does not let
+/// it, and after Esc in the menu of the window.
 ///
 /// Only on the thread of the window.
 #[cfg(target_os = "windows")]
-pub fn ignore_alt_alone(window: isize) -> Result<(), audie_platform::PlatformError> {
-    sys::menu::ignore_a_key_alone(window).map_err(|error| sys::failed("the window", &error))
+pub fn wait_for_no_hidden_menu(window: isize) -> Result<(), audie_platform::PlatformError> {
+    sys::menu::wait_for_no_hidden_menu(window).map_err(|error| sys::failed("the window", &error))
 }
 
 /// The person asked the system for less movement.
