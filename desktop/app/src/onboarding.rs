@@ -24,12 +24,13 @@ pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
         state.core().reporter().notice("dictation_off", cause);
         return true;
     }
-    if state.core().status().activity != Activity::Idle || !is_missing(&state, wanted) {
-        return false;
-    }
-    if wanted == Use::Dictation && has_only_to_ask(&state) {
+    let activity = state.core().status().activity;
+    if would_record(activity, wanted) && has_only_to_ask(&state) {
         ask_microphone(app);
         return true;
+    }
+    if activity != Activity::Idle || !is_missing(&state, wanted) {
+        return false;
     }
     permissions::refresh(app);
     let saved = state.settings().update(|settings| {
@@ -42,6 +43,11 @@ pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
     commands::announce(app, Topic::Settings);
     windows::open_settings(app);
     true
+}
+
+/// Dictation stops a reading to start, so the question comes before that too.
+fn would_record(activity: Activity, wanted: Use) -> bool {
+    wanted == Use::Dictation && matches!(activity, Activity::Idle | Activity::Reading { .. })
 }
 
 /// Nothing is missing but the answer to the question that Windows makes for the Microsoft Store.
@@ -124,6 +130,18 @@ mod tests {
         assert!(is_hopeless(Use::Dictation, true));
         assert!(!is_hopeless(Use::Dictation, false));
         assert!(!is_hopeless(Use::Reading, true));
+    }
+
+    #[test]
+    fn dictation_during_a_reading_still_asks_for_the_microphone() {
+        let reading = Activity::Reading {
+            speaking: true,
+            paused: false,
+        };
+        assert!(would_record(reading, Use::Dictation));
+        assert!(!would_record(reading, Use::Reading));
+        // Letting go of the key while it writes is no new dictation.
+        assert!(!would_record(Activity::Transcribing, Use::Dictation));
     }
 
     #[test]
