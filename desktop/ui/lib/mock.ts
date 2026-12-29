@@ -93,7 +93,7 @@ export function installMock(
   const status: AppStatus = {
     activity: { kind: "idle" },
     permissions: {
-      accessibility: "notAsked",
+      accessibility: store.fromStore ? "notNeeded" : "notAsked",
       microphone: store.microphone ?? "full",
       shortcuts: "notNeeded",
       support: "notNeeded",
