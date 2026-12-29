@@ -39,7 +39,8 @@ export function SpeedSlider({
     });
   const both = (percent: number) => `${times(percent)} · ${wpm(percent)} WPM`;
   return (
-    <div className="flex items-start gap-5">
+    // In a narrow section the value goes above the control, and the marks get the whole width.
+    <div className="flex flex-col-reverse gap-x-5 @lg:flex-row">
       <div className="min-w-0 flex-1">
         <div className="my-1.5">
           <Range
@@ -79,7 +80,7 @@ export function SpeedSlider({
           ))}
         </div>
       </div>
-      <output className="text-text-primary w-28 shrink-0 text-right text-sm font-medium tabular-nums">
+      <output className="text-text-primary shrink-0 text-right text-sm font-medium tabular-nums @lg:w-28">
         {both(draft)}
       </output>
     </div>
