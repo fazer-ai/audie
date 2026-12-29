@@ -76,6 +76,7 @@ function History {
   [IO.File]::WriteAllText("$t\q.py", "import sqlite3,sys,glob`nsys.stdout.reconfigure(encoding='utf-8')`nfor f in glob.glob(sys.argv[1]+'/*.sqlite3'):`n  c=sqlite3.connect(f)`n  try:`n    for r in c.execute('select id,kind,language,voice,duration_ms,audio_file,text from entry'): print('ENTRY',r)`n  except Exception as e: print(f,e)`n")
   [Console]::OutputEncoding = [Text.Encoding]::UTF8; python -I "$t\q.py" $t | Out-Host
 }
+function Settings-Now { $at = Where-Is "settings.json"; Say "settings: launchAtLogin $((Get-Content $at -Raw -Encoding UTF8 | ConvertFrom-Json).launchAtLogin)" }
 function Logs { Head "log of the app"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$APP\logs") { if ($d -and (Test-Path $d)) { Get-ChildItem $d | ForEach-Object { Say $_.FullName; Get-Content $_.FullName -Encoding UTF8 | Out-Host; Copy-Item $_.FullName "$out\app-$(Get-Random -Max 999)-$($_.Name)" } } } }
 # As a person does it: without the powers of an administrator, which the machine of the CI has.
 function User($exe, $arguments) {
@@ -224,6 +225,65 @@ switch ($Scene) {
     Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA SilentlyContinue | Where-Object DisplayName -like "*audie*" | ForEach-Object { Say "uninstall entry outside: $($_.DisplayName) $($_.DisplayVersion)" }
     Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$(Cache)\Roaming" -Recurse -Filter *.lnk -EA SilentlyContinue | Where-Object Name -match audie | ForEach-Object { Say "shortcut $($_.FullName)" }
     StopApp; OpenMsix 15; Tree "end"; Logs
+  }
+  "store" {
+    $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
+    $made = Get-Item "store\*.msix"; $script:msix = "$root\$($made.Name)"; Copy-Item $made.FullName $script:msix
+    $pub = "CN=00000000-0000-0000-0000-000000000000"
+    $c = New-SelfSignedCertificate -Type Custom -Subject $pub -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
+    & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Out-Host
+    InstallMsix
+    $mic = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$pfn\audieLogin"
+    function Task { $v = (Get-ItemProperty $task -EA SilentlyContinue).State; "startup task state: $v (0 off, 1 off by the person, 2 on)" }
+    function Mic($v) { New-Item "$mic\$pfn" -Force -EA SilentlyContinue | Out-Null; Set-ItemProperty "$mic\$pfn" Value $v; Say "consent of the app now: $(Consent)" }
+    function Others($v) { New-Item "$mic\NonPackaged" -Force -EA SilentlyContinue | Out-Null; Set-ItemProperty "$mic\NonPackaged" Value $v; Say "consent of desktop apps now: $v" }
+    # The question is of another process, so it is looked for on the whole screen.
+    function Asking { $n = 0; foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", [Windows.Automation.Condition]::TrueCondition)) { try { $all = @($w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }); if (($all -join " ") -match "microphone|microfone" -and $all -match "^(Yes|Sim|Allow|Permitir)$" -and $w.Current.Name -notmatch "audie$") { $n++; Say "question: [$($w.Current.ClassName)] $($w.Current.Name) | $(($all | Where-Object { $_ }) -join ' ; ')" } } catch {} }; Say "questions on screen: $n" }
+    function Answer($re) { foreach ($e in [Windows.Automation.AutomationElement]::RootElement.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)))) { try { if ($e.Current.Name -match $re) { $p = [Diagnostics.Process]::GetProcessById($e.Current.ProcessId).ProcessName; if ($p -match "audie|webview") { continue }; $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Say "answered $($e.Current.Name) in $p"; return } } catch {} }; Say "no button $re, using the keyboard"; if ($re -match "Sim") { Keys 0x25; Start-Sleep 1 }; Keys 0x0D }
+    function Folders { $s = New-Object -ComObject Shell.Application; @($s.Windows()) | ForEach-Object { Say "folder open: $($_.LocationURL) exists $(Test-Path ([uri]$_.LocationURL).LocalPath)" } }
+    function SettingsWindow { foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", [Windows.Automation.Condition]::TrueCondition)) { if ($w.Current.ClassName -match "ApplicationFrameWindow") { $t = @($w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -First 45); Say "window $($w.Current.Name): $($t -join ' ; ')" } }; Get-Process SystemSettings -EA SilentlyContinue | Stop-Process -Force }
+
+    Head "first steps: the question of Windows, answered late with yes"
+    OpenMsix 12; StopApp; Settings (Json "permissions" "true" "true"); OpenMsix; Say "consent: $(Consent)"; Screen; Shot "a1-antes"
+    Click "^Permitir" | Out-Null; Start-Sleep 4; Asking; Shot "a2-pergunta"; Click "^Permitir" | Out-Null; Start-Sleep 20; Asking; Screen; Shot "a3-20s"
+    Answer "^(Sim|Yes|Allow|Permitir)$"; Start-Sleep 5; Say "consent: $(Consent)"; Screen; Shot "a4-sim"
+
+    Head "About and the folder of the records"
+    StopApp; Settings (Json "finished"); OpenMsix; Click "^Sobre" | Out-Null; Start-Sleep 3; Screen; Shot "b1-sobre"
+    $o = @(); foreach ($p in (Get-Process fazer-ai-audie)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($x in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { $o += @($x.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button))) | Where-Object { $_.Current.Name -match "Abrir" }) } }
+    $o[-1].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 8; Folders; Shot "b2-registros"
+
+    Head "opening with Windows"
+    Say (Task); Click "^Geral" | Out-Null; Start-Sleep 2; Click "^Abrir ao entrar" | Out-Null; Start-Sleep 4; Say "after the switch: $(Task)"; Shot "c1-ligado"
+    Settings-Now
+    Say "the person turns it off in Windows"; Set-ItemProperty $task State 1; StopApp; OpenMsix; Click "^Geral" | Out-Null; Start-Sleep 3; Screen; Shot "c2-desligado-no-windows"; Say (Task)
+    Click "^Abrir configura" | Out-Null; Start-Sleep 8; Shot "c3-configuracoes"; SettingsWindow
+    Say "and on again there"; Set-ItemProperty $task State 2; StopApp; OpenMsix; Click "^Geral" | Out-Null; Start-Sleep 3; Screen; Shot "c4-de-volta"; Say (Task)
+    Say "on in Windows with the settings of the app saying no"; StopApp; Settings (Json "finished"); OpenMsix; Settings-Now; Say (Task)
+    Say "Run key"; (Get-Item HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).Property | Out-Host
+    Click "^Geral" | Out-Null; Start-Sleep 2; Click "^Abrir ao entrar" | Out-Null; Start-Sleep 4; Say "after turning it off: $(Task)"; Settings-Now
+
+    Head "reading and the first dictation"
+    StopApp; Settings (Json "downloads" "true" "true"); OpenMsix 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp
+    Settings (Json "finished"); OpenMsix; TryRead "d0"
+    StopApp; Mic "Prompt"; OpenMsix; $n = Notepad "Ditado: "; Keys 0x11, 0x23
+    Keys 0x11, 0x20; Start-Sleep 4; Asking; Shot "d1-pergunta"; Start-Sleep 18; Asking; Screen; Shot "d2-20s"
+    Keys 0x11, 0x20; Start-Sleep 2; Keys 0x11, 0x20; Start-Sleep 15; Asking; Shot "d3-de-novo"
+    Answer "^(Não|No|Don.t allow|Não permitir)$"; Start-Sleep 1; Shot "d4-nao"; Start-Sleep 3; Say "consent: $(Consent)"; Screen
+    OpenMsix 6; Screen; Shot "d5-janela"
+    Head "after the no: only the switch of the app counts"
+    Others "Allow"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Start-Sleep 5; Screen; Shot "e1-negado"; Click "^Continuar" 5 | Out-Null; Start-Sleep 2; Screen; Click "^Permitir" 10 | Out-Null; Start-Sleep 8; Shot "e2-configuracoes"; SettingsWindow
+    Others "Deny"; Mic "Allow"; Start-Sleep 4; Screen; StopApp; Settings (Json "finished"); OpenMsix; TryDictate "e3"
+    Head "yes at the first dictation"
+    StopApp; Mic "Prompt"; OpenMsix; TryDictate "f"
+    Logs; RemoveMsix
+
+    Head "the normal app, as before"
+    Others "Allow"; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue; $script:pfn = $null
+    InstallNormal $setup; Settings (Json "permissions" "true" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 15; Screen; Shot "g1"; StopApp
+    Settings (Json "finished" "true" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Click "^Sobre" | Out-Null; Start-Sleep 3; Screen; Shot "g2"; Click "^Geral" | Out-Null; Start-Sleep 2; Screen; RunKey "normal"
+    Click "^Abrir ao entrar" | Out-Null; Start-Sleep 3; RunKey "normal, turned off"; Logs
   }
   "wack" {
     InstallNormal $setup; Pack $NORMAL "1.6.1.0"; Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait

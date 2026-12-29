@@ -7,9 +7,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        scene: [limpo]
+        scene: [store]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       GH_TOKEN: ${{ github.token }}
       ARCH: ${{ matrix.os == 'windows-11-arm' && 'arm64' || 'x64' }}
@@ -25,9 +25,11 @@ jobs:
         shell: bash
         run: |
           mkdir -p pkg out
-          gh run download 52357508328 -R fazer-ai/audie -n "$TARGET" -D pkg
+          RUN=$(cat msix/run.txt)
+          gh run download $RUN -R fazer-ai/audie -n "$TARGET" -D pkg
+          gh run download $RUN -R fazer-ai/audie -n "microsoft-store-${{ matrix.os == 'windows-11-arm' && 'arm64' || 'amd64' }}" -D store
           gh release download v0.5.1 -R fazer-ai/audie -p "*$ARCH-setup.exe" -D old
-          ls -la pkg old
+          ls -la pkg store
       - name: Try it
         shell: powershell
         run: ./msix/prova.ps1 -Scene ${{ matrix.scene }}
