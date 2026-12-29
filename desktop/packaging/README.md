@@ -84,7 +84,7 @@ The voices run on ONNX Runtime, which comes compiled inside the crate `ort` for 
 - **It never goes to the public release.** The workflow keeps it in an artifact of its own, `microsoft-store-*`, and `feed.ts` refuses a folder that has one.
 - **The version** is the one of the app with one more in the first number: 0.6.1 is `1.6.1.0` there. The Store takes no version that starts with zero, and only one above the last. The app still shows 0.6.1.
 - **The name and the publisher** are in `windows/store/identity.json`. The ones there now are provisional, for trying the package. The real ones are in the Partner Center, in the product identity of the app, and it refuses a package with others. They cannot change after that: Windows sees another name or publisher as another app.
-- **The workflow tries it** with `try-store.ps1`: signs a copy with a certificate that lives as long as the machine, installs it, opens it, and runs the certification kit of Microsoft on x64, the only one of these machines that has it. A failure of a required test stops the workflow. The report is in `microsoft-store-report-*`.
+- **The workflow tries it** with `try-store.ps1`: signs a copy with a certificate that lives as long as the machine, installs it, opens it, and runs the certification kit of Microsoft on x64, the only one of these machines that has it. The public release does not wait for it. A failure of a required test leaves the job red: do not send that package. The report is in `microsoft-store-report-*`.
 
 To send it, download the two artifacts and put both files in the same submission. The Partner Center asks why the app needs `runFullTrust`: it is a desktop app that reads the selected text of other apps and types in them.
 

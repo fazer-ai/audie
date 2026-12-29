@@ -1,11 +1,11 @@
-# Installs the package for the Microsoft Store that build.ts made, opens it, and runs the certification
+# Installs the package for the Microsoft Store that is in the folder, opens it, and runs the certification
 # kit where there is one. The Store signs the real package, so this signs a copy, with a certificate of
 # this machine alone. Only for a machine that goes away: it makes Windows trust that certificate.
-param([Parameter(Mandatory)][string]$Report)
+param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Report)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$made = Get-Item "$PSScriptRoot\..\..\target\packaging\store\*.msix"
+$made = Get-Item "$Folder\*.msix"
 if (@($made).Count -ne 1) { throw "there are $(@($made).Count) packages, not one" }
 $identity = Get-Content "$PSScriptRoot\..\..\packaging\windows\store\identity.json" -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Force $Report | Out-Null
@@ -18,7 +18,8 @@ Export-Certificate -Cert $certificate -FilePath "$env:RUNNER_TEMP\store.cer" | O
 foreach ($store in "TrustedPeople", "Root") {
   Import-Certificate -FilePath "$env:RUNNER_TEMP\store.cer" -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null
 }
-& "$($env:WindowsSdkVerBinPath)x64\signtool.exe" sign /fd SHA256 /sha1 $certificate.Thumbprint $copy
+$signtool = Get-Item "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1
+& $signtool.FullName sign /fd SHA256 /sha1 $certificate.Thumbprint $copy
 if ($LASTEXITCODE -ne 0) { throw "signtool ended with $LASTEXITCODE" }
 
 "installing a signed copy of $($made.Name), SHA-256 $((Get-FileHash $made.FullName).Hash)"

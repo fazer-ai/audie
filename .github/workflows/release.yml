@@ -239,18 +239,6 @@ jobs:
           if ($app.WaitForExit(20000)) { throw "the app closed with $($app.ExitCode)" }
           "open after 20 s, $([int]($app.WorkingSet64 / 1MB)) MB"
           Stop-Process -Id $app.Id
-          $remove = Start-Process "$env:LOCALAPPDATA\fazer.ai audie\uninstall.exe" -ArgumentList "/S" -Wait -PassThru
-          if ($remove.ExitCode -ne 0) { throw "the uninstaller ended with $($remove.ExitCode)" }
-      # PowerShell 7 does not install packages.
-      - name: Install the package for the Microsoft Store and see it stay open
-        shell: powershell
-        run: ./desktop/scripts/release/try-store.ps1 -Report "$env:RUNNER_TEMP\store-report"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
-        with:
-          name: microsoft-store-report-${{ matrix.compiler }}
-          path: ${{ runner.temp }}\store-report
-          if-no-files-found: ignore
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ matrix.target }}
@@ -262,6 +250,34 @@ jobs:
           name: microsoft-store-${{ matrix.compiler }}
           path: desktop/target/packaging/store
           if-no-files-found: error
+
+  # Apart from the draft, which does not wait for it: the Store has its own time.
+  store:
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, processor: amd64 }
+          - { runner: windows-11-arm, processor: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: microsoft-store-${{ matrix.processor }}
+          path: store
+      # PowerShell 7 does not install packages.
+      - name: Install the package, see it stay open and certify it
+        shell: powershell
+        run: ./desktop/scripts/release/try-store.ps1 -Folder store -Report "$env:RUNNER_TEMP\report"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: microsoft-store-report-${{ matrix.processor }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: ignore
 
   # Only a release with every system in it gets a latest.json: without one of them, the apps there
   # would stop finding updates.
