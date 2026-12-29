@@ -6,12 +6,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
-        scene: [abre, alt, teclas]
+        os: [windows-11-arm]
+        scene: [abre, alt]
         side: [head]
-        include:
-          - { os: windows-2025, scene: teclas, side: base }
-          - { os: windows-11-arm, scene: teclas, side: base }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:

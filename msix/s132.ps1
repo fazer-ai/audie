@@ -83,21 +83,25 @@ $script:sum = @()
 function Total($id, $ok, $of, $more = "") { $script:sum += "$id [$env:SIDE] responds $ok of $of $more" }
 function Start-Over { Fresh }
 
+# What the machine itself opens goes away: the Start menu, the window of WSL and the folders.
+function Clear-Screen { Get-Process wsl, StartMenuExperienceHost, SearchHost -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue; (New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Quit() }; Start-Sleep 2; Say "in front after clearing: $(Front)" }
+$script:misses = 0
+function Miss { $script:misses++; if ($script:misses -gt 12) { Say "GAVE UP, notepad never came to the front"; Shot "$Scene-sem-bloco"; exit 1 }; Clear-Screen }
 InstallNormal $setup; Others2 "Allow"; Say "side $env:SIDE, installer $setup, version $((Get-Item $exe).VersionInfo.ProductVersion), sha256 $((Get-FileHash $exe).Hash)"
-Fresh; Shot "$Scene-inicio"; Say "page: $(Page), browser windows: $($script:browser.Count), client at $([P]::Client((Win)) -join ',')"
+Clear-Screen; Fresh; Shot "$Scene-inicio"; Say "page: $(Page), browser windows: $($script:browser.Count), client at $([P]::Client((Win)) -join ',')"
 
 if ($Scene -eq "abre") {
   Head "s1: opened again after a click of UI Automation"
   $of = 10; $n = 0; $ok = 0; $front = 0
   while ($n -lt $of) {
-    $n++; Click "^Geral" 10 | Out-Null; Start-Sleep 1; if (-not (ToNote)) { Say "notepad not in front, again"; $n--; continue }
+    $n++; Click "^Geral" 10 | Out-Null; Start-Sleep 1; if (-not (ToNote)) { Say "notepad not in front, again"; Miss; $n--; continue }
     User $exe; $r = Responds "s1 $n"; if ($r.front) { $front++ }; if ($r.ok) { $ok++ } else { if ($base) { break }; Fresh }
   }
   Total "s1" $ok $n "front $front"
   Head "s2: the shortcut to dictate with the microphone denied"
   Fresh; Others2 "Deny"; $n = 0; $ok = 0; $steps = 0
   while ($n -lt 15) {
-    $n++; ClickOn "Geral" | Out-Null; Start-Sleep 1; if (-not (ToNote)) { Say "notepad not in front, again"; $n--; continue }
+    $n++; ClickOn "Geral" | Out-Null; Start-Sleep 1; if (-not (ToNote)) { Say "notepad not in front, again"; Miss; $n--; continue }
     [P]::Keys([uint16[]](0x11, 0x20)); $r = Responds "s2 $n"; if ($r.page -eq "STEPS") { $steps++ }
     if ($r.ok) { $ok++ } else { if ($base) { break }; Fresh }
   }
