@@ -6,6 +6,8 @@ public class F : Form {
  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint t, ref GTI i);
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p);
  [DllImport("user32.dll")] static extern bool EndMenu();
+ [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+ [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
  [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
@@ -29,14 +31,15 @@ public class F : Form {
   var t = new Thread(() => { f = new F { Mode = mode, Text = "menu", StartPosition = FormStartPosition.Manual, Location = new Point(100, 100), Size = new Size(500, 300), TopMost = true }; f.Shown += (a, b) => up.Set(); Application.Run(f); });
   t.IsBackground = true; t.SetApartmentState(ApartmentState.STA); t.Start(); up.WaitOne(); IntPtr h = IntPtr.Zero; f.Invoke((Action)(() => { h = f.Handle; f.Activate(); })); SetForegroundWindow(h); Thread.Sleep(700);
   Console.WriteLine("## " + mode + " front " + (GetForegroundWindow() == h));
-  OpenIt(); int open = Flags(h); Key(0x1B); Thread.Sleep(700); Console.WriteLine("open f" + open + ", after Esc f" + Flags(h)); Console.WriteLine("  esc:" + f.Log); f.Log.Clear();
-  Key(0x1B); Thread.Sleep(300);
-  OpenIt(); Key(0x4D); Thread.Sleep(400); for (int i = 0; i < 5; i++) Key(0x27); Key(0x0D); Thread.Sleep(500); Console.WriteLine("moved to " + f.Left + ", f" + Flags(h)); Console.WriteLine("  move:" + f.Log); f.Log.Clear();
-  OpenIt(); Key(0x58); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState); OpenIt(); Key(0x52); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState);
-  OpenIt(); Key(0x27); Thread.Sleep(500); Console.WriteLine("right arrow f" + Flags(h)); Key(0x1B); Key(0x1B); Thread.Sleep(300);
-  OpenIt(); Key(0x4E); Thread.Sleep(700); Console.WriteLine("state " + f.WindowState + " f" + Flags(h));
+  foreach (var item in new byte[] { 0x4D, 0x53 }) {
+   SetForegroundWindow(h); f.Log.Clear(); int was = f.Left, wide = f.Width;
+   SetCursorPos(f.Left + 200, f.Top + 12); Thread.Sleep(200); mouse_event(8, 0, 0, 0, IntPtr.Zero); Thread.Sleep(50); mouse_event(16, 0, 0, 0, IntPtr.Zero); Thread.Sleep(900);
+   int open = Flags(h); Key(item); Thread.Sleep(500); int during = Flags(h); for (int i = 0; i < 5; i++) Key(0x27); Key(0x0D); Thread.Sleep(500);
+   Console.WriteLine("state right click, " + (item == 0x4D ? "move" : "size") + ": open f" + open + ", during f" + during + ", left " + was + " to " + f.Left + ", width " + wide + " to " + f.Width + ", f" + Flags(h)); Console.WriteLine("  move:" + f.Log);
+  }
+  SetForegroundWindow(h); OpenIt(); f.Log.Clear(); Key(0x1B); Thread.Sleep(500); Console.WriteLine("state Alt+Space, Esc f" + Flags(h));
   f.BeginInvoke((Action)(() => f.Close())); t.Join(3000);
  }
 }
 "@
-foreach ($m in "none", "end", "post-end", "post-cancel") { [F]::Try($m) }
+foreach ($m in "none", "post-end", "post-cancel", "post-end", "post-cancel") { [F]::Try($m) }
