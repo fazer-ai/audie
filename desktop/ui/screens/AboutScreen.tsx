@@ -23,26 +23,34 @@ export function AboutScreen() {
           label={t("desktop.about.version", "Version {{version}}", {
             version: info.version,
           })}
-          description={<UpdateText />}
+          description={
+            info.fromStore ? (
+              t("desktop.about.store", "The Microsoft Store updates audie.")
+            ) : (
+              <UpdateText />
+            )
+          }
         >
-          <UpdateButton />
+          {!info.fromStore && <UpdateButton />}
         </SettingsRow>
-        <SettingsRow
-          labelId={checkId}
-          label={t("desktop.about.checkAlways", "Look for new versions")}
-          description={t(
-            "desktop.about.checkAlwaysHint",
-            "Once a day. Nothing is installed without you.",
-          )}
-        >
-          <Switch
-            aria-labelledby={checkId}
-            checked={settings.checkForUpdates}
-            onCheckedChange={(checkForUpdates) =>
-              change((s) => ({ ...s, checkForUpdates }))
-            }
-          />
-        </SettingsRow>
+        {!info.fromStore && (
+          <SettingsRow
+            labelId={checkId}
+            label={t("desktop.about.checkAlways", "Look for new versions")}
+            description={t(
+              "desktop.about.checkAlwaysHint",
+              "Once a day. Nothing is installed without you.",
+            )}
+          >
+            <Switch
+              aria-labelledby={checkId}
+              checked={settings.checkForUpdates}
+              onCheckedChange={(checkForUpdates) =>
+                change((s) => ({ ...s, checkForUpdates }))
+              }
+            />
+          </SettingsRow>
+        )}
         <SettingsRow
           label={t("desktop.about.pro", "audie Pro is on its way")}
           description={t(

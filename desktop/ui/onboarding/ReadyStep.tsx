@@ -1,19 +1,17 @@
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import {
   SettingsRow,
   SettingsSection,
 } from "@/client/components/SettingsSection";
-import { Switch } from "@/client/components/Switch";
+import { LoginRow } from "@/desktop/components/LoginRow";
 import { Shortcut } from "@/desktop/components/Shortcut";
 import { useBackend } from "@/desktop/lib/backend";
 import { Page, type Steps } from "./Page";
 
 export function ReadyStep({ steps }: { steps: Steps }) {
   const { t } = useTranslation();
-  const { info, settings, change } = useBackend();
+  const { info, settings } = useBackend();
   const { reading, dictation } = settings.onboarding;
-  const loginId = useId();
   return (
     <Page
       steps={steps}
@@ -56,22 +54,12 @@ export function ReadyStep({ steps }: { steps: Steps }) {
             <Shortcut keys={settings.dictation.shortcut} />
           </SettingsRow>
         )}
-        <SettingsRow
-          labelId={loginId}
-          label={t("desktop.general.launchAtLogin", "Open at login")}
+        <LoginRow
           description={t(
             "desktop.onboarding.loginHint",
             "So the shortcuts always work. It starts with no window.",
           )}
-        >
-          <Switch
-            aria-labelledby={loginId}
-            checked={settings.launchAtLogin}
-            onCheckedChange={(launchAtLogin) =>
-              change((s) => ({ ...s, launchAtLogin }))
-            }
-          />
-        </SettingsRow>
+        />
       </SettingsSection>
     </Page>
   );

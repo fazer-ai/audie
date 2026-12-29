@@ -5,13 +5,31 @@ use tauri::{AppHandle, Manager as _, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 
 use crate::state::AppState;
+use crate::store;
 
 pub(crate) fn plugin() -> TauriPlugin<Wry> {
     tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"]))
 }
 
+pub(crate) fn start(app: &AppHandle) {
+    if store::is_here() {
+        store::login::start(app);
+    } else {
+        apply(app);
+    }
+}
+
+/// After the settings were saved. `before` is what they said until then.
+pub(crate) fn changed(app: &AppHandle, before: bool, now: bool) {
+    if !store::is_here() {
+        apply(app);
+    } else if before != now {
+        store::login::change(now);
+    }
+}
+
 /// A development build never does it: its path is gone after the next clean.
-pub(crate) fn apply(app: &AppHandle) {
+fn apply(app: &AppHandle) {
     if cfg!(debug_assertions) {
         return;
     }

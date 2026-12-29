@@ -53,6 +53,8 @@ export const commands = {
 	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsDocument_Serialize>("settings_get", undefined, options),
 	/** Answers `settings_changed` when somebody else saved first. The window fetches and asks again. */
 	settingsSave: (document: SettingsDocument_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SettingsDocument_Serialize>("settings_save", { document }, options),
+	/** Opening at login was turned off in the settings of Windows, where only the person can undo it. */
+	loginBlocked: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("login_blocked", undefined, options),
 	/** While the window records a shortcut, the ones in use must reach it as plain keys. */
 	shortcutsSuspend: (suspended: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("shortcuts_suspend", { suspended }, options),
 	soundPreview: (options?: InvokeOptions) => __TAURI_INVOKE<void>("sound_preview", undefined, options),
@@ -149,6 +151,8 @@ export type AppInfo_Deserialize = {
 	canHoldShortcut: boolean,
 	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
 	intelOnApple: boolean,
+	/**  The Microsoft Store installed this copy, and is who updates it. */
+	fromStore: boolean,
 };
 
 export type AppInfo_Serialize = {
@@ -160,6 +164,8 @@ export type AppInfo_Serialize = {
 	canHoldShortcut: boolean,
 	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
 	intelOnApple: boolean,
+	/**  The Microsoft Store installed this copy, and is who updates it. */
+	fromStore: boolean,
 };
 
 /**
@@ -581,7 +587,9 @@ export type Page =
 /**  The list of who wants to be told of audie Pro, on the site. */
 "waitlist" | "licenses" | 
 /**  The folder with what the app wrote about itself, for when something goes wrong. */
-"logs";
+"logs" | 
+/**  The settings of Windows where the person says what opens with it. */
+"startup";
 
 export type PermissionKind = "accessibility" | "microphone" | "shortcuts" | "support";
 

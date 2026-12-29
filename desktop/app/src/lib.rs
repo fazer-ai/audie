@@ -30,6 +30,7 @@ mod replay;
 mod shortcuts;
 mod sounds;
 mod state;
+mod store;
 mod system;
 mod tray;
 mod updates;
@@ -82,7 +83,7 @@ fn run() -> tauri::Result<()> {
             shortcuts::start(app.handle())?;
             shortcuts::apply(app.handle());
             permissions::refresh(app.handle());
-            login::apply(app.handle());
+            login::start(app.handle());
             cli::handle(app.handle(), &std::env::args().collect::<Vec<_>>());
             Ok(())
         })

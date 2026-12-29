@@ -18,7 +18,8 @@ async function start() {
   ) {
     const { installMock, PRO_CARD } = await import("./lib/mock");
     // `#tryReading` opens on that step, `#error` with something that went wrong (`#error=offline` with
-    // that code) and `#intel` as the version for Intel on an Apple chip.
+    // that code) `#intel` as the version for Intel on an Apple chip and `#store` as
+    // the one of the Microsoft Store (`#store=blocked` when it was told in Windows not to open at login).
     const hash = location.hash.slice(1);
     const [kind, code = "engine_failed"] = hash.split("=");
     if (kind === "error") {
@@ -26,6 +27,11 @@ async function start() {
       installMock("finished", { code: "speech_failed", error });
     } else if (kind === "intel") {
       installMock("welcome", null, null, true);
+    } else if (kind === "store") {
+      installMock("finished", null, null, false, "closed", {
+        fromStore: true,
+        loginBlocked: hash === "store=blocked",
+      });
     } else {
       const proCard = sessionStorage.getItem(PRO_CARD) as ProCard | null;
       installMock(

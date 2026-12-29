@@ -12,6 +12,7 @@ import { Switch } from "@/client/components/Switch";
 import type { HistoryKeep, Theme } from "@/desktop/bindings.gen";
 import { BarPicker } from "@/desktop/components/BarPicker";
 import { LanguageMenu } from "@/desktop/components/LanguageMenu";
+import { LoginRow } from "@/desktop/components/LoginRow";
 import { SwitchRow } from "@/desktop/components/SwitchRow";
 import { useBackend } from "@/desktop/lib/backend";
 import { barWorks } from "@/desktop/lib/needs";
@@ -22,7 +23,6 @@ export function GeneralScreen() {
   const hasBar = barWorks(info);
   const themeId = useId();
   const barId = useId();
-  const loginId = useId();
   const readingsId = useId();
   const dictationsId = useId();
   const audioId = useId();
@@ -95,22 +95,12 @@ export function GeneralScreen() {
         )}
       </SettingsSection>
       <SettingsSection title={t("desktop.general.startup", "Startup")}>
-        <SettingsRow
-          labelId={loginId}
-          label={t("desktop.general.launchAtLogin", "Open at login")}
+        <LoginRow
           description={t(
             "desktop.general.launchAtLoginHint",
             "The app starts in the tray, with no window.",
           )}
-        >
-          <Switch
-            aria-labelledby={loginId}
-            checked={settings.launchAtLogin}
-            onCheckedChange={(launchAtLogin) =>
-              change((s) => ({ ...s, launchAtLogin }))
-            }
-          />
-        </SettingsRow>
+        />
         <SettingsRow
           label={t("desktop.general.steps", "First steps")}
           description={t(

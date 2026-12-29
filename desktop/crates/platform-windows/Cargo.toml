@@ -13,9 +13,11 @@ audie-platform.workspace = true
 audie-user-text.workspace = true
 tracing.workspace = true
 windows = { version = "0.62.2", features = [
+    "ApplicationModel",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security",
+    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
@@ -35,6 +37,7 @@ windows = { version = "0.62.2", features = [
 audie-overlay.workspace = true
 audie-platform.workspace = true
 audie-user-text.workspace = true
+tempfile = "3.27.0"
 tracing.workspace = true
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]

@@ -111,4 +111,6 @@ pub struct AppInfo {
     pub can_hold_shortcut: bool,
     /// The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on.
     pub intel_on_apple: bool,
+    /// The Microsoft Store installed this copy, and is who updates it.
+    pub from_store: bool,
 }
