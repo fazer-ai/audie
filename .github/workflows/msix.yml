@@ -1,5 +1,5 @@
 name: MSIX proof
-on: { push: { branches: [prova/trava] } }
+on: { push: { branches: [prova/132] } }
 permissions: { contents: read, actions: read }
 jobs:
   prova:
@@ -7,11 +7,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        scene: [trava]
+        scene: [abre, alt, teclas]
+        side: [head, base]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
+      SIDE: ${{ matrix.side }}
       ARCH: ${{ matrix.os == 'windows-11-arm' && 'arm64' || 'x64' }}
       TARGET: ${{ matrix.os == 'windows-11-arm' && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
     steps:
@@ -25,14 +27,12 @@ jobs:
         shell: bash
         run: |
           mkdir -p pkg out
-          RUN=$(cat msix/run.txt)
-          gh run download $RUN -R fazer-ai/audie -n "$TARGET" -D pkg
-          gh run download $RUN -R fazer-ai/audie -n "microsoft-store-${{ matrix.os == 'windows-11-arm' && 'arm64' || 'amd64' }}" -D store
-          gh release download v0.5.1 -R fazer-ai/audie -p "*$ARCH-setup.exe" -D old
-          ls -la pkg store
+          if [ "$SIDE" = base ]; then gh release download v0.6.1 -R fazer-ai/audie -p "*_$ARCH-setup.exe" -D pkg
+          else gh run download $(cat msix/run.txt) -R fazer-ai/audie -n "$TARGET" -D pkg; fi
+          ls -la pkg
       - name: Try it
         shell: powershell
         run: ./msix/prova.ps1 -Scene ${{ matrix.scene }}
       - if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with: { name: "${{ matrix.scene }}-${{ matrix.os }}", path: out }
+        with: { name: "${{ matrix.scene }}-${{ matrix.side }}-${{ matrix.os }}", path: out }

@@ -416,6 +416,9 @@ public static class F {
     foreach ($i in 1..3) { One "m$i mouse click, opened again" "mouse" "open" }
     foreach ($i in 1..2) { One "n$i mouse click, shortcut" "mouse" "shortcut" }
   }
+  "abre" { . "$root\msix\s132.ps1" }
+  "alt" { . "$root\msix\s132.ps1" }
+  "teclas" { . "$root\msix\s132.ps1" }
   "s12" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }
