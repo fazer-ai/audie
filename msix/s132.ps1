@@ -68,15 +68,17 @@ function Page { ((Js $where) -join "").Trim('"') }
 function Note { if (-not $script:note -or $script:note.HasExited) { Get-Process notepad -EA SilentlyContinue | Stop-Process -Force; $script:note = Notepad ""; [P]::MoveWindow($script:note.MainWindowHandle, 670, 0, 350, 400, $true) | Out-Null; Start-Sleep 1 } }
 function ToNote { Note; for ($i = 0; $i -lt 4; $i++) { [P]::Click(845, 220); Start-Sleep -Milliseconds 700; if ((Front) -eq "notepad") { return $true } }; $false }
 # "Responds", as the scenarios define it. The second reading, 10 s later, counts.
-function Once($to) {
+function Once($to, $last) {
   $w = Win; $m = [P]::Menu($w); $dead = @(@($w) + @($script:browser) | Where-Object { -not [P]::Answers($_) }).Count; $front = [P]::GetForegroundWindow() -eq $w -and -not [P]::IsIconic($w)
   $was = Page; if ($was -eq "STEPS") { $to = "Configurar depois" } elseif ($was.StartsWith($to)) { $to = "Leitura" }
+  # A click would wake a window that waits, so the first reading of such a window does not click.
+  if (-not $last -and (-not $m.StartsWith("ok") -or $dead)) { return @{ ok = $false; front = $front; page = $was; line = "$m, not answering $dead, front $front, page '$was', not clicked" } }
   $did = ClickOn $to; $now = ""; for ($i = 0; $i -lt 6; $i++) { Start-Sleep -Milliseconds 400; $now = Page; if ($now -ne $was -and $now -notmatch "no answer|no page") { break } }
   $moved = $did -and $now -ne $was -and $now -notmatch "no answer|no page"
   @{ ok = ($m.StartsWith("ok") -and $dead -eq 0 -and $moved); front = $front; page = $was; line = "$m, not answering $dead, front $front, page '$was' -> '$now'" }
 }
 function Responds($name, $to = "Histórico") {
-  Start-Sleep 3; $r = Once $to; if (-not $r.ok) { $first = $r; Say "   first reading: $($r.line)"; Shot ("$Scene-" + ($name -replace "[^a-z0-9]+", "-")); Start-Sleep 10; $r = Once $to; $r.front = $first.front; $r.page = $first.page }
+  Start-Sleep 3; $r = Once $to; if (-not $r.ok) { $first = $r; Say "   first reading: $($r.line)"; Shot ("$Scene-" + ($name -replace "[^a-z0-9]+", "-")); Start-Sleep 10; $m = [P]::Menu((Win)); $r = Once $to $true; if (-not $m.StartsWith("ok")) { $r.ok = $false }; $r.front = $first.front; $r.page = $first.page }
   Say "$(if ($r.ok) { 'RESPONDS' } else { 'FROZEN' }) $name | $($r.line)"; $r
 }
 $script:sum = @()
@@ -88,6 +90,7 @@ function Clear-Screen { Get-Process wsl, StartMenuExperienceHost, SearchHost -EA
 $script:misses = 0
 function Miss { $script:misses++; if ($script:misses -gt 12) { Say "GAVE UP, notepad never came to the front"; Shot "$Scene-sem-bloco"; exit 1 }; Clear-Screen }
 InstallNormal $setup; Others2 "Allow"; Say "side $env:SIDE, installer $setup, version $((Get-Item $exe).VersionInfo.ProductVersion), sha256 $((Get-FileHash $exe).Hash)"
+$k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe"; New-Item $k -Force | Out-Null; Set-ItemProperty $k Debugger "systray.exe"
 Clear-Screen; Fresh; Shot "$Scene-inicio"; Say "page: $(Page), browser windows: $($script:browser.Count), client at $([P]::Client((Win)) -join ',')"
 
 if ($Scene -eq "abre") {
@@ -121,10 +124,20 @@ if ($Scene -eq "alt") {
   $ok = 0; foreach ($i in 1..10) { if ($i % 2) { ClickOn "Geral" | Out-Null } else { Click "^Geral" 10 | Out-Null }; Start-Sleep 1; Say "in front: $(Front)"; [P]::Keys([uint16[]](, 0x12)); $r = Responds "s4 $i"; $m = [P]::OpenMenu((Id)); if ($m -ne "no menu") { Say "MENU LEFT $m" }; if ($r.ok) { $ok++ } else { Fresh } }
   ClickOn "Geral" | Out-Null; Start-Sleep 1; foreach ($i in 1..5) { [P]::Keys([uint16[]](, 0x12)); Start-Sleep -Milliseconds 100 }; $r = Responds "s4 five in a row"; if (-not $r.ok) { Fresh }
   Total "s4" $ok 10 "five in a row $($r.ok)"
+}
+if ($Scene -eq "espaco") {
   Head "s5: Alt+Space"
   $ok = 0; $menus = 0; $gone = 0
-  foreach ($i in 1..5) { ClickOn "Geral" | Out-Null; Start-Sleep 1; [P]::Keys([uint16[]](0x12, 0x20)); Start-Sleep 1; $m = [P]::OpenMenu((Id)); Say "s5 $i $m"; if ($m -ne "no menu") { $menus++ }; if ($i -eq 1) { Shot "s5-menu" }; [P]::Keys([uint16[]](, 0x1B)); Start-Sleep 1; if ([P]::OpenMenu((Id)) -eq "no menu") { $gone++ }; $r = Responds "s5 $i"; if ($r.ok) { $ok++ } else { Fresh } }
+  foreach ($i in 1..5) { ClickOn "Geral" | Out-Null; Start-Sleep 1; [P]::Keys([uint16[]](0x12, 0x20)); Start-Sleep 1; $m = [P]::OpenMenu((Id)); Say "s5 $i $m"; if ($m -ne "no menu") { $menus++ }; if ($i -eq 1) { Shot "s5-menu" }; [P]::Keys([uint16[]](, 0x1B)); Start-Sleep 1; if ([P]::OpenMenu((Id)) -eq "no menu") { $gone++ }; $r = Responds "s5 $i"; if ($r.ok) { $ok++ } elseif ($i -lt 5) { Fresh } }
   Total "s5" $ok 5 "menus opened $menus, gone after Esc $gone"
+  Head "s5b: the items of the menu still work"
+  function Box { $w = [Windows.Automation.AutomationElement]::FromHandle((Win)).Current.BoundingRectangle; "$([int]$w.X),$([int]$w.Y) $([int]$w.Width)x$([int]$w.Height)" }
+  Fresh; ClickOn "Geral" | Out-Null; Start-Sleep 1; Say "at $(Box)"
+  [P]::Keys([uint16[]](0x12, 0x20)); Start-Sleep 1; [P]::Keys([uint16[]](, 0x58)); Start-Sleep 2; Say "maximize: $(Box)"
+  [P]::Keys([uint16[]](0x12, 0x20)); Start-Sleep 1; [P]::Keys([uint16[]](, 0x52)); Start-Sleep 2; Say "restore: $(Box)"
+  [P]::Keys([uint16[]](0x12, 0x20)); Start-Sleep 1; [P]::Keys([uint16[]](, 0x4D)); Start-Sleep 1; foreach ($k in 1..5) { [P]::Keys([uint16[]](, 0x27)) }; [P]::Keys([uint16[]](, 0x0D)); Start-Sleep 1; Say "move to the right: $(Box)"
+  $r = Responds "s5b after moving"
+  [P]::Keys([uint16[]](0x12, 0x20)); Start-Sleep 1; [P]::Keys([uint16[]](, 0x4E)); Start-Sleep 2; Say "minimize: minimized $([P]::IsIconic((Win)))"
 }
 if ($Scene -eq "teclas") {
   if (-not $base) {

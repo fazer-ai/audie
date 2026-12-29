@@ -419,6 +419,7 @@ public static class F {
   "abre" { . "$root\msix\s132.ps1" }
   "alt" { . "$root\msix\s132.ps1" }
   "teclas" { . "$root\msix\s132.ps1" }
+  "espaco" { . "$root\msix\s132.ps1" }
   "s12" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }
