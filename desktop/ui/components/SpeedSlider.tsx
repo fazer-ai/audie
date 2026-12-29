@@ -39,49 +39,52 @@ export function SpeedSlider({
     });
   const both = (percent: number) => `${times(percent)} · ${wpm(percent)} WPM`;
   return (
-    <div className="flex items-start gap-5">
-      <div className="min-w-0 flex-1">
-        <div className="my-1.5">
-          <Range
-            min={MIN}
-            max={MAX}
-            step={STEP}
-            value={draft}
-            aria-valuetext={both(draft)}
-            onChange={(event) => setDraft(Number(event.target.value))}
-            onPointerUp={commit}
-            onKeyUp={commit}
-            onBlur={commit}
-            {...aria}
-          />
+    // In a narrow window the value goes above the slider, so that the marks keep a space between them.
+    <div className="@container">
+      <div className="flex flex-col-reverse gap-x-5 @md:flex-row">
+        <div className="min-w-0 flex-1">
+          <div className="my-1.5">
+            <Range
+              min={MIN}
+              max={MAX}
+              step={STEP}
+              value={draft}
+              aria-valuetext={both(draft)}
+              onChange={(event) => setDraft(Number(event.target.value))}
+              onPointerUp={commit}
+              onKeyUp={commit}
+              onBlur={commit}
+              {...aria}
+            />
+          </div>
+          <div className="relative h-9">
+            {MARKS.map((mark) => (
+              <button
+                key={mark}
+                type="button"
+                aria-label={both(mark)}
+                onClick={() => {
+                  setDraft(mark);
+                  onChange(mark);
+                }}
+                style={{
+                  left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${position(mark)})`,
+                }}
+                className={cn(
+                  "text-text-muted hover:text-text-primary absolute top-0 flex -translate-x-1/2 flex-col items-center text-xs tabular-nums",
+                  { "text-text-primary font-medium": mark === draft },
+                )}
+              >
+                <span>{times(mark)}</span>
+                <span>{wpm(mark)}</span>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="relative h-9">
-          {MARKS.map((mark) => (
-            <button
-              key={mark}
-              type="button"
-              aria-label={both(mark)}
-              onClick={() => {
-                setDraft(mark);
-                onChange(mark);
-              }}
-              style={{
-                left: `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${position(mark)})`,
-              }}
-              className={cn(
-                "text-text-muted hover:text-text-primary absolute top-0 flex -translate-x-1/2 flex-col items-center text-xs tabular-nums",
-                { "text-text-primary font-medium": mark === draft },
-              )}
-            >
-              <span>{times(mark)}</span>
-              <span>{wpm(mark)}</span>
-            </button>
-          ))}
-        </div>
+        <output className="text-text-primary shrink-0 text-right text-sm font-medium tabular-nums @md:w-28">
+          {both(draft)}
+        </output>
       </div>
-      <output className="text-text-primary w-28 shrink-0 text-right text-sm font-medium tabular-nums">
-        {both(draft)}
-      </output>
     </div>
   );
 }
