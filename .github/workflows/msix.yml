@@ -7,9 +7,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        scene: [s127, negado]
+        scene: [chama, negado2]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
       ARCH: ${{ matrix.os == 'windows-11-arm' && 'arm64' || 'x64' }}

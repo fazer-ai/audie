@@ -1,4 +1,5 @@
-const [expression, port = "9222"] = process.argv.slice(2);
+const expression = process.env.EXPR;
+const port = "9222";
 let page;
 for (let i = 0; i < 20 && !page; i++) {
   try {
@@ -11,5 +12,5 @@ if (!page) { console.log("no page"); process.exit(0); }
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => { socket.onopen = r; });
 socket.onmessage = ({ data }) => { const m = JSON.parse(data); console.log(JSON.stringify(m.result?.result?.value ?? m.result ?? m)); process.exit(0); };
-socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: `(async () => { try { return await (${expression}) } catch (e) { return { refused: e } } })()`, awaitPromise: true, returnByValue: true } }));
+socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: `(async () => { try { return await (${expression}) } catch (e) { return { refused: e instanceof Error ? String(e) : e } } })()`, awaitPromise: true, returnByValue: true } }));
 setTimeout(() => { console.log("no answer"); process.exit(0); }, 60000);
