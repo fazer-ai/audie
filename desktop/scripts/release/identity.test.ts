@@ -41,3 +41,12 @@ test("the version comes from Cargo.toml alone", () => {
 test("package.json has the same version", () => {
   expect(manifest.version).toBe(appVersion());
 });
+
+// Changed by hand with the other two. When it is left behind, every build with `--locked` stops.
+test("Cargo.lock has the same version", async () => {
+  const lock = Bun.TOML.parse(
+    await Bun.file(new URL("../../Cargo.lock", import.meta.url)).text(),
+  ) as { package: { name: string; version: string }[] };
+  const versions = lock.package.filter((entry) => entry.name === "audie-app");
+  expect(versions.map((entry) => entry.version)).toEqual([appVersion()]);
+});

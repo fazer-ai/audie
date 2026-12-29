@@ -92,7 +92,7 @@ To send it, download the two artifacts and put both files in the same submission
 
 A person does it, from the first step to the last.
 
-1. Change the version in `desktop/app/Cargo.toml` and `package.json`, and merge.
+1. Change the version in `desktop/app/Cargo.toml`, `desktop/Cargo.lock` (the entry of `audie-app`) and `package.json`, and merge.
 2. Start the workflow `Release` on `main` with `sign` on. It stops if the version is not above the published one.
 3. The workflow ends in the draft release `v<version>`, with every file. It only gets there when every system was built, every file was checked and `latest.json` matches the signatures.
 4. Install it on a machine that has the previous version, and see it open with its settings and permissions.
