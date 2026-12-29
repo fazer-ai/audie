@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "windows")]
-pub(crate) use audie_platform_windows::store::{as_seen_outside, is_here};
+pub(crate) use audie_platform_windows::store::{as_seen_outside, ask_microphone, is_here};
 
 /// Opening with Windows is a task of the package there, which the person can also switch in the
 /// settings of Windows.
@@ -70,6 +70,9 @@ pub(crate) mod login {
 pub(crate) fn is_here() -> bool {
     false
 }
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn ask_microphone(_: impl FnOnce(audie_platform::Access) + Send + 'static) {}
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn as_seen_outside(folder: &Path) -> PathBuf {

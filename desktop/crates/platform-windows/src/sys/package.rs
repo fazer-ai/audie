@@ -1,7 +1,11 @@
 //! What Windows does only for a program that came in a package, such as the one of the Microsoft Store.
 #![allow(unsafe_code, reason = "a call that writes a text")]
 
+use audie_platform::Access;
 use windows::ApplicationModel::{StartupTask, StartupTaskState};
+use windows::Security::Authorization::AppCapabilityAccess::{
+    AppCapability, AppCapabilityAccessStatus as Status,
+};
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::Storage::Packaging::Appx::{
     GetCurrentPackageFamilyName, PACKAGE_FAMILY_NAME_MAX_LENGTH,
@@ -41,6 +45,28 @@ pub(crate) fn set_startup(on: bool) -> Result<Startup> {
 /// The one of `desktop/packaging/windows/store/AppxManifest.xml`.
 fn task() -> Result<StartupTask> {
     StartupTask::GetAsync(h!("audieLogin"))?.join()
+}
+
+/// The answer about this app alone, with the switches above it already counted.
+pub(crate) fn microphone() -> Result<Access> {
+    Ok(allowed(capability()?.CheckAccess()?))
+}
+
+/// Shows the question if there is no answer yet, and waits for it.
+pub(crate) fn ask_microphone() -> Result<Access> {
+    Ok(allowed(capability()?.RequestAccessAsync()?.join()?))
+}
+
+fn capability() -> Result<AppCapability> {
+    AppCapability::Create(h!("microphone"))
+}
+
+fn allowed(status: Status) -> Access {
+    match status {
+        Status::Allowed => Access::Full,
+        Status::UserPromptRequired => Access::NotAsked,
+        _ => Access::Denied,
+    }
 }
 
 fn read(state: StartupTaskState) -> Startup {

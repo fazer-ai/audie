@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use audie_platform::PlatformError;
+use audie_platform::{Access, PlatformError};
 
+use crate::permissions;
 use crate::startup::Startup;
 use crate::sys::package;
 use crate::{private, sys};
@@ -18,6 +19,11 @@ fn family() -> Option<&'static str> {
 #[must_use]
 pub fn is_here() -> bool {
     family().is_some()
+}
+
+/// Shows the question about the microphone, and calls `answered` when the person does.
+pub fn ask_microphone(answered: impl FnOnce(Access) + Send + 'static) {
+    permissions::ask(answered);
 }
 
 /// Whether the app opens with Windows.
