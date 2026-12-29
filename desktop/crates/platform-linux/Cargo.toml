@@ -28,7 +28,7 @@ async-io = "2.7.0"
 futures-lite = "2.7.0"
 serde.workspace = true
 x11rb = { version = "0.13.2", features = ["randr", "shape", "xtest"] }
-zbus = { version = "6.8.0", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.10.0", default-features = false, features = ["default-rt", "proxy"] }
 
 [lints]
 workspace = true
