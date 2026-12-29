@@ -367,15 +367,32 @@ switch ($Scene) {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }
     function Call($t, $e) { $env:EXPR = $e; Say "$t = $(node "$root\msix\cdp.mjs")" }
+    Add-Type -TypeDefinition @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class T {
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr p, IntPtr a, string c, string t);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+ [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+ [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint p);
+ [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r);
+ [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr m);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetMenuStringW(IntPtr m, uint i, StringBuilder s, int n, uint f);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ static IntPtr Of(string c, uint pid, bool shown) { IntPtr h = IntPtr.Zero; while ((h = FindWindowExW(IntPtr.Zero, h, c, null)) != IntPtr.Zero) { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && (!shown || IsWindowVisible(h))) return h; } return IntPtr.Zero; }
+ public static string Click(uint pid) { IntPtr h = Of("tray_icon_app", pid, false); if (h == IntPtr.Zero) return "no icon"; AllowSetForegroundWindow(pid); PostMessageW(h, 6002, IntPtr.Zero, (IntPtr)0x204); PostMessageW(h, 6002, IntPtr.Zero, (IntPtr)0x205); return "clicked the icon with the right button"; }
+ public static string Read(uint pid) { IntPtr h = Of("#32768", pid, true); if (h == IntPtr.Zero) return "no menu open"; IntPtr m; SendMessageTimeoutW(h, 0x1E1, IntPtr.Zero, IntPtr.Zero, 2, 3000, out m); int n = GetMenuItemCount(m); var o = new List<string>(); for (uint i = 0; i < n; i++) { var s = new StringBuilder(200); GetMenuStringW(m, i, s, 200, 0x400); o.Add(s.Length == 0 ? "---" : s.ToString()); } return n + " items: " + string.Join(" | ", o); }
+}
+"@
+    function Menu($t, $shot) { $id = [uint32](Get-Process fazer-ai-audie | Select-Object -First 1).Id; Say "tray, ${t}: $([T]::Click($id))"; Start-Sleep 2; Shot $shot; Say "tray menu, ${t}: $([T]::Read($id))"; Keys 0x1B; Start-Sleep 1; Say "after Esc: $([T]::Read($id))" }
     function State($t) { Call $t 'window.__TAURI_INTERNALS__.invoke("update_state")' }
     Head "control: the normal app, with a newer version published"
-    InstallNormal $setup; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 25; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; State "update state"; Shot "s12-normal"; StopApp
+    InstallNormal $setup; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 25; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; State "update state"; Shot "s12-normal"; Menu "the normal app" "bandeja-normal"; StopApp
     $u = Get-ChildItem $NORMAL -Filter unins*.exe | Select-Object -First 1; Start-Process $u.FullName /S -Wait; Start-Sleep 5; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue; Say "normal app there: $(Test-Path "$NORMAL\fazer-ai-audie.exe")"
     Head "the package alone, with the same newer version published"
     $made = Get-Item "store\*.msix"; $script:msix = "$root\$($made.Name)"; Copy-Item $made.FullName $script:msix
     $c = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
     & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Out-Host
-    InstallMsix; OpenMsix 65; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; State "update state after 65 s"; Call "check" 'window.__TAURI_INTERNALS__.invoke("update_check")'; Start-Sleep 10; State "state after check"; Call "install" 'window.__TAURI_INTERNALS__.invoke("update_install")'; foreach ($i in 1..10) { State "state after install, $($i * 3) s"; Start-Sleep 3 }; Shot "s12-store"; Report
+    InstallMsix; OpenMsix 65; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; State "update state after 65 s"; Menu "the package, after 65 s" "bandeja-store-1"; Call "check" 'window.__TAURI_INTERNALS__.invoke("update_check")'; Start-Sleep 10; State "state after check"; Call "install" 'window.__TAURI_INTERNALS__.invoke("update_install")'; foreach ($i in 1..10) { State "state after install, $($i * 3) s"; Start-Sleep 3 }; Shot "s12-store"; Menu "the package, after check and install" "bandeja-store-2"; Report
     Say "copies outside the package: $(@(Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Depth 3 -Filter fazer-ai-audie.exe -EA SilentlyContinue | Where-Object { $_.FullName -notmatch 'WindowsApps' }).Count), folder of the normal app: $(Test-Path $NORMAL), entries of an installer: $(@(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA SilentlyContinue | Where-Object DisplayName -match audie).Count)"
     Logs
   }
