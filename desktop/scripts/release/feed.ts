@@ -84,6 +84,9 @@ export async function problemsOf(
   for (const name of [...expectedFiles(version), espeakSourceName()]) {
     if (!release.names.includes(name)) problems.push(`${name} is missing`);
   }
+  for (const name of release.names) {
+    if (name.endsWith(".msix")) problems.push(`${name} is only for the Store`);
+  }
   for (const file of updates) {
     const name = fileName(file, version);
     const entry = feed.platforms[file.platform];

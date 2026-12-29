@@ -27,6 +27,7 @@ import { INTEL_MAC, prepareIntel } from "./intel";
 import { notarizeImage } from "./macos";
 import { hostTarget, writeNotices } from "./notices";
 import { buildSpeech, compilerOf, FEATURES } from "./speech";
+import { buildStorePackage } from "./store";
 import { DESKTOP, main, ReleaseError, ROOT, run, WORK } from "./system";
 import { verifyFile } from "./verify";
 
@@ -107,6 +108,11 @@ async function build(target: Target, signed: boolean) {
     if (to.endsWith(".dmg") && signed) await notarizeImage(to);
     if (file.updates && signed) await sign(to, version);
     await verifyFile(to, { signed });
+  }
+  if (target.includes("windows")) {
+    const installer = await onlyMatch(RELEASE, "*-setup.exe");
+    const processor = arch === "aarch64" ? "arm64" : "x64";
+    await buildStorePackage(installer, version, processor);
   }
   const source = espeakSourceName();
   await cp(path.join(WORK, source), path.join(RELEASE, source));
