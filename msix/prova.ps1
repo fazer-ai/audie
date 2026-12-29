@@ -336,6 +336,40 @@ switch ($Scene) {
     RunKey "off"; Click "^Geral" | Out-Null; Start-Sleep 2; Toggle "^Abrir ao entrar"; RunKey "on"; Toggle "^Abrir ao entrar"; RunKey "off again"
     Others "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Start-Sleep 6; Screen; Shot "e-negado"; Logs
   }
+  "s128v" {
+    $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
+    $made = Get-Item "store\*.msix"; $script:msix = "$root\$($made.Name)"; Copy-Item $made.FullName $script:msix
+    $c = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
+    & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Out-Host
+    $mic = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone"
+    function Mic($v) { if (-not (Test-Path "$mic\$pfn")) { New-Item "$mic\$pfn" -Force | Out-Null }; Set-ItemProperty "$mic\$pfn" Value $v; Say "consent of the app now: $(Consent)" }
+    function State($t) { $u = @(Get-ChildItem $mic -Recurse -EA SilentlyContinue | ForEach-Object { "$($_.PSChildName)=$($_.GetValue('Value')) used $($_.GetValue('LastUsedTimeStart'))/$($_.GetValue('LastUsedTimeStop'))" }); Say "$t | general $((Get-ItemProperty $mic).Value) | $($u -join ' | ')"; Say "app processes: $((Apps | ForEach-Object { $_.ProcessId }) -join ',')" }
+    function OpenIt { if ($script:pfn) { OpenMsix 18 } else { User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 18 } }
+    function ReadPerm($tag) { StopApp; Settings (Json "permissions"); OpenIt; Shot "$tag-estado"; State "$tag before reading"; Screen }
+    function Press($tag) { StopApp; Settings (Json "finished"); OpenIt; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Start-Sleep -Milliseconds 700; Shot "$tag-0"; Start-Sleep 1; Shot "$tag-1"; Start-Sleep 2; Shot "$tag-3"; State "$tag after the shortcut" ; Screen }
+
+    Head "P1 first dictation, yes after more than 20 s"
+    InstallMsix; OpenMsix 12; StopApp; Settings (Json "downloads"); OpenMsix 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp; Settings (Json "finished"); OpenMsix 18; State "P1 fresh"
+    Notepad "Ditado: " | Out-Null; State "P1 before the shortcut"; Shot "p1-antes"; Keys 0x11, 0x20; Say "shortcut pressed"
+    Start-Sleep 4; Shot "p1-04s"; Start-Sleep 8; Shot "p1-12s"; Start-Sleep 12; Shot "p1-24s"; State "P1 24 s with the question open"
+    Keys 0x25; Start-Sleep 1; Keys 0x0D; Say "answered yes with the keyboard"
+    foreach ($i in 1, 3, 6, 10) { Start-Sleep $(if ($i -eq 1) { 1 } elseif ($i -eq 3) { 2 } elseif ($i -eq 6) { 3 } else { 4 }); Shot "p1-sim-$i"; State "P1 $i s after yes, nothing pressed" }
+    Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Say "shortcut pressed again"; Start-Sleep 1; Shot "p1-novo-1"; Start-Sleep 3; Shot "p1-novo-4"; State "P1 after the new press"; Keys 0x11, 0x20; Start-Sleep 4
+
+    Head "P2 app off, desktop apps on, before opening"
+    StopApp; Mic "Deny"; Others2 "Allow"; Press "p2"; ReadPerm "p2"
+    Head "P2b app on again with the app open"
+    Mic "Allow"; Start-Sleep 5; Shot "p2-religado"; State "P2b"; Screen
+    Head "P3 app on, desktop apps off, before opening"
+    StopApp; Mic "Allow"; Others2 "Deny"; ReadPerm "p3"; Press "p3"
+    Logs; RemoveMsix
+
+    Head "P4 the normal app"
+    $script:pfn = $null; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue; Others2 "Allow"
+    InstallNormal $setup; Settings (Json "downloads"); OpenIt; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"
+    ReadPerm "p4-allow"; Press "p4-allow"
+    StopApp; Others2 "Deny"; ReadPerm "p4-deny"; Press "p4-deny"; Logs
+  }
   "s127" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     setx WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--force-renderer-accessibility --remote-debugging-port=9222 --remote-allow-origins=*" | Out-Null

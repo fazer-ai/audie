@@ -6,8 +6,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
-        scene: [store, store2, lendo]
+        os: [windows-2025]
+        scene: [s128v]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
