@@ -369,19 +369,31 @@ switch ($Scene) {
     function Call($t, $e) { $env:EXPR = $e; Say "$t = $(node "$root\msix\cdp.mjs")" }
     function Press($name) { Call "press $name" "(() => { const b = [...document.querySelectorAll('button, a')].find((x) => x.textContent.trim().startsWith('$name')); b?.click(); return b ? 'pressed' : 'not there'; })()" }
     function Busy { $a = @{}; Get-Process msedgewebview2, fazer-ai-audie -EA SilentlyContinue | ForEach-Object { $a[$_.Id] = $_.CPU }; Start-Sleep 3; Get-Process msedgewebview2, fazer-ai-audie -EA SilentlyContinue | ForEach-Object { $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine; $k = if ($c -match "--type=(\S+)") { $Matches[1] } else { "main" }; Say "  $($_.Name) $k $($_.Id): cpu in 3 s $([math]::Round($_.CPU - $a[$_.Id], 2)), responding $($_.Responding)" } }
+    Add-Type -Namespace M -Name E -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
+    function Mouse($x, $y) { [M.E]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300; [M.E]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [M.E]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Say "mouse at $x, $y" }
+    function Stacks {
+      $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -EA SilentlyContinue; Say "cdb: $($cdb.FullName)"; if (-not $cdb) { return }
+      foreach ($p in (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "fazer-ai-audie.exe" -or ($_.Name -eq "msedgewebview2.exe" -and ($_.CommandLine -notmatch "--type=" -or $_.CommandLine -match "--type=renderer")) })) {
+        $f = "$out\stack-$($p.Name)-$($p.ProcessId).txt"; $q = Start-Process $cdb.FullName -ArgumentList "-pv -p $($p.ProcessId) -y srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols -c `"~*k 40; qd`"" -PassThru -NoNewWindow -RedirectStandardOutput $f
+        if (-not $q.WaitForExit(150000)) { $q.Kill(); Say "stack of $($p.ProcessId) timed out" }; Say "stack of $($p.Name) $($p.ProcessId): $((Get-Item $f).Length)" }
+    }
     function One($name, $how, $then) {
       Head $name; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12
-      if ($how -eq "uia") { Click "^Geral" | Out-Null } elseif ($how -eq "read") { Find "^Geral" | Out-Null; Press "Geral" } else { Press "Geral" }
+      if ($how -eq "uia") { Click "^Geral" | Out-Null }
+      elseif ($how -eq "mouse") { Mouse 170 251 }
+      elseif ($how -eq "focus") { Press "Geral"; Call "focus" "(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('Geral')); b.focus(); return document.activeElement.textContent; })()" }
+      elseif ($how -eq "other") { Copy-Item "$root\msix\clica.ps1" "$env:RUNNER_TEMP\clica.ps1" -Force; powershell -NoProfile -File "$env:RUNNER_TEMP\clica.ps1" | Out-Host } elseif ($how -eq "read") { Find "^Geral" | Out-Null; Press "Geral" } else { Press "Geral" }
       Start-Sleep 2; Call "before" $text
-      if ($then -eq "shortcut") { Others2 "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20 } else { Press "Ver de novo" }
-      Start-Sleep 4; Call "after 4 s" $text; Start-Sleep 8; Call "after 12 s" $text; Shot ($name -replace "[^a-z0-9]+", "-"); Busy; StopApp; Others2 "Allow"; Get-Process notepad -EA SilentlyContinue | Stop-Process -Force
+      if ($then -eq "shortcut") { Others2 "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20 } elseif ($then -eq "open") { Notepad "Ditado: " | Out-Null; User "$NORMAL\fazer-ai-audie.exe" } else { Press "Ver de novo" }
+      Start-Sleep 4; Call "after 4 s" $text; Start-Sleep 8; Call "after 12 s" $text; Shot ($name -replace "[^a-z0-9]+", "-"); if ($name -match "stacks") { Stacks }; StopApp; Others2 "Allow"; Get-Process notepad -EA SilentlyContinue | Stop-Process -Force
     }
     Others2 "Allow"; InstallNormal $setup; Settings (Json "downloads" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Press "Baixar e"; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp
-    One "a uia click, shortcut" "uia" "shortcut"
-    One "b uia read, shortcut" "read" "shortcut"
-    One "c no uia, shortcut" "none" "shortcut"
-    One "d uia click, see again" "uia" "again"
-    One "e no uia, see again" "none" "again"
+    One "f mouse click, shortcut" "mouse" "shortcut"
+    One "g mouse click, opened again" "mouse" "open"
+    One "h focus by the page, shortcut" "focus" "shortcut"
+    One "i uia click by a process that ended, shortcut" "other" "shortcut"
+    One "j uia click, opened again" "uia" "open"
+    One "k uia click, shortcut, stacks" "uia" "shortcut"
   }
   "s12" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
