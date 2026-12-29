@@ -77,6 +77,7 @@ function History {
   [Console]::OutputEncoding = [Text.Encoding]::UTF8; python -I "$t\q.py" $t | Out-Host
 }
 function Toggle($re, $process, $secs = 20) { $end = (Get-Date).AddSeconds($secs); while ((Get-Date) -lt $end) { foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", [Windows.Automation.Condition]::TrueCondition)) { foreach ($e in $w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition)) { try { $p = $null; if ($e.Current.Name -match $re -and $e.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { $was = $p.Current.ToggleState; $p.Toggle(); Start-Sleep 3; Say "toggled $($e.Current.Name): $was to $($p.Current.ToggleState)"; return } } catch {} } }; Start-Sleep 1 }; Say "no switch $re" }
+function Others2($v) { $k = "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"; if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }; Set-ItemProperty $k Value $v; Say "consent of desktop apps now: $v" }
 function Settings-Now { $at = Where-Is "settings.json"; Say "settings: launchAtLogin $((Get-Content $at -Raw -Encoding UTF8 | ConvertFrom-Json).launchAtLogin)" }
 function Logs { Head "log of the app"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$APP\logs") { if ($d -and (Test-Path $d)) { Get-ChildItem $d | ForEach-Object { Say $_.FullName; Get-Content $_.FullName -Encoding UTF8 | Out-Host; Copy-Item $_.FullName "$out\app-$(Get-Random -Max 999)-$($_.Name)" } } } }
 # As a person does it: without the powers of an administrator, which the machine of the CI has.
@@ -323,6 +324,7 @@ switch ($Scene) {
   "s127" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     setx WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--force-renderer-accessibility --remote-debugging-port=9222 --remote-allow-origins=*" | Out-Null
+    foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }
     function Call($t, $e) { Say "$t = $(node "$root\msix\cdp.mjs" $e)" }
     function Older($exe) { $b = [IO.File]::ReadAllBytes($exe); $t = [Text.Encoding]::GetEncoding(28591).GetString($b); $n = ([regex]::Matches($t, "0\.6\.1")).Count; [IO.File]::WriteAllBytes($exe, [Text.Encoding]::GetEncoding(28591).GetBytes($t.Replace("0.6.1", "0.6.0"))); Say "made older in $n places: $exe" }
     function Windows-Of { $n = 0; foreach ($p in (Get-Process fazer-ai-audie -EA SilentlyContinue)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { if (-not $w.Current.IsOffscreen -and $w.Current.BoundingRectangle.Width -gt 200) { $n++; Say "window: $($w.Current.Name) $($w.Current.BoundingRectangle)" } } }; Say "windows of the settings on screen: $n, processes alive: $(@(Apps).Count)" }
@@ -332,7 +334,7 @@ switch ($Scene) {
     $logs = 'window.__TAURI_INTERNALS__.invoke("page_open", { page: "logs" })'
 
     Head "s15, s11, s12: the normal app, one version older than the published one"
-    InstallNormal $setup; Older "$NORMAL\fazer-ai-audie.exe"; Settings (Json "finished" "true" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 25
+    InstallNormal $setup; Older "$NORMAL\fazer-ai-audie.exe"; Settings (Json "finished" "true" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 25; Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch "--type=" } | ForEach-Object { Say "browser: $($_.CommandLine)" }
     RunKey "on"; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; Call "update state" 'window.__TAURI_INTERNALS__.invoke("update_state")'; Call "open the records" $logs; Start-Sleep 5; Shell-Folders
     StopApp; User "$NORMAL\fazer-ai-audie.exe" "--hidden"; Start-Sleep 20; Windows-Of; StopApp
     Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 15; RunKey "off"; StopApp
@@ -344,7 +346,7 @@ switch ($Scene) {
     $c = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
     & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Select-Object -Last 2 | Out-Host
     InstallMsix; OpenMsix 65; Say "manifest installed:"; Select-String -Path "$($script:where)\AppxManifest.xml" -Pattern "StartupTask|startupTask" | ForEach-Object { "      $($_.Line.Trim())" } | Out-Host; Say (Task)
-    Say "github.com still blocked, after 65 s:"; Get-ChildItem "$(Cache)\Local\$APP\logs" | Get-Content -Encoding UTF8 | Out-Host
+    Say "github.com still blocked, after 65 s:"; Say "records, outside and in the package:"; foreach ($d in "$LOC\logs", "$(Cache)\Local\$APP\logs") { Say "$d there: $(Test-Path $d)"; if (Test-Path $d) { Get-ChildItem $d | Get-Content -Encoding UTF8 -Tail 12 | Out-Host } }
     Call "open the records (s14)" $logs; Start-Sleep 5; Shell-Folders; StopApp
     Block $false; RunKey "with the package"; $u = Get-ChildItem $NORMAL -Filter unins*.exe | Select-Object -First 1; Start-Process $u.FullName /S -Wait; Start-Sleep 5; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue; Say "normal app there: $(Test-Path "$NORMAL\fazer-ai-audie.exe")"
 
@@ -360,6 +362,13 @@ switch ($Scene) {
     Head "s9: as the task opens it, and then as a person does"
     StopApp; Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId audie -Command "$($script:where)\fazer-ai-audie.exe" -Args "--hidden"; Start-Sleep 20; Report; Windows-Of; Shot "s9-tarefa"; StopApp; OpenMsix; Windows-Of; Shot "s9-pessoa"
     Logs
+  }
+  "negado" {
+    Others2 "Allow"; InstallNormal $setup; Settings (Json "downloads" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp
+    foreach ($where in "Leitura", "Geral") {
+      Head "denied with the window open on $where"; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; if ($where -eq "Geral") { Click "^Geral" | Out-Null; Start-Sleep 2 }
+      Others2 "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; foreach ($t in 2, 4, 10) { Start-Sleep $t; Shot "$where-$t"; Settings-Now }; Screen; Logs; StopApp; Others2 "Allow"
+    }
   }
   "wack" {
     InstallNormal $setup; Pack $NORMAL "1.6.1.0"; Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait
