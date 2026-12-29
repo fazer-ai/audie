@@ -320,6 +320,47 @@ switch ($Scene) {
     RunKey "off"; Click "^Geral" | Out-Null; Start-Sleep 2; Toggle "^Abrir ao entrar"; RunKey "on"; Toggle "^Abrir ao entrar"; RunKey "off again"
     Others "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Start-Sleep 6; Screen; Shot "e-negado"; Logs
   }
+  "s127" {
+    $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
+    setx WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--force-renderer-accessibility --remote-debugging-port=9222 --remote-allow-origins=*" | Out-Null
+    function Call($t, $e) { Say "$t = $(node "$root\msix\cdp.mjs" $e)" }
+    function Older($exe) { $b = [IO.File]::ReadAllBytes($exe); $t = [Text.Encoding]::GetEncoding(28591).GetString($b); $n = ([regex]::Matches($t, "0\.6\.1")).Count; [IO.File]::WriteAllBytes($exe, [Text.Encoding]::GetEncoding(28591).GetBytes($t.Replace("0.6.1", "0.6.0"))); Say "made older in $n places: $exe" }
+    function Windows-Of { $n = 0; foreach ($p in (Get-Process fazer-ai-audie -EA SilentlyContinue)) { $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id; foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", $c)) { if (-not $w.Current.IsOffscreen -and $w.Current.BoundingRectangle.Width -gt 200) { $n++; Say "window: $($w.Current.Name) $($w.Current.BoundingRectangle)" } } }; Say "windows of the settings on screen: $n, processes alive: $(@(Apps).Count)" }
+    function Block($on) { $h = "$env:SystemRoot\System32\drivers\etc\hosts"; if ($on) { Add-Content $h "`r`n127.0.0.1 github.com`r`n" } else { [IO.File]::WriteAllText($h, ((Get-Content $h) -notmatch "github.com" -join "`r`n")) }; ipconfig /flushdns | Out-Null; Say "github.com blocked: $on" }
+    function Shell-Folders { $s = New-Object -ComObject Shell.Application; @($s.Windows()) | Where-Object { $_.LocationURL } | ForEach-Object { $f = ([uri]$_.LocationURL).LocalPath; Say "folder open: $f, exists $(Test-Path $f)"; Get-ChildItem $f -EA SilentlyContinue | ForEach-Object { "      $($_.Name) $($_.Length) written $($_.LastWriteTime.ToString('HH:mm:ss')), last line: $(Get-Content $_.FullName -Tail 1)" } | Out-Host; $_.Quit() } }
+    function Task { $v = (Get-ItemProperty "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$pfn\audieLogin" -EA SilentlyContinue).State; "startup task state: $v (0 off, 1 off by the person, 2 on)" }
+    $logs = 'window.__TAURI_INTERNALS__.invoke("page_open", { page: "logs" })'
+
+    Head "s15, s11, s12: the normal app, one version older than the published one"
+    InstallNormal $setup; Older "$NORMAL\fazer-ai-audie.exe"; Settings (Json "finished" "true" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 25
+    RunKey "on"; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; Call "update state" 'window.__TAURI_INTERNALS__.invoke("update_state")'; Call "open the records" $logs; Start-Sleep 5; Shell-Folders
+    StopApp; User "$NORMAL\fazer-ai-audie.exe" "--hidden"; Start-Sleep 20; Windows-Of; StopApp
+    Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 15; RunKey "off"; StopApp
+    Block $true; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 60; Say "control, looks for updates with github.com blocked:"; Get-ChildItem "$LOC\logs" | Get-Content -Encoding UTF8 | Out-Host; StopApp
+
+    Head "s11, s12: the package, one version older too, with the normal app still there (s14)"
+    $made = Get-Item "store\*.msix"; $x = "$env:RUNNER_TEMP\older"; & (KitTool makeappx.exe) unpack /p $made.FullName /d $x /o /nv | Select-Object -Last 1 | Out-Host; Remove-Item "$x\AppxBlockMap.xml", "$x\AppxSignature.p7x", "$x\``[Content_Types``].xml" -Force -EA SilentlyContinue; Older "$x\fazer-ai-audie.exe"
+    $script:msix = "$root\older.msix"; & (KitTool makeappx.exe) pack /d $x /p $script:msix /o /nv | Select-Object -Last 1 | Out-Host
+    $c = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
+    & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Select-Object -Last 2 | Out-Host
+    InstallMsix; OpenMsix 65; Say "manifest installed:"; Select-String -Path "$($script:where)\AppxManifest.xml" -Pattern "StartupTask|startupTask" | ForEach-Object { "      $($_.Line.Trim())" } | Out-Host; Say (Task)
+    Say "github.com still blocked, after 65 s:"; Get-ChildItem "$(Cache)\Local\$APP\logs" | Get-Content -Encoding UTF8 | Out-Host
+    Call "open the records (s14)" $logs; Start-Sleep 5; Shell-Folders; StopApp
+    Block $false; RunKey "with the package"; $u = Get-ChildItem $NORMAL -Filter unins*.exe | Select-Object -First 1; Start-Process $u.FullName /S -Wait; Start-Sleep 5; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue; Say "normal app there: $(Test-Path "$NORMAL\fazer-ai-audie.exe")"
+
+    Head "s12, s13: the package alone, with a newer version published"
+    OpenMsix 65; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; Call "update state after 65 s" 'window.__TAURI_INTERNALS__.invoke("update_state")'; Call "check" 'window.__TAURI_INTERNALS__.invoke("update_check")'; Start-Sleep 10; Call "state after check" 'window.__TAURI_INTERNALS__.invoke("update_state")'; Call "install" 'window.__TAURI_INTERNALS__.invoke("update_install")'; Start-Sleep 20; Call "state after install" 'window.__TAURI_INTERNALS__.invoke("update_state")'
+    Call "open the records (s13)" $logs; Start-Sleep 5; Shell-Folders; Say "folder of the normal app there: $(Test-Path $LOC)"
+    Say "copies outside the package: $(@(Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Filter fazer-ai-audie.exe -EA SilentlyContinue | Where-Object { $_.FullName -notmatch 'WindowsApps' }).Count), entries of an installer: $(@(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA SilentlyContinue | Where-Object DisplayName -match audie).Count)"
+
+    Head "s6: on, open again, off"
+    Say (Task); StopApp; Settings (Json "finished" "true" "true" "true"); OpenMsix; Say (Task); StopApp; OpenMsix; Say (Task); Call "blocked" 'window.__TAURI_INTERNALS__.invoke("login_blocked")'; Click "^Geral" | Out-Null; Start-Sleep 2; Toggle "^Abrir ao entrar"; Settings-Now; Say (Task); Toggle "^Abrir ao entrar"; Settings-Now; Say (Task)
+    Head "s7: off by the person, twice"
+    foreach ($i in 1, 2) { Set-ItemProperty "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$pfn\audieLogin" State 1; StopApp; OpenMsix; Say (Task); Settings-Now; Call "blocked" 'window.__TAURI_INTERNALS__.invoke("login_blocked")' }
+    Head "s9: as the task opens it, and then as a person does"
+    StopApp; Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId audie -Command "$($script:where)\fazer-ai-audie.exe" -Args "--hidden"; Start-Sleep 20; Report; Windows-Of; Shot "s9-tarefa"; StopApp; OpenMsix; Windows-Of; Shot "s9-pessoa"
+    Logs
+  }
   "wack" {
     InstallNormal $setup; Pack $NORMAL "1.6.1.0"; Start-Process "$NORMAL\uninstall.exe" -ArgumentList /S -Wait
     $k = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe" -EA SilentlyContinue; Say "appcert: $($k.FullName) $($k.VersionInfo.FileVersion)"

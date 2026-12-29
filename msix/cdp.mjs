@@ -1,0 +1,15 @@
+const [expression, port = "9222"] = process.argv.slice(2);
+let page;
+for (let i = 0; i < 20 && !page; i++) {
+  try {
+    const all = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    page = all.find((p) => p.type === "page" && /index|localhost/.test(p.url)) ?? all.find((p) => p.type === "page");
+  } catch {}
+  if (!page) await new Promise((r) => setTimeout(r, 1000));
+}
+if (!page) { console.log("no page"); process.exit(0); }
+const socket = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r) => { socket.onopen = r; });
+socket.onmessage = ({ data }) => { const m = JSON.parse(data); console.log(JSON.stringify(m.result?.result?.value ?? m.result ?? m)); process.exit(0); };
+socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: `(async () => { try { return await (${expression}) } catch (e) { return { refused: e } } })()`, awaitPromise: true, returnByValue: true } }));
+setTimeout(() => { console.log("no answer"); process.exit(0); }, 60000);

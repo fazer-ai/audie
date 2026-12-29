@@ -7,7 +7,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, windows-11-arm]
-        scene: [store2]
+        scene: [store2, s127]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     env:
