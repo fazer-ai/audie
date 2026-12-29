@@ -363,6 +363,22 @@ switch ($Scene) {
     StopApp; Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId audie -Command "$($script:where)\fazer-ai-audie.exe" -Args "--hidden"; Start-Sleep 20; Report; Windows-Of; Shot "s9-tarefa"; StopApp; OpenMsix; Windows-Of; Shot "s9-pessoa"
     Logs
   }
+  "s12" {
+    $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
+    foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }
+    function Call($t, $e) { $env:EXPR = $e; Say "$t = $(node "$root\msix\cdp.mjs")" }
+    function State($t) { Call $t 'window.__TAURI_INTERNALS__.invoke("update_state")' }
+    Head "control: the normal app, with a newer version published"
+    InstallNormal $setup; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 25; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; State "update state"; Shot "s12-normal"; StopApp
+    $u = Get-ChildItem $NORMAL -Filter unins*.exe | Select-Object -First 1; Start-Process $u.FullName /S -Wait; Start-Sleep 5; Remove-Item $ROAM, $LOC -Recurse -Force -EA SilentlyContinue; Say "normal app there: $(Test-Path "$NORMAL\fazer-ai-audie.exe")"
+    Head "the package alone, with the same newer version published"
+    $made = Get-Item "store\*.msix"; $script:msix = "$root\$($made.Name)"; Copy-Item $made.FullName $script:msix
+    $c = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
+    & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Out-Host
+    InstallMsix; OpenMsix 65; Call "version and place" 'window.__TAURI_INTERNALS__.invoke("app_info")'; State "update state after 65 s"; Call "check" 'window.__TAURI_INTERNALS__.invoke("update_check")'; Start-Sleep 10; State "state after check"; Call "install" 'window.__TAURI_INTERNALS__.invoke("update_install")'; foreach ($i in 1..10) { State "state after install, $($i * 3) s"; Start-Sleep 3 }; Shot "s12-store"; Report
+    Say "copies outside the package: $(@(Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)} -Recurse -Depth 3 -Filter fazer-ai-audie.exe -EA SilentlyContinue | Where-Object { $_.FullName -notmatch 'WindowsApps' }).Count), folder of the normal app: $(Test-Path $NORMAL), entries of an installer: $(@(Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -EA SilentlyContinue | Where-Object DisplayName -match audie).Count)"
+    Logs
+  }
   "chama" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     setx WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS "--force-renderer-accessibility --remote-debugging-port=9222 --remote-allow-origins=*" | Out-Null
