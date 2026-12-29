@@ -228,6 +228,21 @@ switch ($Scene) {
     Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$(Cache)\Roaming" -Recurse -Filter *.lnk -EA SilentlyContinue | Where-Object Name -match audie | ForEach-Object { Say "shortcut $($_.FullName)" }
     StopApp; OpenMsix 15; Tree "end"; Logs
   }
+  "lendo" {
+    $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
+    $made = Get-Item "store\*.msix"; $script:msix = "$root\$($made.Name)"; Copy-Item $made.FullName $script:msix
+    $c = New-SelfSignedCertificate -Type Custom -Subject "CN=00000000-0000-0000-0000-000000000000" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension "2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}"; Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\c.cer" | Out-Null; foreach ($s in "TrustedPeople", "Root") { Import-Certificate -FilePath "$env:RUNNER_TEMP\c.cer" -CertStoreLocation "Cert:\LocalMachine\$s" | Out-Null }
+    & (KitTool signtool.exe) sign /fd SHA256 /sha1 $c.Thumbprint $script:msix 2>&1 | Out-Host
+    function Fresh { InstallMsix; OpenMsix 12; StopApp; Settings (Json "downloads" "true" "true"); OpenMsix 12; Click "^Baixar e" | Out-Null; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp; Settings (Json "finished"); OpenMsix; Say "consent of a fresh copy: $(Consent)" }
+    function Asking { $n = 0; foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll("Children", [Windows.Automation.Condition]::TrueCondition)) { try { $all = @($w.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }); if (($all -join " ") -match "microphone|microfone" -and $all -match "^(Yes|Sim|Allow|Permitir)$" -and $w.Current.Name -notmatch "audie$") { $n++; Say "question: [$($w.Current.ClassName)] $($w.Current.Name) | $(($all | Where-Object { $_ }) -join ' ; ')" } } catch {} }; Say "questions on screen: $n" }
+    function Answer($re) { foreach ($e in [Windows.Automation.AutomationElement]::RootElement.FindAll("Descendants", (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)))) { try { if ($e.Current.Name -match $re) { $p = [Diagnostics.Process]::GetProcessById($e.Current.ProcessId).ProcessName; if ($p -match "audie|webview") { continue }; $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Say "answered $($e.Current.Name) in $p"; return } } catch {} }; Say "no button $re, using the keyboard"; if ($re -match "Sim") { Keys 0x25; Start-Sleep 1 }; Keys 0x0D }
+    Head "dictating while a text is read, with the question never answered"
+    Fresh; $n = Notepad ("O relógio da cozinha parou às três e quinze, e ninguém percebeu. " * 12); Keys 0x11, 0x41; Start-Sleep 1
+    Keys 0x11, 0x10, 0x53; Start-Sleep 15; Shot "1-lendo"; Say "reading: $(@(Apps | Where-Object { $_.CommandLine -match 'worker=tts' }).Count) worker, consent $(Consent)"
+    Keys 0x11, 0x20; Start-Sleep 4; Asking; Shot "2-pergunta"; Start-Sleep 16; Asking; Shot "3-20s"; Screen
+    Answer "^(Sim|Yes|Allow|Permitir)$"; Start-Sleep 3; Say "consent after yes: $(Consent)"; Shot "4-sim"
+    Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20; Start-Sleep 5; Shot "5-ditando"; Say "microphone used: $((Get-Item "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\$($script:pfn)").GetValue('LastUsedTimeStart'))"; Keys 0x11, 0x20; Start-Sleep 5; Logs
+  }
   "store" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     $made = Get-Item "store\*.msix"; $script:msix = "$root\$($made.Name)"; Copy-Item $made.FullName $script:msix
