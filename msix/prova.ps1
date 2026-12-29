@@ -409,7 +409,7 @@ public static class F {
       elseif ($how -eq "other") { Copy-Item "$root\msix\clica.ps1" "$env:RUNNER_TEMP\clica.ps1" -Force; powershell -NoProfile -File "$env:RUNNER_TEMP\clica.ps1" | Out-Host } elseif ($how -eq "read") { Find "^Geral" | Out-Null; Press "Geral" } else { Press "Geral" }
       Start-Sleep 2; Call "before" $text; Queues "before"
       if ($then -eq "shortcut") { Others2 "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20 } elseif ($then -eq "open") { Notepad "Ditado: " | Out-Null; User "$NORMAL\fazer-ai-audie.exe" } else { Press "Ver de novo" }
-      Start-Sleep 4; Call "after 4 s" $text; Start-Sleep 8; Call "after 12 s" $text; Shot ($name -replace "[^a-z0-9]+", "-"); if ($name -match "stacks") { Stacks }; StopApp; Others2 "Allow"; Get-Process notepad -EA SilentlyContinue | Stop-Process -Force
+      Start-Sleep 4; Call "after 4 s" $text; Start-Sleep 8; Call "after 12 s" $text; Shot ($name -replace "[^a-z0-9]+", "-"); Queues "at the end"; if ($name -match "stacks") { Stacks }; StopApp; Others2 "Allow"; Get-Process notepad -EA SilentlyContinue | Stop-Process -Force
     }
     Others2 "Allow"; InstallNormal $setup; Settings (Json "downloads" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Press "Baixar e"; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp
     One "l uia click, opened again, stacks" "uia" "open"
