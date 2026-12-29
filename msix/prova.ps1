@@ -363,6 +363,26 @@ switch ($Scene) {
     StopApp; Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId audie -Command "$($script:where)\fazer-ai-audie.exe" -Args "--hidden"; Start-Sleep 20; Report; Windows-Of; Shot "s9-tarefa"; StopApp; OpenMsix; Windows-Of; Shot "s9-pessoa"
     Logs
   }
+  "trava" {
+    foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }
+    $env:LIMIT = "10000"; $text = "document.body.innerText.replace(/\s+/g, ' ').slice(0, 130)"
+    function Call($t, $e) { $env:EXPR = $e; Say "$t = $(node "$root\msix\cdp.mjs")" }
+    function Press($name) { Call "press $name" "(() => { const b = [...document.querySelectorAll('button, a')].find((x) => x.textContent.trim().startsWith('$name')); b?.click(); return b ? 'pressed' : 'not there'; })()" }
+    function Busy { $a = @{}; Get-Process msedgewebview2, fazer-ai-audie -EA SilentlyContinue | ForEach-Object { $a[$_.Id] = $_.CPU }; Start-Sleep 3; Get-Process msedgewebview2, fazer-ai-audie -EA SilentlyContinue | ForEach-Object { $c = (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine; $k = if ($c -match "--type=(\S+)") { $Matches[1] } else { "main" }; Say "  $($_.Name) $k $($_.Id): cpu in 3 s $([math]::Round($_.CPU - $a[$_.Id], 2)), responding $($_.Responding)" } }
+    function One($name, $how, $then) {
+      Head $name; Settings (Json "finished"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12
+      if ($how -eq "uia") { Click "^Geral" | Out-Null } elseif ($how -eq "read") { Find "^Geral" | Out-Null; Press "Geral" } else { Press "Geral" }
+      Start-Sleep 2; Call "before" $text
+      if ($then -eq "shortcut") { Others2 "Deny"; Notepad "Ditado: " | Out-Null; Keys 0x11, 0x20 } else { Press "Ver de novo" }
+      Start-Sleep 4; Call "after 4 s" $text; Start-Sleep 8; Call "after 12 s" $text; Shot ($name -replace "[^a-z0-9]+", "-"); Busy; StopApp; Others2 "Allow"; Get-Process notepad -EA SilentlyContinue | Stop-Process -Force
+    }
+    Others2 "Allow"; InstallNormal $setup; Settings (Json "downloads" "true" "true"); User "$NORMAL\fazer-ai-audie.exe"; Start-Sleep 12; Press "Baixar e"; WaitModel "canora-portuguese"; WaitModel "parakeet-ultra"; StopApp
+    One "a uia click, shortcut" "uia" "shortcut"
+    One "b uia read, shortcut" "read" "shortcut"
+    One "c no uia, shortcut" "none" "shortcut"
+    One "d uia click, see again" "uia" "again"
+    One "e no uia, see again" "none" "again"
+  }
   "s12" {
     $id = "FazerAI.audie"; $script:NAME = $id; $NAME = $id
     foreach ($h in "HKLM:", "HKCU:") { New-Item "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Force | Out-Null; Set-ItemProperty "$h\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" -Name "*" -Value "--remote-debugging-port=9222 --remote-allow-origins=*" }

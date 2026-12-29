@@ -1,3 +1,5 @@
+const limit = Number(process.env.LIMIT ?? 60000);
+setTimeout(() => { console.log("no answer"); process.exit(0); }, limit);
 const expression = process.env.EXPR;
 const port = "9222";
 let page;
@@ -13,4 +15,4 @@ const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => { socket.onopen = r; });
 socket.onmessage = ({ data }) => { const m = JSON.parse(data); console.log(JSON.stringify(m.result?.result?.value ?? m.result ?? m)); process.exit(0); };
 socket.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: `(async () => { try { return await (${expression}) } catch (e) { return { refused: e instanceof Error ? String(e) : e } } })()`, awaitPromise: true, returnByValue: true } }));
-setTimeout(() => { console.log("no answer"); process.exit(0); }, 60000);
+
