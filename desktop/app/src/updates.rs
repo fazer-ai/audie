@@ -13,7 +13,7 @@ use tauri_plugin_updater::{Error, Update, UpdaterExt as _};
 use crate::commands::announce;
 use crate::language::{own_language, site_page};
 use crate::state::AppState;
-use crate::tray;
+use crate::{store, tray};
 
 const REPOSITORY: &str = "https://github.com/fazer-ai/audie";
 const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -35,8 +35,8 @@ pub(crate) fn plugin() -> TauriPlugin<Wry, tauri_plugin_updater::Config> {
 /// Looks now and once a day, while the person lets it.
 pub(crate) fn start(app: &AppHandle) {
     app.manage(Updates::default());
-    // A development build would offer to replace itself with a release.
-    if cfg!(debug_assertions) {
+    // A development build would offer to replace itself with a release, and the Store updates its own.
+    if cfg!(debug_assertions) || store::is_here() {
         return;
     }
     let app = app.clone();
@@ -61,6 +61,10 @@ pub(crate) fn state(app: &AppHandle) -> UpdateState {
 }
 
 pub(crate) async fn check(app: &AppHandle) {
+    // The version found would be the one of the normal installer, which makes a second app.
+    if store::is_here() {
+        return;
+    }
     {
         let mut known = lock(app);
         if matches!(
@@ -164,7 +168,11 @@ pub(crate) fn open(app: &AppHandle, page: Page) -> Result<(), AppError> {
             .path()
             .app_log_dir()
             .map_err(|error| tauri_plugin_opener::Error::Io(std::io::Error::other(error)))
-            .and_then(|folder| opener.open_path(folder.to_string_lossy(), None::<&str>)),
+            .and_then(|folder| {
+                let folder = store::as_seen_outside(&folder);
+                opener.open_path(folder.to_string_lossy(), None::<&str>)
+            }),
+        Page::Startup => opener.open_url("ms-settings:startupapps", None::<&str>),
     };
     result.map_err(|error| {
         tracing::error!(%error, ?page, "a page did not open");

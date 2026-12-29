@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-login-blocked"
+description = "Enables the login_blocked command without any pre-configured scope."
+commands.allow = ["login_blocked"]
+
+[[permission]]
+identifier = "deny-login-blocked"
+description = "Denies the login_blocked command without any pre-configured scope."
+commands.deny = ["login_blocked"]

@@ -6,4 +6,6 @@ mod formats;
 mod insertion;
 mod keys;
 mod microphone;
+mod private;
 mod selection;
+mod startup;

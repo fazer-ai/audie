@@ -6,6 +6,7 @@ mod clipboard;
 mod com;
 mod keyboard;
 mod memory;
+pub(crate) mod package;
 pub(crate) mod privacy;
 mod process;
 pub(crate) mod settings;
@@ -106,7 +107,7 @@ impl Clock for Windows {
 }
 
 /// `action` is a constant of ours. The error of Windows says only what went wrong, never with what.
-fn failed(action: &str, error: &windows::core::Error) -> PlatformError {
+pub(crate) fn failed(action: &str, error: &windows::core::Error) -> PlatformError {
     PlatformError::Failed {
         detail: format!("{action}: {error}"),
     }

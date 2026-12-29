@@ -40,6 +40,7 @@
     "allow-intel-change",
     "allow-settings-get",
     "allow-settings-save",
+    "allow-login-blocked",
     "allow-shortcuts-suspend",
     "allow-sound-preview",
     "allow-status-get",

@@ -676,6 +676,7 @@ dependencies = [
  "audie-overlay",
  "audie-platform",
  "audie-user-text",
+ "tempfile",
  "tracing",
  "windows",
 ]

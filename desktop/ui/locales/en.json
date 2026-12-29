@@ -20,6 +20,7 @@
       "pro": "audie Pro is on its way",
       "proHint": "The audie you use today stays free. Want an email when Pro is out?",
       "source": "Source code",
+      "store": "The Microsoft Store updates audie.",
       "upToDate": "This is the newest version.",
       "version": "Version {{version}}"
     },
@@ -247,7 +248,9 @@
       "language": "Language of the app",
       "languageSystem": "Same as the computer",
       "launchAtLogin": "Open at login",
+      "launchAtLoginBlocked": "It is turned off in the settings of Windows. Only there can you turn it on again.",
       "launchAtLoginHint": "The app starts in the tray, with no window.",
+      "launchAtLoginSettings": "Open settings",
       "startup": "Startup",
       "steps": "First steps",
       "stepsAgain": "See again",

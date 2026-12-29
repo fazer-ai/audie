@@ -40,4 +40,6 @@ pub enum Page {
     Licenses,
     /// The folder with what the app wrote about itself, for when something goes wrong.
     Logs,
+    /// The settings of Windows where the person says what opens with it.
+    Startup,
 }

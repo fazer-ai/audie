@@ -31,6 +31,7 @@ export function installMock(
   highlightProblem: string | null = null,
   intelOnApple = false,
   proCard: ProCard = "new",
+  store: { fromStore?: boolean; loginBlocked?: boolean } = {},
 ) {
   let document: SettingsDocument = {
     revision: 0,
@@ -155,10 +156,11 @@ export function installMock(
         case "app_info":
           return {
             version: "0.0.0",
-            platform: "macos",
+            platform: store.fromStore ? "windows" : "macos",
             highlightProblem,
             canHoldShortcut: true,
             intelOnApple,
+            fromStore: store.fromStore ?? false,
           };
         case "settings_get":
           return document;
@@ -169,6 +171,8 @@ export function installMock(
           sessionStorage.setItem(PRO_CARD, next.settings.proCard);
           return document;
         }
+        case "login_blocked":
+          return store.loginBlocked ?? false;
         case "status_get":
           return status;
         case "models_list":

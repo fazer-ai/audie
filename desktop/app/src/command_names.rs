@@ -33,6 +33,7 @@ pub const COMMANDS: &[&str] = &[
     "intel_change",
     "settings_get",
     "settings_save",
+    "login_blocked",
     "shortcuts_suspend",
     "sound_preview",
     "status_get",

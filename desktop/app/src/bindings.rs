@@ -44,6 +44,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             commands::intel_change,
             commands::settings_get,
             commands::settings_save,
+            commands::login_blocked,
             commands::shortcuts_suspend,
             commands::sound_preview,
             commands::status_get,

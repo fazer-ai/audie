@@ -23,8 +23,12 @@ mod microphone;
 mod permissions;
 #[cfg(target_os = "windows")]
 mod platform;
+mod private;
 mod reach;
 mod selection;
+mod startup;
+#[cfg(target_os = "windows")]
+pub mod store;
 #[cfg(target_os = "windows")]
 mod sys;
 #[cfg(test)]
@@ -36,6 +40,8 @@ pub use bar::WindowsBar;
 pub use permissions::WindowsPermissions;
 #[cfg(target_os = "windows")]
 pub use platform::{WindowsPlatform, WindowsSelectionReader, WindowsTextInserter};
+
+pub use startup::{AtStart, Startup, at_start, while_open};
 
 /// The person asked the system for less movement.
 #[cfg(target_os = "windows")]

@@ -15,7 +15,7 @@ use tauri_specta::Event as _;
 use crate::language::own_language;
 use crate::permissions::{self, PermissionKind};
 use crate::state::{self, AppState};
-use crate::{assistance, history, intel_on_apple, login, shortcuts, system, tray, updates};
+use crate::{assistance, history, intel_on_apple, login, shortcuts, store, system, tray, updates};
 
 /// "This changed, fetch it again." It carries no data, so a lost or late one costs nothing.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -38,6 +38,7 @@ pub(crate) fn app_info(app: AppHandle) -> AppInfo {
         highlight_problem: system::highlight_problem().map(str::to_owned),
         can_hold_shortcut: shortcuts::can_hold(),
         intel_on_apple: intel_on_apple::is_to_warn(),
+        from_store: store::is_here(),
     }
 }
 
@@ -53,24 +54,30 @@ pub(crate) fn settings_save(
     state: State<'_, AppState>,
     document: SettingsDocument,
 ) -> Result<SettingsDocument, AppError> {
-    let language = state.settings().current().settings.language;
+    let before = state.settings().current().settings;
     let saved = state
         .settings()
         .save(document)
         .map_err(|error| settings_error(&error))?;
     shortcuts::apply(&app);
-    login::apply(&app);
+    login::changed(&app, before.launch_at_login, saved.settings.launch_at_login);
     state.over_apps().apply(&saved.settings);
     tray::refresh(&app);
     #[cfg(target_os = "macos")]
     crate::menu_bar::apply(&app);
     state::trim_history(&app);
     announce(&app, Topic::Settings);
-    if saved.settings.language != language {
+    if saved.settings.language != before.language {
         // The recommended voice is the one of the language.
         announce(&app, Topic::Models);
     }
     Ok(saved)
+}
+
+/// Opening at login was turned off in the settings of Windows, where only the person can undo it.
+#[tauri::command(async)]
+pub(crate) fn login_blocked(app: AppHandle) -> bool {
+    store::is_here() && store::login::is_off_in_windows(&app)
 }
 
 #[tauri::command]
