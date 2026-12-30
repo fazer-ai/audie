@@ -32,7 +32,6 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
   }, [isSpeaking]);
   const missing =
     voices?.length === 0 ? missingModel(models, "voices") : undefined;
-  const isWaiting = missing !== undefined;
   // With another voice already here, only a download that is going on or failed matters.
   const started = models.find(
     ({ kind, recommended, state }) =>
@@ -53,10 +52,12 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
     "desktop.onboarding.sample",
     "The kitchen clock stopped at a quarter past three, and nobody noticed. Only late in the afternoon, when the coffee had gone cold, did someone ask why the day was taking so long.",
   );
-  // The first reading should not wait for the voice to load. If it cannot, the reading says why.
+  // The first reading should not wait for the voice to load, and one that arrives now is the one that
+  // reads. If it cannot load, the reading says why.
+  const count = voices?.length ?? 0;
   useEffect(() => {
-    if (!isWaiting) commands.voiceWarmUp(sample).catch(() => {});
-  }, [sample, isWaiting]);
+    if (count > 0) commands.voiceWarmUp(sample).catch(() => {});
+  }, [sample, count]);
   return (
     <Page
       steps={steps}

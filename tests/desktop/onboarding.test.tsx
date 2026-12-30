@@ -1,11 +1,22 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { ToastProvider } from "@/client/components/Toast";
 import { DensityProvider } from "@/client/contexts/DensityContext";
 import { ThemeProvider } from "@/client/contexts/ThemeContext";
 import { App } from "@/desktop/App";
-import { commands, type OnboardingStep } from "@/desktop/bindings.gen";
+import {
+  commands,
+  events,
+  type OnboardingStep,
+  type Voice_Serialize,
+} from "@/desktop/bindings.gen";
 import { BackendProvider } from "@/desktop/lib/backend";
 import { installMock } from "@/desktop/lib/mock";
 
@@ -67,6 +78,41 @@ test("the voice on its way shows in the page that listens to a text", async () =
   expect(screen.queryByText("Canora Portuguese")).toBeNull();
   await commands.modelDownload("canora");
   await screen.findByRole("progressbar", { name: "Canora Portuguese" });
+});
+
+test("a voice that arrives on the page gets ready for the first reading", async () => {
+  const voice = (id: string): Voice_Serialize => ({
+    id,
+    name: id,
+    language: "en-US",
+    source: null,
+    automatic: true,
+  });
+  let voices = [voice("apple/samantha")];
+  const list = spyOn(commands, "voicesList").mockImplementation(async () => [
+    ...voices,
+  ]);
+  const warmUp = spyOn(commands, "voiceWarmUp").mockResolvedValue(null);
+  const change = () =>
+    act(async () => {
+      await events.changed.emit({ topic: "voices" });
+      // The answer comes after the event.
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+  try {
+    open("tryReading");
+    const text = await screen.findByText(/^The kitchen clock/);
+    await waitFor(() => expect(warmUp).toHaveBeenCalledTimes(1));
+    // The same list again is no reason to do it twice.
+    await change();
+    expect(warmUp.mock.calls).toEqual([[text.textContent as string]]);
+    voices = [voice("kokoro/heart"), ...voices];
+    await change();
+    expect(warmUp).toHaveBeenCalledTimes(2);
+  } finally {
+    list.mockRestore();
+    warmUp.mockRestore();
+  }
 });
 
 test("it waits for a permission that is missing", async () => {
