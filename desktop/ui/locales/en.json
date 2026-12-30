@@ -180,6 +180,7 @@
       "downloadStopped": "The download stopped. Check the internet and try again.",
       "engineFailed": "The model stopped working. Try again.",
       "feedbackRefused": "The message was not accepted. Update audie and try again.",
+      "fileCutShort": "The file is incomplete or damaged. The text in the history goes only as far as it could be read.",
       "fileNoSound": "This file has no sound.",
       "fileNoSpeech": "No speech was heard in this file.",
       "fileUnreadable": "The file could not be read. See if it is still there.",

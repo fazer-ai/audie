@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::AppError;
 
-/// A file on its way to text. One that became text is an entry of the history, and no longer here.
+/// A file on its way to text. One that became text is an entry of the history, and no longer here,
+/// unless there is something to say about it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -20,7 +21,7 @@ pub enum FileState {
     Working {
         percent: u8,
     },
-    /// Stays until the person closes it.
+    /// Stays until the person closes it. `file_cut_short` has a text in the history.
     Failed {
         error: AppError,
     },

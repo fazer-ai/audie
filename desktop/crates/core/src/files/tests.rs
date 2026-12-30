@@ -272,6 +272,17 @@ fn a_file_that_fails_stays_with_its_reason_and_the_others_go_on_in_order() {
 }
 
 #[test]
+fn a_file_cut_short_is_kept_and_says_so() {
+    let desk = Desk::new();
+    let whole = std::fs::read(desk.sound("aula.wav", 10, 0.2)).unwrap();
+    desk.files
+        .add(vec![desk.write("aula.wav", &whole[..whole.len() / 2])]);
+    desk.answer.send(Ok("Bom dia.")).unwrap();
+    assert_eq!(desk.kept().text, "Bom dia.");
+    desk.wait_for(&[("aula.wav", failed("file_cut_short"))]);
+}
+
+#[test]
 fn a_cancelled_file_leaves_nothing_even_with_a_twin_in_the_queue() {
     let desk = Desk::new();
     let path = desk.sound("igual.wav", 1, 0.2);

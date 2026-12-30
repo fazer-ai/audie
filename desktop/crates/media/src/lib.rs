@@ -45,7 +45,7 @@ impl MediaError {
     }
 }
 
-/// An open file. A file that was cut short gives what it has.
+/// An open file. One that was cut short gives what it has, and says so at the end.
 pub struct MediaFile {
     decoder: Decoder,
     position: counted::Position,
@@ -89,6 +89,8 @@ impl MediaFile {
             self.end_resampler(out)?;
             return if self.decoder.has_given_sound() {
                 Ok(false)
+            } else if self.decoder.was_cut_short() {
+                Err(io::Error::from(io::ErrorKind::UnexpectedEof).into())
             } else {
                 Err(MediaError::NoSound)
             };
@@ -105,6 +107,12 @@ impl MediaFile {
             resampler.push(&self.mono, out).map_err(unusual_rate)?;
         }
         Ok(true)
+    }
+
+    /// Whether there was more that could not be read, once [`read`](Self::read) is at the end.
+    #[must_use]
+    pub fn was_cut_short(&self) -> bool {
+        self.decoder.was_cut_short()
     }
 
     /// How much of the file was read, from 0 to 1.

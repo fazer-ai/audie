@@ -359,7 +359,10 @@ export type Feedback_Serialize = {
 	locale: string,
 };
 
-/**  A file on its way to text. One that became text is an entry of the history, and no longer here. */
+/**
+ *  A file on its way to text. One that became text is an entry of the history, and no longer here,
+ *  unless there is something to say about it.
+ */
 export type FileJob = {
 	id: number,
 	name: string,
@@ -367,7 +370,7 @@ export type FileJob = {
 };
 
 export type FileState = { kind: "waiting" } | { kind: "working"; percent: number } | 
-/**  Stays until the person closes it. */
+/**  Stays until the person closes it. `file_cut_short` has a text in the history. */
 { kind: "failed"; error: AppError };
 
 /**  The hesitations that do not get into the text. */

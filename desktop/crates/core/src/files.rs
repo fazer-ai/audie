@@ -285,7 +285,15 @@ impl Worker {
             return Err(End::Dropped);
         }
         draft.keep(name, dictated)?;
-        queue.jobs.retain(|job| job.shown.id != id);
+        if file.was_cut_short()
+            && let Some(job) = queue.job(id)
+        {
+            // Without it, a text with its end missing reads as if it were whole.
+            let error = AppError::new("file_cut_short");
+            job.shown.state = FileState::Failed { error };
+        } else {
+            queue.jobs.retain(|job| job.shown.id != id);
+        }
         drop(queue);
         (self.shared.on_changed)();
         Ok(())

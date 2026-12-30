@@ -230,6 +230,11 @@ export function errorText({ code, params }: AppError): string {
       );
     case "file_no_sound":
       return t("desktop.errors.fileNoSound", "This file has no sound.");
+    case "file_cut_short":
+      return t(
+        "desktop.errors.fileCutShort",
+        "The file is incomplete or damaged. The text in the history goes only as far as it could be read.",
+      );
     case "file_no_speech":
       return t(
         "desktop.errors.fileNoSpeech",

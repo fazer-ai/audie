@@ -47,12 +47,17 @@ fn save(name: &str, bytes: &[u8]) -> Saved {
 }
 
 fn read(bytes: &[u8]) -> Result<Vec<f32>, MediaError> {
+    read_to_the_end(bytes).map(|(sound, _)| sound)
+}
+
+/// The sound, and whether some of it is missing.
+fn read_to_the_end(bytes: &[u8]) -> Result<(Vec<f32>, bool), MediaError> {
     let saved = save("sound.bin", bytes);
     let mut file = MediaFile::open(&saved.path, RATE)?;
     let mut out = Vec::new();
     while file.read(&mut out)? {}
     assert!(file.progress() > 0.99);
-    Ok(out)
+    Ok((out, file.was_cut_short()))
 }
 
 fn code(result: Result<Vec<f32>, MediaError>) -> &'static str {
@@ -104,10 +109,43 @@ fn a_rate_that_changes_halfway_keeps_the_pitch() {
 }
 
 #[test]
-fn a_file_cut_short_gives_what_it_has() {
+fn a_file_cut_short_gives_what_it_has_and_says_so() {
     let whole = wav(RATE, 1, &[0.25; 32_000], false);
-    let sound = read(&whole[..whole.len() / 2]).unwrap();
+    let (sound, is_short) = read_to_the_end(&whole[..whole.len() / 2]).unwrap();
     assert!((14_000..=16_000).contains(&sound.len()), "{}", sound.len());
+    assert!(is_short);
+    let (_, is_short) = read_to_the_end(&whole).unwrap();
+    assert!(!is_short);
+}
+
+/// Four seconds of silence, with the count of frames that most programs write in the first one.
+fn mp3() -> Vec<u8> {
+    let mut frame = vec![0; 417];
+    frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x00]);
+    let mut count = frame.clone();
+    count[36..44].copy_from_slice(b"Xing\0\0\0\x01");
+    count[44..48].copy_from_slice(&153_u32.to_be_bytes());
+    count.extend(frame.repeat(153));
+    count
+}
+
+#[test]
+fn half_an_mp3_says_so() {
+    let whole = mp3();
+    let (sound, is_short) = read_to_the_end(&whole).unwrap();
+    assert!(sound.len() > 60_000 && !is_short, "{}", sound.len());
+    let (sound, is_short) = read_to_the_end(&whole[..whole.len() / 4]).unwrap();
+    assert!((14_000..=16_000).contains(&sound.len()), "{}", sound.len());
+    assert!(is_short);
+}
+
+#[test]
+fn a_wav_that_does_not_know_its_length_is_whole() {
+    let mut piped = wav(RATE, 1, &[0.25; 16_000], false);
+    piped[4..8].fill(0xFF);
+    piped[40..44].fill(0xFF);
+    let (sound, is_short) = read_to_the_end(&piped).unwrap();
+    assert!(sound.len() > 14_000 && !is_short, "{}", sound.len());
 }
 
 #[test]
@@ -133,6 +171,9 @@ fn what_is_not_sound_says_so() {
     let text = "uma ata de reunião, com o nome errado\n".repeat(200);
     assert_eq!(code(read(text.as_bytes())), "file_unsupported");
     assert_eq!(code(read(&wav(RATE, 1, &[], false))), "file_no_sound");
+    // Its sound was past the cut.
+    let video = include_bytes!("samples/clip.mp4");
+    assert_eq!(code(read(&video[..2_000])), "file_unreadable");
 }
 
 #[test]
