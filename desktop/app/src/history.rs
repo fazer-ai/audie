@@ -11,7 +11,7 @@ use audie_contract::{
 use audie_core::{Dictated, ReadText, Recording, TAPE_RATE};
 use audie_history::{
     Content, Cursor, Entry, EntryId, History, HistoryError, Kind, ListQuery, NewDictation,
-    NewReading, Retention, SoundFile, Tape,
+    NewReading, Retention, SoundDraft, SoundFile, Tape,
 };
 use audie_speech::TRANSCRIPTION_RATE;
 use audie_timeline::HistoryTimeline;
@@ -54,6 +54,7 @@ pub(crate) fn list(history: &History, query: HistoryQuery) -> Result<HistoryPage
                 favorite: entry.favorite,
                 has_audio: entry.has_audio,
                 was_edited: entry.was_edited,
+                file: entry.file,
             })
             .collect(),
         next: page.next.map(write_cursor),
@@ -173,11 +174,36 @@ fn add_dictation(history: &History, dictated: Dictated) -> Option<EntryId> {
         text: dictated.text,
         language: dictated.language,
         duration: dictated.duration,
+        file: None,
         audio: None,
     });
     added
         .inspect_err(|error| tracing::error!(%error, "a dictation did not get into the history"))
         .ok()
+}
+
+/// Adds what a file says, with its sound.
+pub(crate) fn add_file(
+    history: &History,
+    name: String,
+    dictated: Dictated,
+    sound: Option<SoundDraft>,
+) -> Result<(), AppError> {
+    let audio = sound.map(SoundDraft::finish).transpose();
+    let audio = audio.unwrap_or_else(|error| {
+        tracing::error!(%error, "the sound of a file was not kept");
+        None
+    });
+    let added = history.add_dictation(NewDictation {
+        at: Timestamp::now(),
+        raw: dictated.raw,
+        text: dictated.text,
+        language: dictated.language,
+        duration: dictated.duration,
+        file: Some(name),
+        audio,
+    });
+    added.map(drop).map_err(|error| failed(&error))
 }
 
 struct ReadingTape(Tape);

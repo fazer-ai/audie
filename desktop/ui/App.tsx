@@ -20,6 +20,7 @@ import { useTheme } from "@/client/contexts/ThemeContext";
 import { cn } from "@/client/lib/utils";
 import { commands } from "@/desktop/bindings.gen";
 import { Brand } from "./components/Brand";
+import { FileDrop } from "./components/FileDrop";
 import { NoticeBar } from "./components/NoticeBar";
 import { PageHeader } from "./components/PageHeader";
 import { ProCard, useProCard } from "./components/ProCard";
@@ -183,6 +184,7 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
             </div>
           </main>
         </div>
+        <FileDrop />
       </ReportContext.Provider>
     </NavigationContext.Provider>
   );

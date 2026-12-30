@@ -6,6 +6,7 @@
 mod assistant;
 mod error;
 mod feedback;
+mod files;
 mod history;
 mod library;
 mod settings;
@@ -15,6 +16,7 @@ mod update;
 pub use assistant::{AssistantKey, AssistantTexts, AssistantUse, Preset};
 pub use error::AppError;
 pub use feedback::{Feedback, FeedbackContext, FeedbackFailure, FeedbackKind, FeedbackOutcome};
+pub use files::{FileJob, FileState};
 pub use history::{
     HistoryEntry, HistoryKind, HistoryPage, HistoryPlayback, HistoryQuery, HistoryTrack,
     HistoryWord,

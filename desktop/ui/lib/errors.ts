@@ -218,6 +218,23 @@ export function errorText({ code, params }: AppError): string {
         "desktop.errors.dictating",
         "Finish the dictation before listening to the history.",
       );
+    case "file_unreadable":
+      return t(
+        "desktop.errors.fileUnreadable",
+        "The file could not be read. See if it is still there.",
+      );
+    case "file_unsupported":
+      return t(
+        "desktop.errors.fileUnsupported",
+        "audie cannot open this kind of file.",
+      );
+    case "file_no_sound":
+      return t("desktop.errors.fileNoSound", "This file has no sound.");
+    case "file_no_speech":
+      return t(
+        "desktop.errors.fileNoSpeech",
+        "No speech was heard in this file.",
+      );
     case "feedback_refused":
       return t(
         "desktop.errors.feedbackRefused",

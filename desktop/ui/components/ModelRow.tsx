@@ -10,6 +10,7 @@ import {
 import { errorText } from "@/desktop/lib/errors";
 import { languageName } from "@/desktop/lib/language";
 import { useAction } from "@/desktop/lib/useAction";
+import { Progress } from "./Progress";
 
 const LANGUAGES_SHOWN = 3;
 
@@ -77,6 +78,7 @@ export function ModelRow({ model, title }: { model: Model; title?: string }) {
           <Progress
             label={name}
             percent={state.kind === "downloading" ? state.percent : null}
+            waiting={t("desktop.models.verifying", "Checking the file")}
           />
           <Button
             variant="ghost"
@@ -109,33 +111,5 @@ export function ModelRow({ model, title }: { model: Model; title?: string }) {
         </div>
       )}
     </SettingsRow>
-  );
-}
-
-// `percent` is null while the bytes are being checked.
-function Progress({
-  label,
-  percent,
-}: {
-  label: string;
-  percent: number | null;
-}) {
-  const { t, i18n } = useTranslation();
-  return (
-    <div className="flex w-40 flex-col gap-1">
-      <progress
-        aria-label={label}
-        className="accent-accent-solid h-1.5 w-full"
-        max={100}
-        value={percent ?? undefined}
-      />
-      <span className="text-text-muted text-xs tabular-nums">
-        {percent === null
-          ? t("desktop.models.verifying", "Checking the file")
-          : (percent / 100).toLocaleString(i18n.language, {
-              style: "percent",
-            })}
-      </span>
-    </div>
   );
 }

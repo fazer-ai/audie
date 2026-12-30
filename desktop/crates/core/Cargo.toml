@@ -11,6 +11,7 @@ publish.workspace = true
 audie-audio.workspace = true
 audie-contract.workspace = true
 audie-dictation.workspace = true
+audie-media.workspace = true
 audie-platform.workspace = true
 audie-session.workspace = true
 audie-speech.workspace = true
@@ -19,6 +20,9 @@ audie-timeline.workspace = true
 audie-user-text.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"
 
 [lints]
 workspace = true

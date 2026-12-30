@@ -10,6 +10,7 @@ mod command_names;
 mod commands;
 mod dictation;
 mod feedback;
+mod files;
 mod history;
 mod intel_on_apple;
 mod keys;
@@ -68,6 +69,7 @@ fn run() -> tauri::Result<()> {
         .plugin(shortcuts::plugin())
         .plugin(login::plugin())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(updates::plugin())
         .invoke_handler(specta.invoke_handler())

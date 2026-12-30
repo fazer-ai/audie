@@ -297,6 +297,7 @@ mod tests {
                     text: UserText::new("um"),
                     language: None,
                     duration: Duration::ZERO,
+                    file: None,
                     audio: None,
                 })
                 .unwrap()

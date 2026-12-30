@@ -6,7 +6,8 @@ import {
   type Devices,
   events,
   type FeedbackContext,
-  type HistoryEntry,
+  type FileJob,
+  type HistoryEntry_Serialize as HistoryEntry,
   type HistoryPage_Serialize as HistoryPage,
   type HistoryPlayback,
   type HistoryQuery_Deserialize as HistoryQuery,
@@ -120,7 +121,67 @@ export function installMock(
     favorite: index === 1,
     hasAudio: index !== 4,
     wasEdited: index === 3,
+    file: index === 6 ? "Reunião de quinta.m4a" : null,
   }));
+  let files: FileJob[] = [];
+  let lastFile = 0;
+  let isTranscribing = false;
+  const setFile = (id: number, state: FileJob["state"] | null) => {
+    files = files.flatMap((file) => {
+      if (file.id !== id) return [file];
+      return state ? [{ ...file, state }] : [];
+    });
+    changed("files");
+  };
+  const addFiles = (names: string[]) => {
+    const canHear = models.some(
+      (m) => m.kind === "transcription" && m.state.kind === "installed",
+    );
+    if (!canHear) throw { code: "model_missing", params: {} };
+    const waiting = names.map((name) => ({
+      id: ++lastFile,
+      name,
+      state: { kind: "waiting" as const },
+    }));
+    files = [...files, ...waiting];
+    changed("files");
+    if (!isTranscribing) void transcribe();
+  };
+  const transcribe = async () => {
+    isTranscribing = true;
+    for (;;) {
+      const file = files.find(({ state }) => state.kind === "waiting");
+      if (!file) break;
+      const isHere = () => files.some(({ id }) => id === file.id);
+      for (let percent = 0; percent < 100 && isHere(); percent += 10) {
+        setFile(file.id, { kind: "working", percent });
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      if (!isHere()) continue;
+      if (file.name.endsWith(".pdf")) {
+        const error = { code: "file_unsupported", params: {} };
+        setFile(file.id, { kind: "failed", error });
+        continue;
+      }
+      setFile(file.id, null);
+      history = [
+        {
+          id: `file-${file.id}`,
+          kind: "dictation",
+          text: SAMPLES[2] ?? "",
+          at: new Date().toISOString(),
+          truncated: false,
+          favorite: false,
+          hasAudio: true,
+          wasEdited: false,
+          file: file.name,
+        },
+        ...history,
+      ];
+      changed("history");
+    }
+    isTranscribing = false;
+  };
   let hasKey = false;
   let playback: { id: string; from: number; since: number | null } | null =
     null;
@@ -193,6 +254,25 @@ export function installMock(
           return VOICES;
         case "devices_list":
           return DEVICES;
+        case "files_list":
+          return files;
+        case "files_pick":
+          addFiles([
+            "Entrevista com a Marina.mp3",
+            "contrato.pdf",
+            "aula 3.mp4",
+          ]);
+          return null;
+        case "files_add":
+          addFiles(
+            (args as { paths: string[] }).paths.map(
+              (path) => path.split("/").at(-1) ?? path,
+            ),
+          );
+          return null;
+        case "files_cancel":
+          setFile((args as { id: number }).id, null);
+          return null;
         case "history_list":
           return page(history, (args as { query: HistoryQuery }).query);
         case "history_favorite":

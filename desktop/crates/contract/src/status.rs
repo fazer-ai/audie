@@ -96,6 +96,8 @@ pub enum Topic {
     History,
     /// The entry of the history being heard again.
     Playback,
+    /// The files being transcribed.
+    Files,
     Update,
 }
 

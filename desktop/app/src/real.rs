@@ -7,6 +7,8 @@
 //!     cargo test -p audie-app --lib real:: -- --ignored --nocapture --test-threads 1
 //! ```
 //!
+//! `a_file_becomes_text` also wants `AUDIE_FILES`: files of any size, one path in each line.
+//!
 //! `AUDIE_MODELS` has `canora-portuguese` and `parakeet-ultra`. The key goes through the keychain of
 //! the system, under a name of its own, and is taken away in the end.
 
@@ -505,4 +507,62 @@ fn speak(voice: &mut RemoteSynthesizer, pcm: &mut Vec<f32>) {
     voice
         .synthesize(&request, &mut Sound(pcm), &Cancel::new())
         .unwrap();
+}
+
+struct InMemory(Sender<audie_core::Dictated>);
+impl audie_core::FileDraft for InMemory {
+    fn push(&mut self, _: &[f32]) {}
+    fn keep(self: Box<Self>, _: String, dictated: audie_core::Dictated) -> Result<(), AppError> {
+        self.0.send(dictated).unwrap();
+        Ok(())
+    }
+}
+
+/// How long a file takes, how its progress moves, and what is understood of it.
+#[test]
+#[ignore = "needs a built app, the models and files"]
+fn a_file_becomes_text() {
+    let paths = variable("AUDIE_FILES");
+    let (keep, kept) = channel();
+    let files = audie_core::Files::start(audie_core::FileParts {
+        transcriber: Box::new(ear()),
+        options: Box::new(|| DictationOptions {
+            language: Some("pt".to_owned()),
+            ..DictationOptions::default()
+        }),
+        draft: Box::new(move || Box::new(InMemory(keep.clone()))),
+        on_failed: Box::new(|error| println!("failed: {error}")),
+        on_changed: Box::new(|| {}),
+    })
+    .unwrap();
+    for path in paths.lines().map(PathBuf::from) {
+        let start = Instant::now();
+        files.add(vec![path.clone()]);
+        let mut shown = Vec::new();
+        loop {
+            match files.list().last().map(|job| job.state.clone()) {
+                Some(audie_contract::FileState::Working { percent }) => {
+                    if shown.last() != Some(&percent) {
+                        shown.push(percent);
+                    }
+                }
+                Some(audie_contract::FileState::Waiting) => {}
+                _ => break,
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        println!(
+            "{} in {:.1} s, {} steps",
+            path.display(),
+            start.elapsed().as_secs_f32(),
+            shown.len()
+        );
+        if let Ok(dictated) = kept.try_recv() {
+            println!(
+                "{:.1} s of sound: {}",
+                dictated.duration.as_secs_f32(),
+                dictated.text.expose()
+            );
+        }
+    }
 }

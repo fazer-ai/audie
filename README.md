@@ -66,6 +66,7 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 
 - **Barra.** Uma pequena barra aparece sobre os outros apps enquanto o audie lê ou escuta. Você pode deixá-la em cima, embaixo ou escondida.
 - **Histórico.** Pesquise leituras e ditados, ouça de novo com a palavra marcada, marque favoritos, copie textos ou apague registros. Por padrão, o histórico dura um mês e os favoritos ficam.
+- **Áudio e vídeo em texto.** Solte um arquivo na janela ou escolha pelo botão do Histórico. O audie transcreve no seu computador e guarda o texto no histórico.
 - **Primeiro uso.** Siga o passo a passo para baixar o necessário, conceder permissões e testar a leitura e o ditado.
 
 ## Atalhos

@@ -24,6 +24,14 @@ export const commands = {
 	/** The code of something that went wrong for the window, such as a command that failed. */
 	feedbackNote: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("feedback_note", { code }, options),
 	feedbackSend: (feedback: Feedback_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FeedbackOutcome>("feedback_send", { feedback }, options),
+	/** Files dropped on the window. */
+	filesAdd: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("files_add", { paths }, options),
+	/** Takes a file out of the list: one that waits, the one being transcribed or one that failed. */
+	filesCancel: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<void>("files_cancel", { id }, options),
+	/** The files that wait, the one being transcribed and the ones that failed. */
+	filesList: (options?: InvokeOptions) => __TAURI_INVOKE<FileJob[]>("files_list", undefined, options),
+	/** Asks for files with the dialog of the system. They become entries of the history. */
+	filesPick: (options?: InvokeOptions) => __TAURI_INVOKE<null>("files_pick", undefined, options),
 	historyClear: (options?: InvokeOptions) => __TAURI_INVOKE<null>("history_clear", undefined, options),
 	historyFavorite: (id: string, favorite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("history_favorite", { id, favorite }, options),
 	/** What a dictation sounded like to the model, before the clean-up. */
@@ -351,6 +359,17 @@ export type Feedback_Serialize = {
 	locale: string,
 };
 
+/**  A file on its way to text. One that became text is an entry of the history, and no longer here. */
+export type FileJob = {
+	id: number,
+	name: string,
+	state: FileState,
+};
+
+export type FileState = { kind: "waiting" } | { kind: "working"; percent: number } | 
+/**  Stays until the person closes it. */
+{ kind: "failed"; error: AppError };
+
 /**  The hesitations that do not get into the text. */
 export type Fillers = "keep" | 
 /**  Sounds that are not words. */
@@ -379,7 +398,10 @@ export type Highlight_Serialize = {
 };
 
 /**  Something that was read or dictated. */
-export type HistoryEntry = {
+export type HistoryEntry = HistoryEntry_Serialize | HistoryEntry_Deserialize;
+
+/**  Something that was read or dictated. */
+export type HistoryEntry_Deserialize = {
 	id: string,
 	kind: HistoryKind,
 	/**  The beginning of it, when it is long. */
@@ -391,6 +413,25 @@ export type HistoryEntry = {
 	hasAudio: boolean,
 	/**  Whether the text of a dictation is not what was heard. */
 	wasEdited: boolean,
+	/**  The name of the file it was transcribed from. */
+	file?: string | null,
+};
+
+/**  Something that was read or dictated. */
+export type HistoryEntry_Serialize = {
+	id: string,
+	kind: HistoryKind,
+	/**  The beginning of it, when it is long. */
+	text: string,
+	truncated: boolean,
+	/**  RFC 3339, in UTC. */
+	at: string,
+	favorite: boolean,
+	hasAudio: boolean,
+	/**  Whether the text of a dictation is not what was heard. */
+	wasEdited: boolean,
+	/**  The name of the file it was transcribed from. */
+	file: string | null,
 };
 
 export type HistoryKeep = "week" | "month" | "year" | "forever";
@@ -402,13 +443,13 @@ export type HistoryPage = HistoryPage_Serialize | HistoryPage_Deserialize;
 
 /**  Newest first. */
 export type HistoryPage_Deserialize = {
-	entries: HistoryEntry[],
+	entries: HistoryEntry_Deserialize[],
 	next?: string | null,
 };
 
 /**  Newest first. */
 export type HistoryPage_Serialize = {
-	entries: HistoryEntry[],
+	entries: HistoryEntry_Serialize[],
 	next: string | null,
 };
 
@@ -802,7 +843,9 @@ export type Tidy_Serialize = {
 
 export type Topic = "settings" | "status" | "models" | "voices" | "devices" | "history" | 
 /**  The entry of the history being heard again. */
-"playback" | "update";
+"playback" | 
+/**  The files being transcribed. */
+"files" | "update";
 
 /**  What a button, the tray or the command line can ask for. */
 export type Trigger = "dictate" | "read" | "pause" | "cancel";

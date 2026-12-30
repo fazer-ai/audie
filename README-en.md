@@ -66,6 +66,7 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 
 - **Bar.** A small bar floats above other apps while audie reads or listens. Move it to the top or bottom of the screen or hide it.
 - **History.** Search readings and dictations, play them again with each word marked, mark favorites, copy text or delete entries. By default, entries stay for one month and favorites stay indefinitely.
+- **Audio and video to text.** Drop a file on the window or pick one with the button in History. audie transcribes it on your computer and keeps the text in the history.
 - **First use.** The setup guide walks you through downloads and permissions, then lets you try reading and dictation.
 
 ## Shortcuts

@@ -159,6 +159,11 @@ impl NativeText {
         self.at("notices", &camel_case(&notice.code))
     }
 
+    /// The kind of file the dialog shows.
+    pub(crate) fn audio_and_video(&self) -> &str {
+        self.at("files", "audioAndVideo")
+    }
+
     pub(crate) fn bar(&self, key: &str) -> &str {
         self.at("bar", key)
     }
@@ -249,6 +254,7 @@ mod tests {
                     "{text:?} in {language:?}"
                 );
             }
+            assert_ne!(texts.audio_and_video(), "", "{language:?}");
             #[cfg(target_os = "macos")]
             for text in MenuText::ALL {
                 assert_ne!(texts.menu(text), "", "{text:?} in {language:?}");

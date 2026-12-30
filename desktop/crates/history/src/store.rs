@@ -86,8 +86,8 @@ impl History {
     pub fn add_dictation(&self, dictation: NewDictation) -> Result<EntryId, HistoryError> {
         self.write(|transaction| {
             transaction.execute(
-                "INSERT INTO entry (kind, at, text, language, raw_text, duration_ms, audio_file)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO entry (kind, at, text, language, raw_text, duration_ms, audio_file, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     Kind::Dictation,
                     dictation.at.as_millisecond(),
@@ -96,6 +96,7 @@ impl History {
                     dictation.raw.expose(),
                     millis(dictation.duration),
                     dictation.audio.as_ref().and_then(AudioFile::name),
+                    dictation.file,
                 ],
             )?;
             let id = EntryId(transaction.last_insert_rowid());
@@ -251,6 +252,7 @@ impl History {
             Kind::Dictation => Content::Dictation {
                 raw: UserText::new(row.get::<_, String>("raw_text")?),
                 duration: Duration::from_millis(row.get::<_, i64>("duration_ms")?.unsigned_abs()),
+                file: row.get("source")?,
             },
         };
         Ok(Entry {

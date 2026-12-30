@@ -16,6 +16,8 @@ pub struct HistoryEntry {
     pub has_audio: bool,
     /// Whether the text of a dictation is not what was heard.
     pub was_edited: bool,
+    /// The name of the file it was transcribed from.
+    pub file: Option<String>,
 }
 
 /// What it takes to follow an entry while it plays.
@@ -119,6 +121,7 @@ mod tests {
             favorite: false,
             has_audio: true,
             was_edited: true,
+            file: None,
         };
         assert!(!format!("{entry:?}").contains("segredo"));
         let track = HistoryTrack {

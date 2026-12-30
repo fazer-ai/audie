@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import {
   commands,
-  type HistoryEntry,
+  type HistoryEntry_Serialize as HistoryEntry,
   type HistoryKind,
 } from "@/desktop/bindings.gen";
 import { useLive } from "./live";

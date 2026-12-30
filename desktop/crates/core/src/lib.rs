@@ -9,12 +9,15 @@
 //! part it is given. [`ReadingPipeline`] is the real reading driver: selection, text, voice, sound and
 //! the word being spoken.
 //!
+//! [`Files`] turns audio and video files into text beside them, with the engine of the dictation.
+//!
 //! What the UI shows is a snapshot ([`AppStatus`](audie_contract::AppStatus)) that the thread
 //! publishes. A window that opens late reads the current one.
 
 mod coordinator;
 mod dictation;
 mod driver;
+mod files;
 mod microphone;
 mod reading;
 mod rewrite;
@@ -27,6 +30,7 @@ pub use dictation::{
     Recording,
 };
 pub use driver::{DictationDriver, NoDictation, ReadingDriver, Reporter};
+pub use files::{FileDraft, FileParts, Files};
 pub use microphone::{OnLevel, RecorderMicrophone};
 pub use reading::{
     Highlighter, OnRead, Previewer, ReadText, ReadingOptions, ReadingParts, ReadingPipeline,

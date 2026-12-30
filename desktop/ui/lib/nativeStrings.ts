@@ -38,6 +38,8 @@
 // t('desktop.bar.preparing', 'Getting the voice ready…')
 // t('desktop.bar.transcribing', 'Turning it into text…')
 //
+// t('desktop.files.audioAndVideo', 'Audio and video')
+//
 // t('desktop.shortcutNames.dictate', 'Dictate')
 // t('desktop.shortcutNames.dictateTidy', 'Dictate and tidy up with AI')
 // t('desktop.shortcutNames.pause', 'Pause the reading')

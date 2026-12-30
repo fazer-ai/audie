@@ -180,6 +180,10 @@
       "downloadStopped": "The download stopped. Check the internet and try again.",
       "engineFailed": "The model stopped working. Try again.",
       "feedbackRefused": "The message was not accepted. Update audie and try again.",
+      "fileNoSound": "This file has no sound.",
+      "fileNoSpeech": "No speech was heard in this file.",
+      "fileUnreadable": "The file could not be read. See if it is still there.",
+      "fileUnsupported": "audie cannot open this kind of file.",
       "historyFailed": "Could not open the history.",
       "historySoundGone": "The sound of this one is no longer on this computer.",
       "intelOnApple": "Dictation needs the version of audie for Apple chips.",
@@ -227,6 +231,17 @@
       "waiting": "It could not be sent now. audie keeps it and tries again by itself.",
       "whatHappened": "What happened?",
       "whatWouldHelp": "What would you like to see?"
+    },
+    "files": {
+      "audioAndVideo": "Audio and video",
+      "cancel": "Cancel {{name}}",
+      "close": "Close the message about {{name}}",
+      "drop": "Drop to turn into text",
+      "hint": "Turn an audio or a video into text. You can also drop files on this window.",
+      "pick": "Transcribe a file",
+      "title": "Files",
+      "waiting": "Waiting",
+      "working": "Transcribing…"
     },
     "general": {
       "appearance": "Appearance",
@@ -297,6 +312,7 @@
       "emptyHint": "What you read and dictate shows up here, and stays on this computer.",
       "favorite": "Add to favorites",
       "favorites": "Favorites",
+      "file": "File",
       "keep": "Keep",
       "kind": "What to show",
       "more": "Show older",

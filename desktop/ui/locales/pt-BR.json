@@ -181,6 +181,10 @@
       "downloadStopped": "O download parou. Confira a internet e tente de novo.",
       "engineFailed": "O modelo parou de funcionar. Tente de novo.",
       "feedbackRefused": "A mensagem não foi aceita. Atualize o audie e tente de novo.",
+      "fileNoSound": "Este arquivo não tem som.",
+      "fileNoSpeech": "Nenhuma fala foi ouvida neste arquivo.",
+      "fileUnreadable": "Não deu para ler o arquivo. Veja se ele ainda está no lugar.",
+      "fileUnsupported": "O audie não abre este tipo de arquivo.",
       "historyFailed": "Não foi possível abrir o histórico.",
       "historySoundGone": "O som deste item não está mais neste computador.",
       "intelOnApple": "O ditado precisa da versão do audie para chip Apple.",
@@ -228,6 +232,17 @@
       "waiting": "Não deu para enviar agora. O audie guarda a mensagem e tenta de novo sozinho.",
       "whatHappened": "O que aconteceu?",
       "whatWouldHelp": "O que você gostaria de ver?"
+    },
+    "files": {
+      "audioAndVideo": "Áudio e vídeo",
+      "cancel": "Cancelar {{name}}",
+      "close": "Fechar o aviso sobre {{name}}",
+      "drop": "Solte para transformar em texto",
+      "hint": "Transforme um áudio ou um vídeo em texto. Você também pode soltar arquivos nesta janela.",
+      "pick": "Transcrever arquivo",
+      "title": "Arquivos",
+      "waiting": "Na fila",
+      "working": "Transcrevendo…"
     },
     "general": {
       "appearance": "Aparência",
@@ -298,6 +313,7 @@
       "emptyHint": "O que você lê e dita aparece aqui, e fica neste computador.",
       "favorite": "Adicionar aos favoritos",
       "favorites": "Favoritos",
+      "file": "Arquivo",
       "keep": "Manter",
       "kind": "O que mostrar",
       "more": "Mostrar mais antigos",
