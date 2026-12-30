@@ -39,6 +39,7 @@
 // t('desktop.bar.transcribing', 'Turning it into text…')
 //
 // t('desktop.files.audioAndVideo', 'Audio and video')
+// t('desktop.files.choose', 'Choose the files')
 //
 // t('desktop.shortcutNames.dictate', 'Dictate')
 // t('desktop.shortcutNames.dictateTidy', 'Dictate and tidy up with AI')
