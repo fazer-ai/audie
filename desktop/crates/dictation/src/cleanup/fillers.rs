@@ -12,11 +12,6 @@ const EVERYWHERE: &[&str] = &[
     "uh", "uhm", "umm", "uhh", "uhhh", "ehh", "ehm", "ahm", "hmm", "hm", "mmm", "хм", "ммм",
 ];
 
-/// Portuguese sounds of hesitation.
-const PORTUGUESE_SOUNDS: &[&str] = &[
-    "ahn", "ãh", "ãhn", "ahã", "éé", "ééé", "éééé", "hum", "humm",
-];
-
 /// Portuguese words that are only fillers between pauses: "ele foi, tipo, embora", never "um tipo
 /// de coisa". Words that also carry meaning between commas ("assim", "então", "bom") stay out.
 const PORTUGUESE_MARKERS: &[&str] = &["é", "né", "tipo", "tipo assim", "hã", "sabe"];
@@ -55,6 +50,7 @@ fn sounds_of(language: &str) -> &'static [&'static str] {
         "en" => &["um", "ah", "eh"],
         "de" => &["äh", "ähm"],
         "fr" => &["euh"],
+        "pt" => &["ahn", "ãh", "ãhn", "éé", "ééé", "éééé", "hum", "humm"],
         _ => &[],
     }
 }
@@ -84,7 +80,8 @@ pub fn remove_fillers(text: &str, language: Option<&str>, fillers: &Fillers) -> 
             add(EVERYWHERE, Place::Anywhere);
             add(sounds_of(language), Place::Anywhere);
             if matches!(fillers, Fillers::SoundsAndMarkers) && language == "pt" {
-                add(PORTUGUESE_SOUNDS, Place::Anywhere);
+                // An answer, "yes", as often as a hesitation.
+                add(&["ahã"], Place::Anywhere);
                 add(PORTUGUESE_MARKERS, Place::BetweenPauses);
             }
         }
@@ -330,12 +327,29 @@ mod tests {
     #[test]
     fn portuguese_markers_are_off_by_default() {
         let text = "Ele foi, tipo, embora, né, ontem. É, ahn, sei lá.";
-        assert_eq!(without(text, Some("pt"), &Fillers::default()), text);
+        assert_eq!(
+            without(text, Some("pt"), &Fillers::default()),
+            "Ele foi, tipo, embora, né, ontem. É, sei lá."
+        );
         assert_eq!(without(text, None, &Fillers::SoundsAndMarkers), text);
         assert_eq!(
             without(text, Some("pt-BR"), &Fillers::SoundsAndMarkers),
             "Ele foi, embora, ontem. Sei lá."
         );
+    }
+
+    #[test]
+    fn portuguese_sounds_go_and_the_words_stay() {
+        assert_eq!(
+            without(
+                "Hum, falei com ele, ahn, ontem. Ahã, né?",
+                Some("pt-BR"),
+                &Fillers::Sounds
+            ),
+            "Falei com ele, ontem. Ahã, né?"
+        );
+        let english = "They hum a song.";
+        assert_eq!(without(english, Some("en"), &Fillers::Sounds), english);
     }
 
     #[test]
