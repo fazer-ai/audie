@@ -40,6 +40,7 @@ audie-tts-onnx = { path = "crates/tts-onnx" }
 audie-tts-apple = { path = "crates/tts-apple" }
 audie-model-store = { path = "crates/model-store" }
 audie-history = { path = "crates/history" }
+audie-media = { path = "crates/media" }
 audie-platform-macos = { path = "crates/platform-macos" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

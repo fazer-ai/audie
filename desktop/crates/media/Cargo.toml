@@ -1,0 +1,39 @@
+[package]
+name = "audie-media"
+description = "The sound of an audio or video file, decoded a piece at a time for the transcription"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+audie-audio.workspace = true
+symphonia = { version = "0.6.1", default-features = false, features = [
+  "aac",
+  "aiff",
+  "alac",
+  "flac",
+  "isomp4",
+  "mkv",
+  "mp3",
+  "ogg",
+  "pcm",
+  "vorbis",
+  "wav",
+] }
+# Symphonia has no Opus, which is what the voice messages of WhatsApp are.
+symphonia-adapter-libopus = "0.3"
+thiserror.workspace = true
+tracing.workspace = true
+
+# There the app is built with clang, which the ARM code of libopus does not take. Plain C is enough: a
+# minute of Opus decodes in no time.
+[target.'cfg(all(windows, target_arch = "aarch64"))'.dependencies]
+opusic-sys = { version = "0.7", features = ["no-simd"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

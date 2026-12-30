@@ -90,6 +90,7 @@ pub fn dictation(seconds: i64, text: &str) -> NewDictation {
         text: UserText::new(text),
         language: None,
         duration: Duration::from_secs(2),
+        file: None,
         audio: None,
     }
 }

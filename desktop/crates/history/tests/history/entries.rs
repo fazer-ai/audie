@@ -1,7 +1,9 @@
 use std::fs;
 use std::time::Duration;
 
-use audie_history::{Content, Entry, EntryId, NewDictation, NewReading};
+use audie_history::{
+    Content, Entry, EntryId, ListQuery, NewDictation, NewReading, SoundDraft, SoundFile,
+};
 use audie_timeline::{HISTORY_TIMELINE_VERSION, HistoryTimeline};
 use audie_user_text::UserText;
 
@@ -75,6 +77,7 @@ fn a_dictation_keeps_what_was_heard_and_what_was_written() {
         Content::Dictation {
             raw: UserText::new("é tipo bom dia"),
             duration: Duration::from_millis(1_250),
+            file: None,
         }
     );
     assert_eq!(fixture.history.timeline(id).unwrap(), None);
@@ -197,4 +200,42 @@ fn nothing_prints_the_text() {
     let page = fixture.history.list(&Default::default(), 10).unwrap();
     shown.push_str(&format!("{entry:?} {page:?}"));
     assert!(!shown.contains("senha"), "{shown}");
+}
+
+#[test]
+fn what_a_file_says_has_its_name_and_a_reading_keeps_its_app_to_itself() {
+    let fixture = Fixture::new();
+    let mut sound = SoundDraft::start(&fixture.history, 16_000).unwrap();
+    sound.push(&[0.1; 8_000]).unwrap();
+    let id = fixture
+        .history
+        .add_dictation(NewDictation {
+            file: Some("aula.mp4".into()),
+            audio: Some(sound.finish().unwrap()),
+            ..dictation(2, "Bom dia.")
+        })
+        .unwrap();
+    fixture
+        .history
+        .add_reading(NewReading {
+            source: Some("com.apple.Safari".into()),
+            ..reading(1, "Bom dia.")
+        })
+        .unwrap();
+
+    let page = fixture.history.list(&ListQuery::default(), 9).unwrap();
+    let files: Vec<_> = page.entries.iter().map(|e| e.file.as_deref()).collect();
+    assert_eq!(files, [Some("aula.mp4"), None]);
+    let audio = fixture.history.get(id).unwrap().unwrap().audio.unwrap();
+    assert_eq!(SoundFile::open(&audio).unwrap().samples(), 8_000);
+}
+
+#[test]
+fn a_sound_given_up_leaves_no_file() {
+    let fixture = Fixture::new();
+    let mut sound = SoundDraft::start(&fixture.history, 16_000).unwrap();
+    sound.push(&[0.1; 8_000]).unwrap();
+    assert_eq!(fixture.audio_files().len(), 1);
+    drop(sound);
+    assert!(fixture.audio_files().is_empty());
 }

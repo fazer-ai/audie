@@ -13,7 +13,8 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 7. **User text never reaches a log.** Selection, transcript, clipboard and window titles travel in a type that does not print itself.
 8. **A text leaves the computer only through the AI service the person set up**, for what they switched on, and never waits for it for longer than they said: when the AI fails, the text is read or typed as it was. The key lives in the keychain of the system and never goes back to the window.
 9. **What the person writes to us goes to the hub of fazer.ai only when they send it**, with the version, the system and, for a problem, the codes of the last errors, all shown before. It waits in a file until the hub takes it.
-10. **Errors cross to the UI as a code and parameters**, and the UI has the sentence.
+10. **A file is transcribed in the queue of `core` (`files.rs`), never in the way of a dictation.** It is read, cut and transcribed a piece at a time with the same engine. No piece starts while the person dictates, and the one in the engine is given up and done again. The file itself is only read. Its text always goes to the history, which is the only place it has, and never to the AI service.
+11. **Errors cross to the UI as a code and parameters**, and the UI has the sentence.
 
 ## Crates (`desktop/crates`)
 
@@ -22,7 +23,7 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 | `timeline` | which part of the text is spoken when: spans, offset maps, UTF-16 conversion |
 | `text` | text to speech-ready text: Markdown, numbers and abbreviations in pt-BR, language, pronunciation rules, chunks |
 | `inplace` | the word highlight without any system call: controller, geometry, palette, the traits each system implements |
-| `dictation` | what happens to audio and text in dictation: voice detection smoothing, long recordings cut at pauses, clean-up |
+| `dictation` | what happens to audio and text in dictation: voice detection smoothing, long recordings and files cut at pauses, clean-up |
 | `assistant` | the AI service of the person, over the API of OpenAI: the prompts, the request and the check of what came back |
 | `feedback` | the problems and suggestions people send, kept on the disk until they arrive, and the codes of the last errors |
 | `user-text` | text of the user, in a type that does not print itself |
@@ -30,6 +31,7 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 | `settings` | the settings file: written whole, with a copy of the last good one, and a revision that refuses a stale save |
 | `core` | the thread that owns the session, the drivers it calls and the status it publishes |
 | `speech` | what a speech engine does: the traits for text to sound and sound to text |
+| `media` | the sound of an audio or video file, decoded a piece at a time, over Symphonia and libopus |
 | `audio` | playing and recording. The only crate that opens a sound device |
 | `history` | what was read and dictated, in SQLite, with its sound in files beside it, and the import of what audie 0.4 left |
 | `stt-ggml` | dictation models over transcribe.cpp, voice detection and long recordings |

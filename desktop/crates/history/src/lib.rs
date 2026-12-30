@@ -8,6 +8,7 @@
 //! [`import`] brings in what audie 0.4.1 and older saved.
 
 mod audio;
+mod draft;
 mod entry;
 mod error;
 pub mod import;
@@ -20,6 +21,7 @@ mod tape;
 mod timeline;
 
 pub use audio::AudioFile;
+pub use draft::SoundDraft;
 pub use entry::{Content, Entry, EntryId, Kind, NewDictation, NewReading};
 pub use error::HistoryError;
 pub use list::{Cursor, EntrySummary, ListQuery, MAX_PAGE, PREVIEW_CHARS, Page};

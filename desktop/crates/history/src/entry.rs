@@ -47,6 +47,8 @@ pub struct NewDictation {
     pub language: Option<String>,
     /// How long the user spoke.
     pub duration: Duration,
+    /// The name of the file it was transcribed from. None when it was spoken to the microphone.
+    pub file: Option<String>,
     /// From [`History::new_audio_file`](crate::History::new_audio_file), complete.
     pub audio: Option<AudioFile>,
 }
@@ -76,6 +78,7 @@ pub enum Content {
     Dictation {
         raw: UserText,
         duration: Duration,
+        file: Option<String>,
     },
 }
 

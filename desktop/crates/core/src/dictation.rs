@@ -270,19 +270,7 @@ impl EngineThread {
             }
         };
         let language = transcript.language.or(options.language);
-        // A bug in the clean-up must not cost the person what they said.
-        let text = catch_unwind(|| {
-            clean(
-                transcript.text.expose(),
-                language.as_deref(),
-                &options.cleanup,
-            )
-        })
-        .unwrap_or_else(|_| {
-            tracing::error!("the clean-up of a transcript panicked");
-            transcript.text.expose().to_owned()
-        });
-        let text = UserText::new(text);
+        let text = cleaned(&transcript.text, language.as_deref(), &options.cleanup);
         if text.is_blank() {
             self.reporter.report(Event::TranscriptEmpty(run));
             return;
@@ -338,6 +326,15 @@ impl EngineThread {
             }
         }
     }
+}
+
+/// A bug in the clean-up must not cost the person what they said.
+pub(crate) fn cleaned(raw: &UserText, language: Option<&str>, cleanup: &Cleanup) -> UserText {
+    let text = catch_unwind(|| clean(raw.expose(), language, cleanup)).unwrap_or_else(|_| {
+        tracing::error!("the clean-up of a transcript panicked");
+        raw.expose().to_owned()
+    });
+    UserText::new(text)
 }
 
 #[cfg(test)]

@@ -10,8 +10,8 @@ use audie_audio::{
 };
 use audie_contract::{Activity, AppError, AppStatus, Devices, Topic, Trigger};
 use audie_core::{
-    Coordinator, CoordinatorHandle, DictationParts, DictationPipeline, Previewer, ReadingOptions,
-    ReadingParts, ReadingPipeline, RecorderMicrophone, voices_to_read,
+    Coordinator, CoordinatorHandle, DictationParts, DictationPipeline, Files, Previewer,
+    ReadingOptions, ReadingParts, ReadingPipeline, RecorderMicrophone, voices_to_read,
 };
 use audie_history::History;
 use audie_settings::SettingsStore;
@@ -32,7 +32,9 @@ use crate::sounds::Sounds;
 use crate::system::System;
 use crate::voices::{AnyVoice, Voices};
 use crate::workers::EspeakFiles;
-use crate::{commands, dictation, history, old_version, permissions, shortcuts, tray, windows};
+use crate::{
+    commands, dictation, files, history, old_version, permissions, shortcuts, tray, windows,
+};
 
 pub(crate) struct AppState {
     settings: Arc<SettingsStore>,
@@ -43,6 +45,7 @@ pub(crate) struct AppState {
     models: Arc<Models>,
     voices: Arc<Voices>,
     dictation: Arc<DictationEngine>,
+    files: Arc<Files>,
     previewer: Previewer,
     player: Player,
     recorder: Recorder,
@@ -158,6 +161,14 @@ impl AppState {
         &self.voices
     }
 
+    pub(crate) fn dictation(&self) -> &DictationEngine {
+        &self.dictation
+    }
+
+    pub(crate) fn files(&self) -> &Files {
+        &self.files
+    }
+
     pub(crate) fn previewer(&self) -> &Previewer {
         &self.previewer
     }
@@ -196,6 +207,7 @@ impl AppState {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         drop(coordinator);
+        self.files.stop();
         self.replay.stop();
         self.over_apps.close();
         self.system.close();
@@ -227,6 +239,11 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         Arc::clone(&models),
         Arc::clone(&settings),
     ));
+    let files = Arc::new(files::start(
+        app.handle(),
+        Arc::clone(&dictation),
+        Arc::clone(&settings),
+    )?);
     let system = System::new(app.handle());
     let player = Player::new(Arc::new(SystemOutputs));
     let recorder = Recorder::new(Arc::new(SystemMicrophones));
@@ -245,10 +262,12 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     let followed = Arc::clone(&over_apps);
     let replayed = Arc::clone(&replay);
+    let given_way = Arc::clone(&files);
     let mut previewer = None;
     let coordinator = Coordinator::start(
         Box::new(move |status| {
             replayed.follow(status.activity);
+            given_way.follow(status.activity);
             followed.follow(status);
             on_status(&handle, status);
         }),
@@ -315,6 +334,7 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         models,
         voices,
         dictation,
+        files,
         previewer,
         player,
         recorder,

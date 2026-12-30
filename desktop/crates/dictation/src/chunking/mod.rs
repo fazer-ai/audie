@@ -12,9 +12,12 @@ use std::num::NonZeroUsize;
 use crate::vad::{SpeechDetector, VadError, score_frames};
 
 mod plan;
+mod quiet;
 mod segments;
 #[cfg(test)]
 mod tests;
+
+pub use quiet::QuietCutter;
 
 use plan::{LOOKAHEAD, MAX_CHUNK, cut_candidates, plan_cuts};
 use segments::speech_segments;

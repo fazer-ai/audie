@@ -1,6 +1,7 @@
 import {
   AudioLines,
   Copy,
+  FileAudio,
   HistoryIcon,
   Layers,
   Mic,
@@ -28,9 +29,10 @@ import { Tooltip } from "@/client/components/Tooltip";
 import { cn } from "@/client/lib/utils";
 import {
   commands,
-  type HistoryEntry,
+  type HistoryEntry_Serialize as HistoryEntry,
   type HistoryKind,
 } from "@/desktop/bindings.gen";
+import { FilesPanel } from "@/desktop/components/FilesPanel";
 import { Replay } from "@/desktop/components/Replay";
 import { useAction } from "@/desktop/lib/useAction";
 import { useHistory } from "@/desktop/lib/useHistory";
@@ -82,6 +84,7 @@ export function HistoryScreen() {
   useEffect(() => () => void commands.historyStop(), []);
   return (
     <div className="flex flex-col gap-4">
+      <FilesPanel />
       <div className="flex flex-wrap items-center gap-3">
         <Input
           type="search"
@@ -224,17 +227,17 @@ function Entry({
   // What the model heard, while it is shown instead of the final text.
   const [heard, setHeard] = useState<string | null>(null);
   const { showToast } = useToast();
-  const Icon = entry.kind === "reading" ? AudioLines : Mic;
+  const [Icon, kind] = entry.file
+    ? [FileAudio, t("desktop.history.file", "File")]
+    : entry.kind === "reading"
+      ? [AudioLines, t("desktop.history.reading", "Reading")]
+      : [Mic, t("desktop.history.dictation", "Dictation")];
   const when = new Date(entry.at);
   return (
     <li className="group flex flex-wrap items-start gap-3 px-4 py-3">
       <Icon
         className="text-text-muted mt-0.5 size-4 shrink-0"
-        aria-label={
-          entry.kind === "reading"
-            ? t("desktop.history.reading", "Reading")
-            : t("desktop.history.dictation", "Dictation")
-        }
+        aria-label={kind}
       />
       <div
         className={cn("flex min-w-0 flex-1 flex-col gap-1", {
@@ -256,6 +259,11 @@ function Entry({
           </p>
         )}
         <div className="text-text-muted flex flex-wrap items-center gap-x-3 text-xs">
+          {entry.file && (
+            <span className="max-w-full truncate" title={entry.file}>
+              {entry.file}
+            </span>
+          )}
           <time dateTime={entry.at}>
             {when.toLocaleString(i18n.language, {
               dateStyle: "medium",

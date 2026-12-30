@@ -55,6 +55,8 @@ pub struct EntrySummary {
     pub has_audio: bool,
     /// Whether the text of a dictation is not what was heard.
     pub was_edited: bool,
+    /// The name of the file a dictation was transcribed from.
+    pub file: Option<String>,
 }
 
 impl History {
@@ -91,7 +93,8 @@ impl History {
         // One more than the page, to know whether there is a next one.
         let sql = format!(
             "SELECT id, kind, at, favorite, substr(text, 1, {}), language, audio_file IS NOT NULL,
-                    raw_text IS NOT NULL AND trim(raw_text) <> trim(text)
+                    raw_text IS NOT NULL AND trim(raw_text) <> trim(text),
+                    CASE kind WHEN 'dictation' THEN source END
              FROM entry {} ORDER BY at DESC, id DESC LIMIT {}",
             PREVIEW_CHARS + 1,
             filter.sql,
@@ -148,6 +151,7 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<EntrySummary> {
         language: row.get(5)?,
         has_audio: row.get(6)?,
         was_edited: row.get(7)?,
+        file: row.get(8)?,
     })
 }
 

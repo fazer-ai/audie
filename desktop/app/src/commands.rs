@@ -2,8 +2,8 @@
 
 use audie_contract::{
     AppError, AppInfo, AppStatus, AssistantKey, AssistantTexts, AssistantUse, Devices, Feedback,
-    FeedbackContext, FeedbackOutcome, HistoryPage, HistoryPlayback, HistoryQuery, HistoryTrack,
-    Model, Page, SettingsDocument, Topic, Trigger, UpdateState, Voice,
+    FeedbackContext, FeedbackOutcome, FileJob, HistoryPage, HistoryPlayback, HistoryQuery,
+    HistoryTrack, Model, Page, SettingsDocument, Topic, Trigger, UpdateState, Voice,
 };
 use audie_settings::SettingsError;
 use audie_text::language::Lang;
@@ -13,9 +13,12 @@ use tauri::{AppHandle, State};
 use tauri_specta::Event as _;
 
 use crate::language::own_language;
+use crate::native_text::NativeText;
 use crate::permissions::{self, PermissionKind};
 use crate::state::{self, AppState};
-use crate::{assistance, history, intel_on_apple, login, shortcuts, store, system, tray, updates};
+use crate::{
+    assistance, files, history, intel_on_apple, login, shortcuts, store, system, tray, updates,
+};
 
 /// "This changed, fetch it again." It carries no data, so a lost or late one costs nothing.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
@@ -245,6 +248,50 @@ fn sample(language: Lang) -> &'static str {
 #[tauri::command(async)]
 pub(crate) fn devices_list(state: State<'_, AppState>) -> Devices {
     state.devices()
+}
+
+/// The files that wait, the one being transcribed and the ones that failed.
+#[tauri::command(async)]
+pub(crate) fn files_list(state: State<'_, AppState>) -> Vec<FileJob> {
+    state.files().list()
+}
+
+/// Asks for files with the dialog of the system. They become entries of the history.
+#[tauri::command(async)]
+pub(crate) fn files_pick(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    files_wanted(&state)?;
+    let texts = NativeText::new(state.settings().current().settings.language);
+    let picked = files::pick(&window, &texts);
+    if !picked.is_empty() {
+        state.files().add(picked);
+    }
+    Ok(())
+}
+
+/// Files dropped on the window.
+#[tauri::command(async)]
+pub(crate) fn files_add(
+    state: State<'_, AppState>,
+    paths: Vec<std::path::PathBuf>,
+) -> Result<(), AppError> {
+    files_wanted(&state)?;
+    state.files().add(paths);
+    Ok(())
+}
+
+/// What a file needs before it goes in the queue: a model, and a place for the text.
+fn files_wanted(state: &AppState) -> Result<(), AppError> {
+    state.dictation().check()?;
+    state.history().map(drop)
+}
+
+/// Takes a file out of the list: one that waits, the one being transcribed or one that failed.
+#[tauri::command(async)]
+pub(crate) fn files_cancel(state: State<'_, AppState>, id: u32) {
+    state.files().cancel(id);
 }
 
 #[tauri::command(async)]

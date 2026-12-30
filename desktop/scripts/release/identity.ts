@@ -59,7 +59,7 @@ export const FILES = {
     { ending: "_aarch64.AppImage", limit: 180, updates: "linux-aarch64" },
   ],
   "x86_64-unknown-linux-gnu": [
-    { ending: "_amd64.deb", limit: 60 },
+    { ending: "_amd64.deb", limit: 70 },
     { ending: "_amd64.AppImage", limit: 180, updates: "linux-x86_64" },
   ],
   "aarch64-pc-windows-msvc": [

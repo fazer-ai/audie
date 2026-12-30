@@ -32,6 +32,7 @@ audie-dictation.workspace = true
 audie-feedback.workspace = true
 audie-history.workspace = true
 audie-inplace.workspace = true
+audie-media.workspace = true
 audie-model-store.workspace = true
 audie-overlay.workspace = true
 audie-platform.workspace = true
@@ -55,6 +56,7 @@ specta-typescript = "=0.0.16"
 tauri = { version = "2.13.1", features = ["image-png", "tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"

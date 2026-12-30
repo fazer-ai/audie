@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use audie_contract::{self as contract, DictationSettings, SendWith};
+use audie_contract::{self as contract, AppError, DictationSettings, SendWith};
 use audie_core::{DictationDriver, DictationOptions, Rewrite};
 use audie_dictation::cleanup::{Cleanup, Fillers};
 use audie_platform::SendKey;
@@ -13,6 +13,7 @@ use audie_worker::RemoteTranscriber;
 
 use crate::language::own_language;
 use crate::models::Models;
+use crate::system;
 use crate::workers::{DictationModel, start_dictation};
 
 pub(crate) struct DictationEngine {
@@ -33,6 +34,19 @@ impl DictationEngine {
             settings,
             running: Mutex::new(None),
         }
+    }
+
+    /// Why there is no dictation here. Asked before a file is picked, and not after.
+    pub(crate) fn check(&self) -> Result<(), AppError> {
+        if system::is_intel_on_apple() {
+            return Err(AppError::new("intel_on_apple"));
+        }
+        let settings = self.settings.current().settings;
+        let model = settings.dictation.model.as_deref();
+        self.models
+            .dictation_file(model, &own_language(&settings))
+            .map(drop)
+            .ok_or_else(|| AppError::new("model_missing"))
     }
 
     pub(crate) fn end_idle(&self) {
