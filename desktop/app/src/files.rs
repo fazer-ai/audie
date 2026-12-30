@@ -57,6 +57,7 @@ pub(crate) fn pick(window: &WebviewWindow, texts: &NativeText) -> Vec<PathBuf> {
         .dialog()
         .file()
         .set_parent(window)
+        .set_title(texts.choose_files())
         .add_filter(texts.audio_and_video(), &extensions)
         .blocking_pick_files();
     let paths = picked.unwrap_or_default().into_iter();

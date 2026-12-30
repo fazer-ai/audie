@@ -164,6 +164,11 @@ impl NativeText {
         self.at("files", "audioAndVideo")
     }
 
+    /// The title of the dialog. The one of Ubuntu would be in English without it.
+    pub(crate) fn choose_files(&self) -> &str {
+        self.at("files", "choose")
+    }
+
     pub(crate) fn bar(&self, key: &str) -> &str {
         self.at("bar", key)
     }
@@ -255,6 +260,7 @@ mod tests {
                 );
             }
             assert_ne!(texts.audio_and_video(), "", "{language:?}");
+            assert_ne!(texts.choose_files(), "", "{language:?}");
             #[cfg(target_os = "macos")]
             for text in MenuText::ALL {
                 assert_ne!(texts.menu(text), "", "{text:?} in {language:?}");

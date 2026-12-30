@@ -237,6 +237,7 @@
     "files": {
       "audioAndVideo": "Áudio e vídeo",
       "cancel": "Cancelar {{name}}",
+      "choose": "Escolha os arquivos",
       "close": "Fechar o aviso sobre {{name}}",
       "drop": "Solte para transformar em texto",
       "hint": "Transforme um áudio ou um vídeo em texto. Você também pode soltar arquivos nesta janela.",

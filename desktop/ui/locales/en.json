@@ -236,6 +236,7 @@
     "files": {
       "audioAndVideo": "Audio and video",
       "cancel": "Cancel {{name}}",
+      "choose": "Choose the files",
       "close": "Close the message about {{name}}",
       "drop": "Drop to turn into text",
       "hint": "Turn an audio or a video into text. You can also drop files on this window.",

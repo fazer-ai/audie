@@ -300,8 +300,8 @@ impl Worker {
     }
 
     /// Transcribes a piece, when no dictation needs the engine. The language of the first one with
-    /// words is the one of the file: what a model guesses for music would clean the text as if it were
-    /// in another language.
+    /// words is the one of the file: what a model guesses for music, or for noise, which often comes
+    /// back as a lone period, would clean the text as if it were in another language.
     fn hear(
         &mut self,
         id: u32,
@@ -318,7 +318,7 @@ impl Worker {
             self.shared.lock().in_engine = None;
             match result {
                 Ok(transcript) => {
-                    if transcript.text.is_blank() {
+                    if !transcript.text.expose().contains(char::is_alphanumeric) {
                         return Ok(());
                     }
                     if texts.is_empty() && transcript.language.is_some() {

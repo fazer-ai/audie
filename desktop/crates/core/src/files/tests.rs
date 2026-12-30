@@ -12,8 +12,8 @@ const RECORDING: Activity = Activity::Recording {
     locked: false,
 };
 
-/// Says each piece that got to the engine, and waits for what the test makes of it. It takes music,
-/// which has no words, for English, unless it is told the language.
+/// Says each piece that got to the engine, and waits for what the test makes of it. It takes what has
+/// no words, like music and noise, for English.
 struct FakeEngine {
     asked: Sender<(usize, Cancel)>,
     told: Sender<Option<String>>,
@@ -44,7 +44,14 @@ impl Transcriber for FakeEngine {
             if let Ok(answer) = self.answers.recv_timeout(Duration::from_millis(5)) {
                 return answer.map(|text| Transcript {
                     text: UserText::new(text),
-                    language: Some(if text.is_empty() { "en" } else { "pt" }.to_owned()),
+                    language: Some(
+                        if text.contains(char::is_alphanumeric) {
+                            "pt"
+                        } else {
+                            "en"
+                        }
+                        .to_owned(),
+                    ),
                 });
             }
         }
@@ -230,16 +237,32 @@ fn a_long_file_goes_in_pieces_and_comes_back_as_one_clean_text() {
 }
 
 #[test]
-fn music_before_the_speech_does_not_choose_the_language() {
+fn a_piece_with_no_words_leaves_nothing_and_does_not_choose_the_language() {
+    // A model answers a lone period to noise. Cleaned as English, the text would lose "um".
+    for no_words in ["", ".", " ♪ "] {
+        let desk = Desk::new();
+        desk.files.add(vec![desk.sound("aula.wav", 70, 0.2)]);
+        for text in [no_words, "Tenho um filho.", "E um gato."] {
+            desk.answer.send(Ok(text)).unwrap();
+        }
+        let kept = desk.kept();
+        assert_eq!(kept.text, "Tenho um filho. E um gato.", "{no_words:?}");
+        assert_eq!(kept.raw, kept.text, "{no_words:?}");
+        let told: Vec<_> = desk.told.try_iter().collect();
+        assert_eq!(told, [None, None, Some("pt".to_owned())], "{no_words:?}");
+    }
+}
+
+#[test]
+fn a_piece_with_only_a_number_has_words() {
     let desk = Desk::new();
     desk.files.add(vec![desk.sound("aula.wav", 70, 0.2)]);
-    // Cleaned as English, the text would lose "um".
-    for text in ["", "Tenho um filho.", "E um gato."] {
+    for text in ["42.", "Tenho um filho.", "."] {
         desk.answer.send(Ok(text)).unwrap();
     }
-    assert_eq!(desk.kept().text, "Tenho um filho. E um gato.");
+    assert_eq!(desk.kept().raw, "42. Tenho um filho.");
     let told: Vec<_> = desk.told.try_iter().collect();
-    assert_eq!(told, [None, None, Some("pt".to_owned())]);
+    assert_eq!(told, [None, Some("pt".to_owned()), Some("pt".to_owned())]);
 }
 
 #[test]
