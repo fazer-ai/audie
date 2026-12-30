@@ -11,9 +11,7 @@ targets = [
 ]
 
 [advisories]
-ignore = [
-    { id = "RUSTSEC-2026-0724", reason = "zbus 6 moves to 6.9.0 once its waiting window passes, on 2026-12-29. zbus 5 has no fixed version, and comes from our inplace-linux, keyring, tauri-plugin-opener and tauri-plugin-single-instance. A program of the same person can cut the app off from D-Bus: the highlight, the saved keys, the Wayland shortcut or the notice of a second opening stop until the app restarts. Look again on 2026-12-29" },
-]
+ignore = []
 
 [bans]
 multiple-versions = "allow"
