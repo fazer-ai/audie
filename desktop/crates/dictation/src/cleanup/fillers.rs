@@ -12,10 +12,8 @@ const EVERYWHERE: &[&str] = &[
     "uh", "uhm", "umm", "uhh", "uhhh", "ehh", "ehm", "ahm", "hmm", "hm", "mmm", "хм", "ммм",
 ];
 
-/// Portuguese sounds of hesitation.
-const PORTUGUESE_SOUNDS: &[&str] = &[
-    "ahn", "ãh", "ãhn", "ahã", "éé", "ééé", "éééé", "hum", "humm",
-];
+/// Portuguese sounds of hesitation. "Ahã" is not here: it says "yes" as often as it hesitates.
+const PORTUGUESE_SOUNDS: &[&str] = &["ahn", "ãh", "ãhn", "éé", "ééé", "éééé", "hum", "humm"];
 
 /// Portuguese words that are only fillers between pauses: "ele foi, tipo, embora", never "um tipo
 /// de coisa". Words that also carry meaning between commas ("assim", "então", "bom") stay out.
@@ -41,6 +39,8 @@ pub enum Fillers {
 #[derive(Clone, Copy, PartialEq)]
 enum Place {
     Anywhere,
+    /// Not as a question or an exclamation: "Ahn?" asks for something.
+    Hesitating,
     /// After a pause in the punctuation and before another.
     BetweenPauses,
 }
@@ -83,9 +83,12 @@ pub fn remove_fillers(text: &str, language: Option<&str>, fillers: &Fillers) -> 
         Fillers::Sounds | Fillers::SoundsAndMarkers => {
             add(EVERYWHERE, Place::Anywhere);
             add(sounds_of(language), Place::Anywhere);
-            if matches!(fillers, Fillers::SoundsAndMarkers) && language == "pt" {
-                add(PORTUGUESE_SOUNDS, Place::Anywhere);
-                add(PORTUGUESE_MARKERS, Place::BetweenPauses);
+            if language == "pt" {
+                add(PORTUGUESE_SOUNDS, Place::Hesitating);
+                if matches!(fillers, Fillers::SoundsAndMarkers) {
+                    add(&["ahã"], Place::Hesitating);
+                    add(PORTUGUESE_MARKERS, Place::BetweenPauses);
+                }
             }
         }
         Fillers::Only(words) => {
@@ -115,7 +118,7 @@ fn remove(text: &str, fillers: &[Filler<'_>]) -> String {
         let end = fillers
             .iter()
             .filter(|filler| {
-                filler.place == Place::Anywhere || kept.at_pause_with(&text[resume..start])
+                filler.place != Place::BetweenPauses || kept.at_pause_with(&text[resume..start])
             })
             .filter_map(|filler| match_filler(&text[start..], filler))
             .max();
@@ -167,6 +170,9 @@ fn match_filler(text: &str, filler: &Filler<'_>) -> Option<usize> {
             rest = next;
         }
         rest = strip_word(rest, word)?;
+    }
+    if filler.place == Place::Hesitating && rest.starts_with(['?', '!']) {
+        return None;
     }
     let after = strip_pause(rest);
     if filler.place == Place::BetweenPauses {
@@ -330,12 +336,33 @@ mod tests {
     #[test]
     fn portuguese_markers_are_off_by_default() {
         let text = "Ele foi, tipo, embora, né, ontem. É, ahn, sei lá.";
-        assert_eq!(without(text, Some("pt"), &Fillers::default()), text);
+        assert_eq!(
+            without(text, Some("pt"), &Fillers::default()),
+            "Ele foi, tipo, embora, né, ontem. É, sei lá."
+        );
         assert_eq!(without(text, None, &Fillers::SoundsAndMarkers), text);
         assert_eq!(
             without(text, Some("pt-BR"), &Fillers::SoundsAndMarkers),
             "Ele foi, embora, ontem. Sei lá."
         );
+    }
+
+    #[test]
+    fn portuguese_sounds_go_and_the_words_stay() {
+        assert_eq!(
+            without(
+                "Hum, falei com ele, ahn, ontem. Ahã, né?",
+                Some("pt-BR"),
+                &Fillers::Sounds
+            ),
+            "Falei com ele, ontem. Ahã, né?"
+        );
+        for fillers in [Fillers::Sounds, Fillers::SoundsAndMarkers] {
+            let question = "Ahn? O que você disse?";
+            assert_eq!(without(question, Some("pt"), &fillers), question);
+        }
+        let english = "They hum a song.";
+        assert_eq!(without(english, Some("en"), &Fillers::Sounds), english);
     }
 
     #[test]
