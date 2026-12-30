@@ -104,6 +104,9 @@ test("each file shows where it is, and can leave the list by its name", async ()
   });
   closing.focus();
   fireEvent.click(closing);
+  // It keeps the focus only while it can be pressed.
+  const pick = panel.getByRole("button", { name: "Transcribe a file" });
+  expect((pick as HTMLButtonElement).disabled).toBeFalse();
   // Two of the same name are still two.
   fireEvent.click(
     within(rows[2] as HTMLElement).getByRole("button", {
@@ -111,9 +114,7 @@ test("each file shows where it is, and can leave the list by its name", async ()
     }),
   );
   expect(asked("files_cancel")).toEqual([{ id: 1 }, { id: 3 }]);
-  expect(document.activeElement).toBe(
-    panel.getByRole("button", { name: "Transcribe a file" }),
-  );
+  expect(document.activeElement).toBe(pick);
 });
 
 test("a file that has just started has no percent yet", async () => {

@@ -12,9 +12,11 @@ const RECORDING: Activity = Activity::Recording {
     locked: false,
 };
 
-/// Says each piece that got to the engine, and waits for what the test makes of it.
+/// Says each piece that got to the engine, and waits for what the test makes of it. It takes music,
+/// which has no words, for English, unless it is told the language.
 struct FakeEngine {
     asked: Sender<(usize, Cancel)>,
+    told: Sender<Option<String>>,
     answers: Receiver<Result<&'static str, SpeechError>>,
 }
 
@@ -30,10 +32,11 @@ impl Transcriber for FakeEngine {
     fn transcribe(
         &mut self,
         pcm: &[f32],
-        _: &SttOptions,
+        options: &SttOptions,
         cancel: &Cancel,
     ) -> Result<Transcript, SpeechError> {
         self.asked.send((pcm.len(), cancel.clone())).unwrap();
+        self.told.send(options.language.clone()).unwrap();
         loop {
             if cancel.is_cancelled() {
                 return Err(SpeechError::Cancelled);
@@ -41,7 +44,7 @@ impl Transcriber for FakeEngine {
             if let Ok(answer) = self.answers.recv_timeout(Duration::from_millis(5)) {
                 return answer.map(|text| Transcript {
                     text: UserText::new(text),
-                    language: Some("pt".to_owned()),
+                    language: Some(if text.is_empty() { "en" } else { "pt" }.to_owned()),
                 });
             }
         }
@@ -87,6 +90,7 @@ struct Desk {
     folder: tempfile::TempDir,
     files: Files,
     asked: Receiver<(usize, Cancel)>,
+    told: Receiver<Option<String>>,
     answer: Sender<Result<&'static str, SpeechError>>,
     kept: Receiver<Kept>,
 }
@@ -94,11 +98,13 @@ struct Desk {
 impl Desk {
     fn new() -> Self {
         let (tell_asked, asked) = channel();
+        let (tell_told, told) = channel();
         let (answer, answers) = channel();
         let (tell_kept, kept) = channel();
         let files = Files::start(FileParts {
             transcriber: Box::new(FakeEngine {
                 asked: tell_asked,
+                told: tell_told,
                 answers,
             }),
             options: Box::new(|| DictationOptions {
@@ -124,6 +130,7 @@ impl Desk {
             folder: tempfile::tempdir().unwrap(),
             files,
             asked,
+            told,
             answer,
             kept,
         }
@@ -223,6 +230,19 @@ fn a_long_file_goes_in_pieces_and_comes_back_as_one_clean_text() {
 }
 
 #[test]
+fn music_before_the_speech_does_not_choose_the_language() {
+    let desk = Desk::new();
+    desk.files.add(vec![desk.sound("aula.wav", 70, 0.2)]);
+    // Cleaned as English, the text would lose "um".
+    for text in ["", "Tenho um filho.", "E um gato."] {
+        desk.answer.send(Ok(text)).unwrap();
+    }
+    assert_eq!(desk.kept().text, "Tenho um filho. E um gato.");
+    let told: Vec<_> = desk.told.try_iter().collect();
+    assert_eq!(told, [None, None, Some("pt".to_owned())]);
+}
+
+#[test]
 fn a_file_that_fails_stays_with_its_reason_and_the_others_go_on_in_order() {
     let desk = Desk::new();
     desk.files.add(vec![
@@ -278,11 +298,9 @@ fn a_dictation_goes_first_and_the_file_goes_on_after_it() {
     desk.stays_quiet();
     desk.files.follow(Activity::Idle);
     let (_, piece) = desk.asked();
-    // The person speaks, and the piece may end meanwhile. When they stop, it is in the way.
     desk.files.follow(RECORDING);
-    assert!(!piece.is_cancelled());
-    desk.files.follow(Activity::Transcribing);
     assert!(piece.is_cancelled());
+    desk.files.follow(Activity::Transcribing);
     desk.files.follow(Activity::Inserting);
     desk.stays_quiet();
     desk.wait_for(&[("aula.wav", WORKING)]);

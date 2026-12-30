@@ -13,6 +13,8 @@ import { Progress } from "./Progress";
 export function FilesPanel() {
   const { t } = useTranslation();
   const { run, isRunning } = useAction();
+  // Apart from the button, which cannot have the focus while it waits.
+  const closing = useAction();
   const files = useLive("files", commands.filesList);
   const pick = useRef<HTMLButtonElement>(null);
   return (
@@ -46,7 +48,7 @@ export function FilesPanel() {
               onClose={() => {
                 // The button that was pressed goes away with the row.
                 pick.current?.focus();
-                void run(() => commands.filesCancel(file.id));
+                void closing.run(() => commands.filesCancel(file.id));
               }}
             />
           ))}

@@ -13,7 +13,7 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 7. **User text never reaches a log.** Selection, transcript, clipboard and window titles travel in a type that does not print itself.
 8. **A text leaves the computer only through the AI service the person set up**, for what they switched on, and never waits for it for longer than they said: when the AI fails, the text is read or typed as it was. The key lives in the keychain of the system and never goes back to the window.
 9. **What the person writes to us goes to the hub of fazer.ai only when they send it**, with the version, the system and, for a problem, the codes of the last errors, all shown before. It waits in a file until the hub takes it.
-10. **A file is transcribed in the queue of `core` (`files.rs`), never in the way of a dictation.** It is read, cut and transcribed a piece at a time with the same engine. No piece starts while the person dictates, and the one in the engine when they stop speaking is given up and done again. The file itself is only read. Its text always goes to the history, which is the only place it has, and never to the AI service.
+10. **A file is transcribed in the queue of `core` (`files.rs`), never in the way of a dictation.** It is read, cut and transcribed a piece at a time with the same engine. No piece starts while the person dictates, and the one in the engine is given up and done again. The file itself is only read. Its text always goes to the history, which is the only place it has, and never to the AI service.
 11. **Errors cross to the UI as a code and parameters**, and the UI has the sentence.
 
 ## Crates (`desktop/crates`)

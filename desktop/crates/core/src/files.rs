@@ -2,7 +2,7 @@
 //!
 //! One thread reads a file, cuts it and transcribes the pieces, so neither the length of a file nor how
 //! many there are takes more memory. It has the engine of the dictation, and a dictation always goes
-//! first: no piece starts during one, and the piece that would make it wait is given up and done again.
+//! first: no piece starts during one, and the one in the engine is given up and done again.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -131,12 +131,12 @@ impl Files {
         });
     }
 
-    /// Makes way for a dictation. While the person speaks the engine can end the piece it has. Once
-    /// they stop, the dictation would wait for it.
+    /// Makes way for a dictation, from the moment the person starts to speak: an engine that cannot
+    /// stop at once is replaced, and the new one loads meanwhile.
     pub fn follow(&self, activity: Activity) {
         let mut queue = self.0.lock();
         queue.activity = activity;
-        if matches!(activity, Activity::Transcribing)
+        if queue.is_dictating()
             && let Some((_, piece)) = queue.in_engine.take()
         {
             piece.cancel();
@@ -236,7 +236,7 @@ impl Worker {
 
     fn transcribe(&mut self, id: u32, name: String, path: &Path) -> Result<(), End> {
         let options = (self.options)();
-        let stt = SttOptions {
+        let mut stt = SttOptions {
             language: options.language.clone(),
         };
         let failed = |error: audie_media::MediaError| {
@@ -245,7 +245,7 @@ impl Worker {
         };
         let mut file = MediaFile::open(path, TRANSCRIPTION_RATE).map_err(failed)?;
         let mut draft = (self.draft)();
-        let mut heard = Heard::default();
+        let mut texts = Vec::new();
         let mut cutter = QuietCutter::new();
         let mut samples = 0;
         let mut sound = Vec::new();
@@ -260,7 +260,7 @@ impl Worker {
             draft.push(&sound);
             cutter.push(&sound);
             while let Some(chunk) = cutter.next_chunk() {
-                self.hear(id, &chunk, &stt, &mut heard)?;
+                self.hear(id, &chunk, &mut stt, &mut texts)?;
                 self.advance(id, file.progress());
             }
             if !has_more {
@@ -268,9 +268,14 @@ impl Worker {
             }
         }
         if let Some(last) = cutter.finish() {
-            self.hear(id, &last, &stt, &mut heard)?;
+            self.hear(id, &last, &mut stt, &mut texts)?;
         }
-        let dictated = heard.dictated(options, Duration::from_secs(samples) / TRANSCRIPTION_RATE);
+        let dictated = dictated(
+            &texts,
+            stt.language,
+            &options,
+            Duration::from_secs(samples) / TRANSCRIPTION_RATE,
+        );
         if dictated.text.is_blank() {
             return Err(AppError::new("file_no_speech").into());
         }
@@ -286,13 +291,15 @@ impl Worker {
         Ok(())
     }
 
-    /// Transcribes a piece, when no dictation needs the engine.
+    /// Transcribes a piece, when no dictation needs the engine. The language of the first one with
+    /// words is the one of the file: what a model guesses for music would clean the text as if it were
+    /// in another language.
     fn hear(
         &mut self,
         id: u32,
         chunk: &[f32],
-        stt: &SttOptions,
-        heard: &mut Heard,
+        stt: &mut SttOptions,
+        texts: &mut Vec<UserText>,
     ) -> Result<(), End> {
         if chunk.iter().all(|sample| sample.abs() < SILENCE) {
             return Ok(());
@@ -303,8 +310,13 @@ impl Worker {
             self.shared.lock().in_engine = None;
             match result {
                 Ok(transcript) => {
-                    heard.texts.push(transcript.text);
-                    heard.language = heard.language.take().or(transcript.language);
+                    if transcript.text.is_blank() {
+                        return Ok(());
+                    }
+                    if texts.is_empty() && transcript.language.is_some() {
+                        stt.language = transcript.language;
+                    }
+                    texts.push(transcript.text);
                     return Ok(());
                 }
                 // For a dictation, which goes first now, or for good, which the next turn says.
@@ -341,25 +353,19 @@ impl Worker {
     }
 }
 
-/// What was understood of a file so far.
-#[derive(Default)]
-struct Heard {
-    texts: Vec<UserText>,
-    /// Of the first piece that said it.
+fn dictated(
+    texts: &[UserText],
     language: Option<String>,
-}
-
-impl Heard {
-    fn dictated(self, options: DictationOptions, duration: Duration) -> Dictated {
-        let texts: Vec<&str> = self.texts.iter().map(UserText::expose).collect();
-        let raw = UserText::new(join_transcripts(&texts));
-        let language = self.language.or(options.language);
-        Dictated {
-            text: cleaned(&raw, language.as_deref(), &options.cleanup),
-            raw,
-            language,
-            duration,
-        }
+    options: &DictationOptions,
+    duration: Duration,
+) -> Dictated {
+    let texts: Vec<&str> = texts.iter().map(UserText::expose).collect();
+    let raw = UserText::new(join_transcripts(&texts));
+    Dictated {
+        text: cleaned(&raw, language.as_deref(), &options.cleanup),
+        raw,
+        language,
+        duration,
     }
 }
 

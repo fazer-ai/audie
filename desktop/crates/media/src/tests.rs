@@ -111,6 +111,17 @@ fn a_file_cut_short_gives_what_it_has() {
 }
 
 #[test]
+fn damage_in_the_middle_loses_only_that_piece() {
+    // A frame that ends too soon, and one that asks for what the decoder does not have.
+    for (at, byte) in [(3_036, 0xFF), (2_012, 0x5A)] {
+        let mut video = include_bytes!("samples/clip.mp4").to_vec();
+        video[at..at + 8].fill(byte);
+        let sound = read(&video).unwrap();
+        assert!((14_000..=18_000).contains(&sound.len()), "{}", sound.len());
+    }
+}
+
+#[test]
 fn what_is_not_a_number_is_silence() {
     let sound = read(&wav(RATE, 1, &[f32::NAN, f32::INFINITY, 0.5], true)).unwrap();
     assert_eq!(sound, [0.0, 0.0, 0.5]);

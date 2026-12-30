@@ -74,9 +74,12 @@ impl Decoder {
             }
             let sound = match self.track.decoder.decode(&packet) {
                 Ok(sound) => sound,
-                // One bad packet is a click, not the end of the file.
-                Err(Error::DecodeError(_)) => continue,
-                Err(error) => return Err(failed(error)),
+                Err(error @ Error::Unsupported(_)) if !self.has_given_sound => {
+                    return Err(failed(error));
+                }
+                // One bad packet is a click, not the end of the file. What is damaged can also look like
+                // something the decoder does not have.
+                Err(_) => continue,
             };
             let (rate, channels) = (sound.spec().rate(), sound.spec().channels().count());
             if sound.frames() == 0 || channels == 0 || rate == 0 {
