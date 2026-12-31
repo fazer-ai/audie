@@ -48,6 +48,11 @@ export function AssistantService() {
     setKey(await commands.assistantKey());
   }, [assistant.address]);
   useEffect(() => void lookForKey(), [lookForKey]);
+  // Looks again even when the address was not saved, and the key is still the one of before.
+  const editAddress = async (next: Partial<Settings["assistant"]>) => {
+    await edit(next);
+    await lookForKey();
+  };
 
   const service = isOther
     ? "other"
@@ -95,11 +100,7 @@ export function AssistantService() {
             const address =
               SERVICES.find(({ id }) => id === next)?.address ?? "";
             if (address !== assistant.address) setKey(null);
-            void edit({
-              address,
-              model: "",
-              readingModel: null,
-            });
+            void editAddress({ address, model: "", readingModel: null });
           }}
         />
       </SettingsRow>
@@ -108,7 +109,7 @@ export function AssistantService() {
           address={assistant.address}
           onChange={(address) => {
             if (address !== assistant.address) setKey(null);
-            void edit({ address });
+            void editAddress({ address });
           }}
         />
       )}

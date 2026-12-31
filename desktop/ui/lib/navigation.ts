@@ -9,13 +9,10 @@ export type SectionKey =
   | "about"
   | "feedback";
 
-// The part of a screen about the AI, which the AI screen leads to.
-export const AI_PART = "ai";
-
-// Goes to another section of the settings, and to a part of it by its id.
-export type GoTo = (section: SectionKey, part?: string) => void;
-
-export const NavigationContext = createContext<GoTo>(() => {});
+// Goes to another section of the settings.
+export const NavigationContext = createContext<(section: SectionKey) => void>(
+  () => {},
+);
 
 export const useNavigate = () => useContext(NavigationContext);
 
@@ -23,7 +20,6 @@ interface Visit {
   // Each visit is a page of its own, even of the same section.
   id: number;
   section: SectionKey;
-  part?: string;
 }
 
 // Where the person has been, as in a browser: going somewhere new drops what was ahead.
@@ -36,16 +32,16 @@ export function useVisits(first: SectionKey) {
     setState((state) =>
       state.visits[state.at + by] ? { ...state, at: state.at + by } : state,
     );
-  const goTo: GoTo = (section, part) =>
+  const goTo = (section: SectionKey) =>
     setState((state) => {
       const current = state.visits[state.at];
       if (!current || current.section === section) return state;
       const past = state.visits.slice(0, state.at + 1);
       const id = Math.max(...state.visits.map((visit) => visit.id)) + 1;
-      return { visits: [...past, { id, section, part }], at: past.length };
+      return { visits: [...past, { id, section }], at: past.length };
     });
   return {
-    current: visits[at] ?? ({ id: 0, section: first } as Visit),
+    current: visits[at] ?? { id: 0, section: first },
     canGoBack: at > 0,
     canGoForward: at < visits.length - 1,
     move,

@@ -66,7 +66,7 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useNavigationKeys(isMac, move);
-  useScrollMemory(current.id, scroller, current.part);
+  useScrollMemory(current.id, scroller);
   const update = useLive("update", commands.updateState);
   const sections: {
     key: SectionKey;

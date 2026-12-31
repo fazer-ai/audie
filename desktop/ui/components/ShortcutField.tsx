@@ -5,6 +5,7 @@ import { Button } from "@/client/components/Button";
 import { commands } from "@/desktop/bindings.gen";
 import { useBackend } from "@/desktop/lib/backend";
 import { isSafeShortcut, shortcutOf } from "@/desktop/lib/keys";
+import { isSetUp } from "@/desktop/lib/services";
 import { Shortcut } from "./Shortcut";
 
 // Shows a shortcut and records another one: the next keys pressed become it.
@@ -25,7 +26,8 @@ export function ShortcutField({
     settings.reading.shortcut,
     settings.reading.pauseShortcut,
     settings.dictation.shortcut,
-    settings.dictation.tidy.shortcut,
+    // It is free until there is a service.
+    isSetUp(settings.assistant) ? settings.dictation.tidy.shortcut : null,
   ].filter((other) => other !== null && other !== keys);
   const [isRecording, setIsRecording] = useState(false);
   const [problem, setProblem] = useState<"plain" | "repeated" | null>(null);

@@ -7,7 +7,7 @@ import {
   SettingsSection,
 } from "@/client/components/SettingsSection";
 import { type AssistantTexts, commands } from "@/desktop/bindings.gen";
-import { GrowingTextarea } from "@/desktop/components/GrowingTextarea";
+import { InstructionsField } from "@/desktop/components/InstructionsField";
 import { useBackend } from "@/desktop/lib/backend";
 import { isSetUp } from "@/desktop/lib/services";
 import { useDraft } from "@/desktop/lib/useDraft";
@@ -78,9 +78,12 @@ function Instructions({
   const isOfTheApp = (text: string) =>
     text.trim() === "" || (texts?.everyReading.includes(text.trim()) ?? false);
   const own = saved !== null && !isOfTheApp(saved) ? saved : null;
-  const field = useDraft(own ?? texts?.reading ?? "", (text) =>
-    // The one of the app is not kept, so that a new version can bring a better one.
-    onChange(isOfTheApp(text) ? null : text),
+  const field = useDraft(
+    own ?? texts?.reading ?? "",
+    (text) =>
+      // The one of the app is not kept, so that a new version can bring a better one.
+      onChange(isOfTheApp(text) ? null : text),
+    texts?.reading,
   );
   return (
     <SettingsRow
@@ -100,12 +103,7 @@ function Instructions({
       }
     >
       <div className="flex flex-col items-start gap-2">
-        <GrowingTextarea
-          id={id}
-          rows={8}
-          className="font-mono text-xs"
-          {...field}
-        />
+        <InstructionsField id={id} {...field} />
         {own !== null && (
           <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
             <RotateCcw aria-hidden="true" />

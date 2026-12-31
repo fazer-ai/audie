@@ -64,7 +64,8 @@ test("what needs the AI says what is missing, and can be tried once a service is
   expect(screen.queryByRole("button", { name: "Test" })).toBeNull();
   await connect();
   await text("Service connected");
-  expect(screen.queryByText(missing)).toBeNull();
+  // Until audie picks the model from the list.
+  await waitFor(() => expect(screen.queryAllByText(missing).length).toBe(0));
   // Reading comes first, and dictation has a test of its own because of its shortcut.
   const [test] = await screen.findAllByRole("button", { name: "Test" });
   fireEvent.click(test as HTMLElement);
@@ -190,6 +191,12 @@ test("a prompt being written is kept by the click that leaves it", async () => {
   fireEvent.change(field, { target: { value: "Fix it all." } });
   fireEvent.blur(field);
   await press("Restore default");
+  await screen.findByDisplayValue(ofTheApp);
+  // Left empty, it is the one of the app again, and not before the person leaves it.
+  const again = screen.getByDisplayValue(ofTheApp);
+  fireEvent.change(again, { target: { value: "" } });
+  expect(screen.queryByDisplayValue(ofTheApp)).toBeNull();
+  fireEvent.blur(again);
   await screen.findByDisplayValue(ofTheApp);
   expect(screen.queryByRole("button", { name: "Restore default" })).toBeNull();
   expect(

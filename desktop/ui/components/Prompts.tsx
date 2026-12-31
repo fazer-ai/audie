@@ -6,12 +6,10 @@ import { Input } from "@/client/components/Input";
 import { Select } from "@/client/components/Select";
 import { SettingsRow } from "@/client/components/SettingsSection";
 import { commands, type Preset, type Prompt } from "@/desktop/bindings.gen";
-import { GrowingTextarea } from "@/desktop/components/GrowingTextarea";
+import { InstructionsField } from "@/desktop/components/InstructionsField";
 import { type Settings, useBackend } from "@/desktop/lib/backend";
 import { presetName } from "@/desktop/lib/prompts";
 import { useDraft } from "@/desktop/lib/useDraft";
-
-const ROWS = 6;
 
 export type Tidy = Settings["dictation"]["tidy"];
 
@@ -155,19 +153,20 @@ function PresetPrompt({
   onChange: (instructions: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const field = useDraft(edited ?? preset.instructions, (text) =>
-    onChange(
-      text.trim() === "" || text.trim() === preset.instructions.trim()
-        ? null
-        : text,
-    ),
+  const field = useDraft(
+    edited ?? preset.instructions,
+    (text) =>
+      onChange(
+        text.trim() === "" || text.trim() === preset.instructions.trim()
+          ? null
+          : text,
+      ),
+    preset.instructions,
   );
   return (
     <div className="flex flex-col items-start gap-2">
-      <GrowingTextarea
-        rows={ROWS}
+      <InstructionsField
         aria-label={t("desktop.prompts.instructions", "Instructions")}
-        className="font-mono text-xs"
         {...field}
       />
       {edited !== null && (
@@ -203,15 +202,13 @@ function OwnPrompt({
   }, [isNew]);
   return (
     <div className="flex flex-col gap-2">
-      <GrowingTextarea
+      <InstructionsField
         ref={field}
-        rows={ROWS}
         aria-label={t("desktop.prompts.instructions", "Instructions")}
         placeholder={t(
           "desktop.prompts.placeholder",
           "Example: list the tasks and keep the deadlines.",
         )}
-        className="font-mono text-xs"
         {...instructions}
       />
       <div className="flex items-center gap-2">

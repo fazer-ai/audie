@@ -169,7 +169,13 @@ fn with_ai(settings: &Settings) -> Option<&str> {
     let AssistantSettings { address, model, .. } = &settings.assistant;
     let is_set_up = !address.trim().is_empty() && !model.trim().is_empty();
     let keys = settings.dictation.tidy.shortcut.as_deref();
-    keys.filter(|_| is_set_up)
+    // The keys it comes with may already be of another action, which had them first.
+    let others = [
+        Some(settings.reading.shortcut.as_str()),
+        settings.reading.pause_shortcut.as_deref(),
+        Some(settings.dictation.shortcut.as_str()),
+    ];
+    keys.filter(|_| is_set_up && !others.contains(&keys))
 }
 
 /// Frees every shortcut, so the window can record a new one that is in use now.
@@ -286,6 +292,10 @@ mod tests {
         assert_eq!(with_ai(&settings), None);
         "some-model".clone_into(&mut settings.assistant.model);
         assert!(with_ai(&settings).is_some());
+        let own = settings.reading.shortcut.clone();
+        settings.reading.shortcut = settings.dictation.tidy.shortcut.clone().unwrap();
+        assert_eq!(with_ai(&settings), None);
+        settings.reading.shortcut = own;
         settings.dictation.tidy.shortcut = None;
         assert_eq!(with_ai(&settings), None);
     }
