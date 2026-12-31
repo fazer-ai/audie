@@ -30,12 +30,14 @@ const PASTE_STAYS: Duration = Duration::from_secs(1);
 
 const SNAPSHOT_ATTEMPTS: usize = 3;
 
-/// What has to go back after a paste.
+/// What has to go back after a paste or a copy.
 struct Owed {
     contents: Contents,
     /// The count our own write left. Any other means the clipboard is no longer ours.
     count: isize,
     due: Instant,
+    /// The text of a copy, which the app may write once more before `due`.
+    copied: Option<UserText>,
 }
 
 /// One transaction at a time. Two at once would each take the other's text for the user's.
@@ -45,27 +47,37 @@ pub(crate) struct Clipboard {
 }
 
 impl Clipboard {
-    /// Waits for the last paste to be over and gives the clipboard back.
+    /// Waits for the last paste or copy to be over and gives the clipboard back.
     pub(crate) fn settle(&self, host: &impl Host) {
         drop(self.settled(host));
+    }
+
+    pub(crate) fn owes(&self) -> bool {
+        let slot = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.is_some()
     }
 
     fn settled(&self, host: &impl Host) -> MutexGuard<'_, Option<Owed>> {
         let mut slot = self.owed.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(owed) = slot.take() {
             host.sleep(owed.due.saturating_duration_since(host.now()));
-            give_back(host, &owed.contents, owed.count);
+            let count = host.change_count();
+            let written_again =
+                count != owed.count && owed.copied.is_some() && host.text() == owed.copied;
+            let ours = if written_again { count } else { owed.count };
+            give_back(host, &owed.contents, ours);
         }
         slot
     }
 
-    /// Copies what is selected in `target`. `None` when it copied no text.
+    /// Copies what is selected in `target`. `None` when it copied no text. After a text, what the
+    /// clipboard had goes back on the next [`Self::settle`].
     pub(crate) fn copy_from(
         &self,
         host: &impl Host,
         target: &App,
     ) -> Result<Option<UserText>, PlatformError> {
-        let _alone = self.settled(host);
+        let mut slot = self.settled(host);
         keys::wait_for_release(host);
         in_front(host, target)?;
         let (contents, before) = snapshot(host)?;
@@ -74,8 +86,17 @@ impl Clipboard {
         let burst_ends = host.now() + COPY_BURST;
         let pressed = keys::press(host, Letter::C);
         let copied = wait_for_copy(host, target, before, burst_ends, pressed.is_ok());
-        if let Some(count) = copied.landed {
-            give_back(host, &contents, count);
+        match (copied.landed, &copied.text) {
+            (Some(count), Ok(Some(text))) => {
+                *slot = Some(Owed {
+                    contents,
+                    count,
+                    due: burst_ends,
+                    copied: Some(text.clone()),
+                });
+            }
+            (Some(count), _) => give_back(host, &contents, count),
+            (None, _) => {}
         }
         pressed.and(copied.text)
     }
@@ -99,6 +120,7 @@ impl Clipboard {
                 contents,
                 count,
                 due: host.now() + PASTE_STAYS,
+                copied: None,
             });
         } else {
             give_back(host, &contents, count);
@@ -167,6 +189,7 @@ fn wait_for_copy(
 ) -> Copied {
     let deadline = host.now() + COPY_TIMEOUT;
     let mut landed = None;
+    let mut seen: Option<UserText> = None;
     let text = loop {
         // The count comes first: with the target in front after it, the write was the target's.
         let count = host.change_count();
@@ -175,7 +198,7 @@ fn wait_for_copy(
         }
         if count != landed.unwrap_or(before) {
             let is_copy =
-                landed.is_none() && (count == before.wrapping_add(1) || host.now() < burst_ends);
+                host.now() < burst_ends || (landed.is_none() && count == before.wrapping_add(1));
             if is_copy {
                 landed = Some(count);
             } else {
@@ -187,9 +210,19 @@ fn wait_for_copy(
         if pressed && landed.is_some() {
             // Apps empty the clipboard before writing, so no text yet is not an answer.
             let text = host.text().filter(|text| !text.is_blank());
+            if let (Some(text), Some(seen)) = (&text, &seen)
+                && text != seen
+            {
+                // The second write of a copy has the same text, so this one is of somebody else.
+                landed = None;
+                break Err(PlatformError::Failed {
+                    detail: "another app wrote to the clipboard".to_owned(),
+                });
+            }
             if text.is_some() && Some(host.change_count()) == landed {
                 break Ok(text);
             }
+            seen = seen.or(text);
         }
         if !pressed || host.now() >= deadline {
             break Ok(None);

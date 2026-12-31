@@ -9,9 +9,10 @@ use crate::host::{Contents, Item, KeyEvent};
 
 fn copy(mac: &FakeMac) -> Result<Option<String>, PlatformError> {
     let target = mac.front.borrow().clone().unwrap();
-    Clipboard::default()
-        .copy_from(mac, &target)
-        .map(|text| text.map(UserText::into_exposed))
+    let clipboard = Clipboard::default();
+    let copied = clipboard.copy_from(mac, &target);
+    clipboard.settle(mac);
+    copied.map(|text| text.map(UserText::into_exposed))
 }
 
 fn image() -> Contents {
@@ -90,10 +91,33 @@ fn an_app_that_writes_its_copy_twice_is_read_and_the_clipboard_goes_back() {
 }
 
 #[test]
+fn the_second_write_of_a_copy_is_expected_whenever_it_comes() {
+    // Between two looks, after the text was read, and before there was any.
+    for (first, second) in [("seleção", 15), ("seleção", 120), ("", 45)] {
+        let mac = FakeMac::new();
+        mac.on_shortcut(move |mac| {
+            mac.app_writes(&plain(first));
+            mac.after(second, |mac| mac.app_writes(&plain("seleção")));
+        });
+        assert_eq!(copy(&mac), Ok(Some("seleção".to_owned())));
+        assert!(mac.has(&plain("antes")), "{first:?} {second}");
+    }
+}
+
+#[test]
+fn another_text_right_after_the_copy_stays() {
+    let mac = FakeMac::new();
+    mac.copies("seleção", 10);
+    mac.after(150, |mac| mac.app_writes(&plain("do usuário")));
+    assert_eq!(copy(&mac), Ok(Some("seleção".to_owned())));
+    assert!(mac.has(&plain("do usuário")));
+}
+
+#[test]
 fn text_written_right_as_the_copy_is_read_is_not_taken() {
     let mac = FakeMac::new();
-    mac.copies("seleção", 30);
-    mac.after(20, |mac| {
+    mac.copies("seleção", 300);
+    mac.after(290, |mac| {
         *mac.during_text.borrow_mut() = Some(Box::new(|mac| mac.app_writes(&plain("do usuário"))));
     });
     assert!(matches!(copy(&mac), Err(PlatformError::Failed { .. })));
