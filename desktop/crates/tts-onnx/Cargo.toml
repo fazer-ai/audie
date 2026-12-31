@@ -1,6 +1,6 @@
 [package]
 name = "audie-tts-onnx"
-description = "Kokoro-82M and Canora Portuguese over ONNX Runtime, with the time of each word"
+description = "Kokoro-82M over ONNX Runtime, with the time of each word"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

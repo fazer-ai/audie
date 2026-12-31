@@ -2,7 +2,7 @@
 //! silent: the sound goes from one engine to the other.
 //!
 //! ```sh
-//! cargo run -p audie-app --example engines -- <app> <canora folder> <espeak folder> <parakeet file>
+//! cargo run -p audie-app --example engines -- <app> <kokoro folder> <espeak folder> <parakeet file>
 //! ```
 
 #![allow(clippy::print_stdout, reason = "it is a command")]
@@ -45,7 +45,7 @@ impl TtsSink for Sound {
 fn main() -> Result<(), Box<dyn Error>> {
     let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let [app, voices, espeak, dictation] = paths.as_slice() else {
-        return Err("app, canora folder, espeak folder and parakeet file".into());
+        return Err("app, kokoro folder, espeak folder and parakeet file".into());
     };
     let setup = |argument: &str, patience| {
         WorkerSetup::new(
@@ -65,7 +65,6 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let start = Instant::now();
     let config = json!({
-        "kind": "Canora",
         "folder": voices,
         "espeak": { "program": espeak.join("espeak-ng"), "data": espeak.join("espeak-ng-data") },
     });
@@ -75,7 +74,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let request = TtsRequest {
         text: UserText::new(TEXT),
-        voice: "pf_beatriz".to_owned(),
+        voice: "pf_dora".to_owned(),
         language: None,
         speed: Speed::NORMAL,
     };

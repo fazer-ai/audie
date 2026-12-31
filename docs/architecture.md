@@ -36,7 +36,7 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 | `history` | what was read and dictated, in SQLite, with its sound in files beside it, and the import of what audie 0.4 left |
 | `stt-ggml` | dictation models over transcribe.cpp, voice detection and long recordings |
 | `stretch` | the reading speed on any voice, without changing its pitch |
-| `tts-onnx` | the voices of Kokoro and Canora over ONNX Runtime, with eSpeak NG as a program of its own |
+| `tts-onnx` | the voices of Kokoro over ONNX Runtime, with eSpeak NG as a program of its own |
 | `worker` | runs an engine in a process of its own. The half that knows nothing about speech is generic |
 | `model-store` | the catalog of models, and their downloads, checks and folders |
 | `tts-apple` | the voices of macOS. They run in the app process, because they need its main loop |

@@ -61,7 +61,6 @@ Every file ported from another project, with the commit it was read at. The lice
 | `desktop/crates/worker/src/process/{wire,worker,supervisor,child,program,stderr,host,system}.rs` | Handy `src-tauri/src/engine_supervisor/`, redesigned: the framed protocol, the threads on the pipes, taking stdout from native code, `_exit`, leaving when stdin closes are Handy's ideas | cbde284 | CJ Pais, alanshurafa |
 | `desktop/crates/worker/src/speech/client.rs` | the same, `supervisor.rs`: the deadlines by device and the second try on the CPU | cbde284 | CJ Pais, alanshurafa |
 | `desktop/crates/tts-onnx/src/phonemes/{mod,heard,units,symbols,groups}.rs` | fazer-ai/audie `kokoro/phonemizer.rs` | 926af69 | Rishi Khare, adeejack7, FAZER.AI LTDA. The symbol tables are misaki's (hexgrad, Apache-2.0) |
-| `desktop/crates/tts-onnx/src/phonemes/canora.rs` | fazer-ai/audie `kokoro/phonemizer.rs` (`CANORA_RESPELL`) | 926af69 | FAZER.AI LTDA. The table is from Canora's `g2p_pt.py` (EmpirioLabs.ai LLC, Apache-2.0) |
 | `desktop/crates/tts-onnx/src/phonemes/vocab.rs` | fazer-ai/audie `kokoro/vocab.rs` | 926af69 | Rishi Khare |
 | `desktop/crates/tts-onnx/src/phonemizer/process.rs` | fazer-ai/audie `kokoro/phonemizer.rs` (`EspeakConfig`, `espeak_command`) | 926af69 | Rishi Khare, adeejack7, FAZER.AI LTDA |
 | `desktop/crates/tts-onnx/src/voices.rs` | fazer-ai/audie `kokoro/voices.rs`, `src-tauri/src/model_families/kokoro.rs` | 926af69 | Rishi Khare, adeejack7, FAZER.AI LTDA |
@@ -72,7 +71,7 @@ Every file ported from another project, with the commit it was read at. The lice
 | `desktop/crates/tts-onnx/build.rs` | fazer-ai/audie `src-tauri/build.rs` (the reason), written again | 926af69 | FAZER.AI LTDA |
 | `desktop/crates/model-store/src/jobs.rs`, `install.rs` | fazer-ai/audie `src-tauri/src/managers/download.rs` (one job per model until its worker exits, a cancel that cuts a wait, a stalled connection fails), redesigned | 926af69 | none besides fazer.ai (blame: 710 of 710 lines by Gabriel Jablonski) |
 | `desktop/crates/model-store/src/http.rs`, `install.rs`, `tests/download.rs` | Handy `src-tauri/src/managers/model/download.rs` and its `tests.rs`, as the list of cases (Content-Range check, 416, answer larger than the file) | cbde284 | CJ Pais, alanshurafa |
-| `desktop/crates/model-store/catalog/audie.json`, `canora-portuguese` and `kokoro` | fazer-ai/audie `src-tauri/src/managers/model.rs`, `builtin_models` | 926af69 | fazer.ai |
+| `desktop/crates/model-store/catalog/audie.json`, `kokoro` | fazer-ai/audie `src-tauri/src/managers/model.rs`, `builtin_models` | 926af69 | fazer.ai |
 | `desktop/crates/model-store/catalog/audie.json`, `parakeet-ultra` | Handy `src-tauri/src/catalog/catalog.json` | cbde284 | Handy |
 | `desktop/crates/overlay/src/content.rs` (three lines, the line being read is the second) | fazer-ai/audie `src/overlay/SpeakingOverlay.tsx` and `.css`, behaviour only | 926af69 | FAZER.AI LTDA, and Rishi Khare and adeejack7, since the file is from Parrot |
 | `desktop/crates/overlay-macos/src/sys/panel.rs` (level, spaces, no focus) | fazer-ai/audie `src-tauri/src/overlay.rs`, `src-tauri/src/in_place/macos/panel.rs`, only which settings a panel needs | 926af69 | FAZER.AI LTDA, and Rishi Khare and adeejack7, since the file is from Parrot |

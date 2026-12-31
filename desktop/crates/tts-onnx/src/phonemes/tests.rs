@@ -33,11 +33,10 @@ impl Phonemizer for Scripted {
 fn phonemes(
     text: &str,
     language: Language,
-    style: Style,
     answers: &[&[&'static str]],
 ) -> (Phonemes, Vec<Vec<String>>) {
     let mut phonemizer = Scripted::new(answers);
-    let phonemes = phonemize(text, language, style, &mut phonemizer).unwrap();
+    let phonemes = phonemize(text, language, &mut phonemizer).unwrap();
     (phonemes, phonemizer.asked)
 }
 
@@ -65,7 +64,7 @@ fn assert_words(text: &str, phonemes: &Phonemes, expected: &[(&str, &str)]) {
 fn each_word_gets_its_phonemes_in_one_call() {
     let text = "Olá, mundo  bonito.";
     let answers: &[&[&str]] = &[&["olˈa", "mˈundʊ bonˈitʊ"]];
-    let (got, asked) = phonemes(text, BrazilianPortuguese, Style::Plain, answers);
+    let (got, asked) = phonemes(text, BrazilianPortuguese, answers);
     assert_eq!(asked, [["Olá", "mundo bonito"]]);
     assert_words(
         text,
@@ -82,7 +81,7 @@ fn only_passages_that_do_not_pair_are_asked_word_by_word() {
         &["ej dˈojs mˈiw i vˈintʃi vˈɐmʊs", "i dˈɛs kilˈomeʈɾʊs"],
         &["ej", "dˈojs mˈiw i vˈintʃi", "vˈɐmʊs"],
     ];
-    let (got, asked) = phonemes(text, BrazilianPortuguese, Style::Plain, answers);
+    let (got, asked) = phonemes(text, BrazilianPortuguese, answers);
     assert_eq!(asked[1], ["Em", "2026", "vamos"]);
     assert_words(
         text,
@@ -102,7 +101,7 @@ fn only_passages_that_do_not_pair_are_asked_word_by_word() {
 fn a_failed_second_call_marks_the_passage_as_one_and_still_speaks_it() {
     let text = "Vi 2026 coisas. Fim";
     let answers: &[&[&str]] = &[&["vˈi dˈojs mˈiw kˈojzɐs", "fˈiŋ"]];
-    let (got, _) = phonemes(text, BrazilianPortuguese, Style::Plain, answers);
+    let (got, _) = phonemes(text, BrazilianPortuguese, answers);
     assert_eq!(token_ids(&got), ids("vˈi dˈojs mˈiw kˈojzɐs.fˈiŋ"));
     let words: Vec<&str> = got.words.iter().map(|r| &text[r.clone()]).collect();
     assert_eq!(words, ["Vi 2026 coisas", "Fim"]);
@@ -115,7 +114,7 @@ fn english_is_written_as_misaki_with_the_spaces_around_marks() {
         &["ɪn twˈɛnti sˈɪks", "hiː pˈe^ɪd", "θɹˈiː dˈɑːlɚz"],
         &["ɪn", "twˈɛnti sˈɪks", "θɹˈiː dˈɑːlɚz"],
     ];
-    let (got, asked) = phonemes(text, AmericanEnglish, Style::Plain, answers);
+    let (got, asked) = phonemes(text, AmericanEnglish, answers);
     assert_eq!(asked[0], ["In 2026", "he paid", "$3.50"]);
     assert_words(
         text,
@@ -133,53 +132,22 @@ fn english_is_written_as_misaki_with_the_spaces_around_marks() {
 }
 
 #[test]
-fn a_tuned_model_gets_no_quotes_and_the_words_respelled() {
-    let text = "Livros, et cetera, e \"o 'MEC'\"";
-    let answers: &[&[&str]] = &[&["lˈivɾʊs", "etesˈɛteɾæ", "ˈi", "ʊ mˈɛki"]];
-    let (got, asked) = phonemes(text, BrazilianPortuguese, Style::Tied, answers);
-    assert_eq!(asked, [["Livros", "etecétera", "i", "o 'méqui'"]]);
-    assert_words(
-        text,
-        &got,
-        &[
-            ("Livros", "lˈivɾʊs"),
-            ("et cetera", "etesˈɛteɾæ"),
-            ("e", "ˈi"),
-            ("o", "ʊ"),
-            ("MEC", "mˈɛki"),
-        ],
-    );
-    assert_eq!(token_ids(&got), ids("lˈivɾʊs, etesˈɛteɾæ, ˈi ʊ mˈɛki"));
-}
-
-#[test]
-fn only_portuguese_is_respelled() {
-    let (_, asked) = phonemes("byte", Language::Spanish, Style::Tied, &[&["bˈite"]]);
-    assert_eq!(asked, [["byte"]]);
-}
-
-#[test]
 fn a_text_with_nothing_to_say_asks_nothing() {
     for text in ["", "  \n", "...", "\u{201c}\u{201d}"] {
         for language in [AmericanEnglish, BrazilianPortuguese] {
-            let (got, asked) = phonemes(text, language, Style::Tied, &[]);
+            let (got, asked) = phonemes(text, language, &[]);
             assert_eq!(got, Phonemes::default(), "{text:?}");
             assert!(asked.is_empty(), "{text:?}");
         }
     }
     // What the phonemizer has no sound for.
-    let (got, _) = phonemes(
-        "\u{1f389}!",
-        BrazilianPortuguese,
-        Style::Plain,
-        &[&[""], &[""]],
-    );
+    let (got, _) = phonemes("\u{1f389}!", BrazilianPortuguese, &[&[""], &[""]]);
     assert_eq!(got, Phonemes::default());
 }
 
 #[test]
 fn an_answer_missing_is_an_error() {
     let mut phonemizer = Scripted::new(&[&["olˈa"]]);
-    let got = phonemize("a, b", BrazilianPortuguese, Style::Plain, &mut phonemizer);
+    let got = phonemize("a, b", BrazilianPortuguese, &mut phonemizer);
     assert!(matches!(got, Err(PhonemizerError::Stopped { .. })));
 }

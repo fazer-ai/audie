@@ -93,7 +93,6 @@ Fora isso, o audie só usa a internet para baixar os modelos que você escolhe e
 | Modelo | Uso | Idiomas | Download |
 | --- | --- | --- | --- |
 | Parakeet Ultra | Ditado | 25 idiomas | 740 MB |
-| Canora Portuguese | Leitura | Português do Brasil | 355 MB |
 | Kokoro-82M | Leitura | 9 idiomas | 192 MB |
 
 No macOS, as vozes do sistema também leem sem baixar nada.

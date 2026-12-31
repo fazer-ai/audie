@@ -30,7 +30,7 @@ use crate::over_apps::{Follow, OverApps};
 use crate::replay::Replay;
 use crate::sounds::Sounds;
 use crate::system::System;
-use crate::voices::{AnyVoice, Voices};
+use crate::voices::{self, AnyVoice, Voices};
 use crate::workers::EspeakFiles;
 use crate::{
     commands, dictation, files, history, old_version, permissions, shortcuts, tray, windows,
@@ -221,6 +221,7 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     ));
     tracing::info!(origin = ?settings.origin(), "settings open");
     old_version::bring_settings(&data, &settings);
+    voices::replace_retired(&settings);
     let history = match History::open(&data) {
         Ok(history) => Ok(Arc::new(history)),
         Err(error) => {

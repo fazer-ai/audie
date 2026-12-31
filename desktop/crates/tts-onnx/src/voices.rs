@@ -2,66 +2,49 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use audie_speech::{SpeechError, VoiceInfo};
 use zip::ZipArchive;
 
 use crate::Language;
-use crate::model::Model;
 
 /// The voice its authors rate the highest, first so that it is the one a person gets.
-const BEST_IN_THE_ARCHIVE: &str = "af_heart";
+const BEST: &str = "af_heart";
 
 /// Numbers in one style.
 pub(crate) const STYLE_SIZE: usize = 256;
 
-/// The voices of a model in its folder, without loading the model.
-pub fn installed_voices(model: Model, folder: &Path) -> Result<Vec<VoiceInfo>, SpeechError> {
-    Ok(Voices::open(model, folder)?.info())
+/// The voices of Kokoro-82M, a zip of numpy files.
+const ARCHIVE: &str = "voices-v1.0.bin";
+
+/// The voices of the model in its folder, without loading the model.
+pub fn installed_voices(folder: &Path) -> Result<Vec<VoiceInfo>, SpeechError> {
+    Ok(Voices::open(folder)?.info())
 }
 
-/// The voices of a model. Each is read from the disk when it first speaks, since Kokoro-82M comes
-/// with 54 of them and a person uses one or two.
+/// The voices of the model. Each is read from the disk when it first speaks, since there are 54 of
+/// them and a person uses one or two.
 pub(crate) struct Voices {
     listed: Vec<Voice>,
-    /// The voices of Kokoro-82M, a zip of numpy files.
-    archive: Option<ZipArchive<File>>,
+    archive: ZipArchive<File>,
     styles: HashMap<String, Styles>,
 }
 
 struct Voice {
     id: String,
     language: Language,
-    /// The file of a voice that is not in the archive.
-    file: Option<PathBuf>,
 }
 
 impl Voices {
-    /// Lists the voices of `model` in `folder`. A model with voices of its own lists them first, and
-    /// from the archive, when it is there, it takes only the voices of other languages.
-    pub(crate) fn open(model: Model, folder: &Path) -> Result<Self, SpeechError> {
-        let own = model.own_voices();
-        let mut listed = Vec::new();
-        for id in own {
-            let file = folder.join(format!("{id}.voice"));
-            if !file.is_file() {
-                return Err(SpeechError::ModelMissing);
-            }
-            listed.extend(Voice::new(id, Some(file)));
-        }
-        let archive = match File::open(folder.join(Model::VOICE_ARCHIVE)) {
-            Ok(file) => Some(ZipArchive::new(file).map_err(|error| not_read(&error))?),
-            Err(_) if own.is_empty() => return Err(SpeechError::ModelMissing),
-            Err(_) => None,
-        };
-        let from_archive = archive.iter().flat_map(ZipArchive::file_names);
-        let mut others: Vec<Voice> = from_archive
-            .filter_map(|name| Voice::new(name.ok()?.strip_suffix(".npy")?, None))
-            .filter(|voice| listed.iter().all(|own| own.language != voice.language))
+    pub(crate) fn open(folder: &Path) -> Result<Self, SpeechError> {
+        let file = File::open(folder.join(ARCHIVE)).map_err(|_| SpeechError::ModelMissing)?;
+        let archive = ZipArchive::new(file).map_err(|error| not_read(&error))?;
+        let mut listed: Vec<Voice> = archive
+            .file_names()
+            .filter_map(|name| Voice::new(name.ok()?.strip_suffix(".npy")?))
             .collect();
-        others.sort_by_key(|voice| (voice.id != BEST_IN_THE_ARCHIVE, voice.id.clone()));
-        listed.extend(others);
+        listed.sort_by_key(|voice| (voice.id != BEST, voice.id.clone()));
         Ok(Self {
             listed,
             archive,
@@ -81,46 +64,44 @@ impl Voices {
         })?;
         let styles = match self.styles.entry(id.to_owned()) {
             Entry::Occupied(read) => read.into_mut(),
-            Entry::Vacant(empty) => empty.insert(voice.read(self.archive.as_mut())?),
+            Entry::Vacant(empty) => empty.insert(voice.read(&mut self.archive)?),
         };
         Ok((voice.language, styles))
     }
 }
 
 impl Voice {
-    fn new(id: &str, file: Option<PathBuf>) -> Option<Self> {
+    fn new(id: &str) -> Option<Self> {
         Some(Self {
             id: id.to_owned(),
             language: Language::of_voice(id)?,
-            file,
         })
     }
 
     fn info(&self) -> VoiceInfo {
-        // `pf_dora` is shown as `Dora`.
+        // Brazilian names for the Portuguese voices. The others go by their id: `af_heart` is `Heart`.
+        let known = match self.id.as_str() {
+            "pm_alex" => Some("André"),
+            "pm_santa" => Some("Antônio"),
+            _ => None,
+        };
         let mut name = self.id.chars().skip(3);
         let first = name.next().map(|letter| letter.to_ascii_uppercase());
         VoiceInfo {
             id: self.id.clone(),
-            name: first.into_iter().chain(name).collect(),
+            name: known.map_or_else(|| first.into_iter().chain(name).collect(), str::to_owned),
             language: self.language.tag().to_owned(),
         }
     }
 
-    fn read(&self, archive: Option<&mut ZipArchive<File>>) -> Result<Styles, SpeechError> {
-        let styles = if let Some(file) = &self.file {
-            let bytes = std::fs::read(file).map_err(|error| not_read(&error))?;
-            Styles::parse(&bytes)
-        } else {
-            let archive = archive.ok_or(SpeechError::ModelMissing)?;
-            let mut bytes = Vec::new();
-            archive
-                .by_name(&format!("{}.npy", self.id))
-                .map_err(|error| not_read(&error))?
-                .read_to_end(&mut bytes)
-                .map_err(|error| not_read(&error))?;
-            numpy_data(&bytes).and_then(Styles::parse)
-        };
+    fn read(&self, archive: &mut ZipArchive<File>) -> Result<Styles, SpeechError> {
+        let mut bytes = Vec::new();
+        archive
+            .by_name(&format!("{}.npy", self.id))
+            .map_err(|error| not_read(&error))?
+            .read_to_end(&mut bytes)
+            .map_err(|error| not_read(&error))?;
+        let styles = numpy_data(&bytes).and_then(Styles::parse);
         styles.ok_or_else(|| not_read(&format!("{} is not a list of styles", self.id)))
     }
 }
@@ -163,7 +144,7 @@ fn numpy_data(bytes: &[u8]) -> Option<&[u8]> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Write;
     use zip::ZipWriter;
@@ -177,7 +158,7 @@ mod tests {
             .collect()
     }
 
-    fn numpy(kind: &str, data: &[u8]) -> Vec<u8> {
+    pub(crate) fn numpy(kind: &str, data: &[u8]) -> Vec<u8> {
         let header = format!("{{'descr': '{kind}', 'fortran_order': False, }}\n");
         let mut file = b"\x93NUMPY\x01\x00".to_vec();
         file.extend(u16::try_from(header.len()).unwrap().to_le_bytes());
@@ -186,8 +167,8 @@ mod tests {
         file
     }
 
-    fn write_archive(folder: &Path, voices: &[(&str, Vec<u8>)]) {
-        let file = File::create(folder.join(Model::VOICE_ARCHIVE)).unwrap();
+    pub(crate) fn write_archive(folder: &Path, voices: &[(&str, Vec<u8>)]) {
+        let file = File::create(folder.join(ARCHIVE)).unwrap();
         let mut zip = ZipWriter::new(file);
         let stored =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
@@ -211,10 +192,14 @@ mod tests {
             ("notes", Vec::new()),
         ];
         write_archive(folder.path(), &archive);
-        let mut voices = Voices::open(Model::Kokoro, folder.path()).unwrap();
+        let mut voices = Voices::open(folder.path()).unwrap();
         assert_eq!(ids(&voices), ["af_heart", "pf_dora"]);
         let dora = &voices.info()[1];
         assert_eq!((&*dora.name, &*dora.language), ("Dora", "pt-BR"));
+        let named = |id| Voice::new(id).unwrap().info().name;
+        assert_eq!(named("pm_alex"), "André");
+        assert_eq!(named("pm_santa"), "Antônio");
+        assert_eq!(named("am_santa"), "Santa");
 
         let (language, dora) = voices.get("pf_dora").unwrap();
         assert_eq!(language, Language::BrazilianPortuguese);
@@ -232,33 +217,12 @@ mod tests {
     }
 
     #[test]
-    fn canora_speaks_portuguese_and_borrows_the_other_languages() {
-        let folder = tempfile::tempdir().unwrap();
-        let open = || Voices::open(Model::Canora, folder.path());
-        std::fs::write(folder.path().join("pf_beatriz.voice"), styles(2, 1.0)).unwrap();
-        assert_eq!(open().err(), Some(SpeechError::ModelMissing));
-        std::fs::write(folder.path().join("pm_rafael.voice"), styles(2, 5.0)).unwrap();
-        assert_eq!(ids(&open().unwrap()), ["pf_beatriz", "pm_rafael"]);
-
-        let archive = ["pf_dora", "bf_emma", "af_heart"];
-        let archive = archive.map(|id| (id, numpy("<f4", &styles(1, 0.0))));
-        write_archive(folder.path(), &archive);
-        let mut voices = open().unwrap();
-        assert_eq!(
-            ids(&voices),
-            ["pf_beatriz", "pm_rafael", "af_heart", "bf_emma"]
-        );
-        let (_, rafael) = voices.get("pm_rafael").unwrap();
-        assert_eq!(rafael.for_length(1), [5.0; STYLE_SIZE]);
-    }
-
-    #[test]
     fn kokoro_without_its_voices_is_not_installed() {
         let folder = tempfile::tempdir().unwrap();
-        let missing = Voices::open(Model::Kokoro, folder.path()).err();
+        let missing = Voices::open(folder.path()).err();
         assert_eq!(missing, Some(SpeechError::ModelMissing));
-        std::fs::write(folder.path().join(Model::VOICE_ARCHIVE), "half").unwrap();
-        let broken = Voices::open(Model::Kokoro, folder.path()).err();
+        std::fs::write(folder.path().join(ARCHIVE), "half").unwrap();
+        let broken = Voices::open(folder.path()).err();
         assert!(matches!(broken, Some(SpeechError::LoadFailed { .. })));
     }
 

@@ -25,6 +25,9 @@ pub struct StoreOptions {
     /// Folders of other apps, or of an earlier version, that may already hold some of the files. They
     /// are only read.
     pub look_in: Vec<PathBuf>,
+    /// Ids that left the catalog, whose folders in the root are deleted. Any other folder is left
+    /// alone.
+    pub retired: Vec<String>,
     pub http: HttpOptions,
     pub retry: RetryPolicy,
     /// How long a job waits for a cancelled one of the same model to end.
@@ -47,6 +50,7 @@ impl StoreOptions {
         Self {
             root: root.into(),
             look_in: Vec::new(),
+            retired: Vec::new(),
             http,
             retry: RetryPolicy::default(),
             // A cancel is noticed at once, except while a server is being looked for.
@@ -66,7 +70,7 @@ impl ModelStore {
     ) -> Result<Self, StoreError> {
         let layout = Layout::new(options.root.clone());
         layout.create()?;
-        if let Err(error) = layout.sweep(&catalog) {
+        if let Err(error) = layout.sweep(&catalog, &options.retired) {
             // Only space is lost, and the next start tries again.
             tracing::warn!(%error, "leftovers of the models were not deleted");
         }

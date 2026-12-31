@@ -93,7 +93,6 @@ Otherwise, audie only goes online to download your chosen models and check for u
 | Model | Use | Languages | Download |
 | --- | --- | --- | --- |
 | Parakeet Ultra | Dictation | 25 languages | 740 MB |
-| Canora Portuguese | Reading | Brazilian Portuguese | 355 MB |
 | Kokoro-82M | Reading | 9 languages | 192 MB |
 
 On macOS, you can also use the built-in voices without downloading anything.
