@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from "react";
 
 const PAUSE = 600;
 
-// What is in a text field, saved when the person stops typing or leaves it.
-export function useDraft(saved: string, save: (text: string) => void) {
+// What is in a text field, saved when the person stops typing or leaves it. One with an `original` is
+// never empty: leaving it so brings the original back.
+export function useDraft(
+  saved: string,
+  save: (text: string) => void,
+  original?: string,
+) {
   const [draft, setDraft] = useState(saved);
-  const pending = useRef<{ text: string; timer: Timer } | null>(null);
+  const pending = useRef<{ text: string; timer?: Timer } | null>(null);
   const latest = useRef(save);
   latest.current = save;
 
@@ -30,8 +35,17 @@ export function useDraft(saved: string, save: (text: string) => void) {
       const text = event.target.value;
       setDraft(text);
       if (pending.current) clearTimeout(pending.current.timer);
-      pending.current = { text, timer: setTimeout(flush, PAUSE) };
+      // The person may be about to write another one.
+      const waits = original !== undefined && text.trim() === "";
+      pending.current = {
+        text,
+        timer: waits ? undefined : setTimeout(flush, PAUSE),
+      };
     },
-    onBlur: flush,
+    onBlur: () => {
+      if (original !== undefined && pending.current?.text.trim() === "")
+        setDraft(original);
+      flush();
+    },
   };
 }

@@ -3,12 +3,12 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/client/components/Button";
 import { SettingsRow } from "@/client/components/SettingsSection";
+import { Textarea } from "@/client/components/Textarea";
 import {
   type AppError,
   type AssistantUse,
   commands,
 } from "@/desktop/bindings.gen";
-import { GrowingTextarea } from "@/desktop/components/GrowingTextarea";
 import { errorText, toAppError } from "@/desktop/lib/errors";
 import { useAction } from "@/desktop/lib/useAction";
 
@@ -54,9 +54,9 @@ export function AssistantTry({
             <label htmlFor={beforeId} className="text-text-secondary text-sm">
               {t("desktop.assistant.testInput", "Your text")}
             </label>
-            <GrowingTextarea
+            <Textarea
               id={beforeId}
-              rows={5}
+              className="block h-40 resize-none"
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
@@ -77,7 +77,9 @@ export function AssistantTry({
             <section
               aria-labelledby={afterId}
               aria-live="polite"
-              className="bg-accent-soft text-text-primary min-h-28 flex-1 rounded-md px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: the keyboard scrolls a long answer
+              tabIndex={0}
+              className="bg-accent-soft text-text-primary focus-visible:ring-accent-solid h-40 overflow-y-auto rounded-md px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap focus-visible:ring-2 focus-visible:outline-none"
             >
               {isAsking && (
                 <LoaderCircle

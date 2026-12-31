@@ -25,7 +25,14 @@ export function DictationWithAI() {
     }));
   // The shortcut comes with keys of its own, which do nothing until there is a service.
   const hasService = isSetUp(settings.assistant);
-  const isTidyOn = tidy.always || (hasService && tidy.shortcut !== null);
+  // The person may have given those keys to something else before.
+  const isTaken = [
+    settings.reading.shortcut,
+    settings.reading.pauseShortcut,
+    settings.dictation.shortcut,
+  ].includes(tidy.shortcut);
+  const shortcut = isTaken ? null : tidy.shortcut;
+  const isTidyOn = tidy.always || (hasService && shortcut !== null);
   return (
     <SettingsSection title={t("desktop.tidy.title", "AI in Dictation")}>
       <SwitchRow
@@ -50,7 +57,7 @@ export function DictationWithAI() {
           }
         >
           <ShortcutField
-            keys={tidy.shortcut}
+            keys={shortcut}
             onChange={(shortcut) =>
               void editTidy((tidy) => ({ ...tidy, shortcut }))
             }
