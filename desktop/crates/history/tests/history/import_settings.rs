@@ -150,7 +150,7 @@ fn what_the_user_chose_comes_along() {
     let reading = &settings.reading;
     assert_eq!(reading.shortcut, "ctrl+shift+k");
     assert_eq!(reading.pause_shortcut.as_deref(), Some("ctrl+shift+pageup"));
-    assert_eq!(reading.speed, 135);
+    assert_eq!(reading.speed, 95);
     assert!(!reading.highlight.enabled);
     assert_eq!(reading.highlight.color, HighlightColor::Green);
     assert_eq!(
@@ -262,7 +262,7 @@ fn a_choice_the_new_app_does_not_have_is_reported() {
 
 #[test]
 fn a_speed_out_of_range_is_brought_into_it() {
-    for (old, new) in [(0.1, 50), (99.0, 450), (0.55, 55)] {
+    for (old, new) in [(0.1, 50), (99.0, 300), (0.9, 65)] {
         let imported = import(&with(json!({"tts_speed": old})));
         assert_eq!(imported.settings.reading.speed, new);
     }

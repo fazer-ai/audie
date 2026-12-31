@@ -4,16 +4,17 @@ import { cn } from "@/client/lib/utils";
 import { Range } from "./Range";
 
 const MIN = 50;
-const MAX = 450;
-// 10 words per minute.
+const MAX = 300;
 const STEP = 5;
-const MARKS = [50, 100, 150, 200, 250, 300, 350, 400, 450];
+const MARKS = [50, 100, 150, 200, 250, 300];
 // The thumb's center never reaches the ends of the track.
 const THUMB_PX = 16;
 
-export const WPM_AT_NORMAL_SPEED = 200;
+// The voices are sped up to it: `VOICE_AT_NORMAL_SPEED` in desktop/crates/contract/src/settings.rs.
+export const WPM_AT_NORMAL_SPEED = 250;
 
-const wpm = (percent: number) => (percent * WPM_AT_NORMAL_SPEED) / 100;
+const wpm = (percent: number) =>
+  Math.round((percent * WPM_AT_NORMAL_SPEED) / 100);
 const position = (percent: number) => (percent - MIN) / (MAX - MIN);
 
 // The value is a percentage, shown as times the normal speed and as words per minute. It is saved when

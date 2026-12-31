@@ -1,8 +1,27 @@
 use serde::{Deserialize, Serialize};
 
-/// The slowest and the fastest reading, as a percentage of the voice's own speed.
+/// The slowest and the fastest reading, as a percentage of 1x.
 pub const MIN_SPEED: u16 = 50;
-pub const MAX_SPEED: u16 = 450;
+pub const MAX_SPEED: u16 = 300;
+/// How fast a voice speaks at 1x, as a percentage of its own speed. Kokoro says 176 words a minute by
+/// itself, in Portuguese and in English, and 1x is 250.
+const VOICE_AT_NORMAL_SPEED: u16 = 142;
+
+/// The speed that sounds as `percent` of the voice's own speed did, which is what the settings held
+/// until 0.7. Who never chose one gets the new 1x.
+#[must_use]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "in range, so the cast is exact"
+)]
+pub fn speed_from_voice(percent: f64) -> u16 {
+    if (percent - 100.0).abs() < 0.5 {
+        return 100;
+    }
+    let steps = (percent / f64::from(VOICE_AT_NORMAL_SPEED) * 20.0).round();
+    (steps * 5.0).clamp(f64::from(MIN_SPEED), f64::from(MAX_SPEED)) as u16
+}
 
 /// How long the AI may take, in seconds.
 pub const MIN_WAIT: u16 = 3;
@@ -154,7 +173,7 @@ pub struct ReadingSettings {
     /// The voice for each language, by the language without its region (`pt`). A language that is
     /// missing uses the app's own choice for it.
     pub voices: std::collections::BTreeMap<String, String>,
-    /// As a percentage of the voice's own speed: 150 is 1.5x.
+    /// As a percentage of 1x, which is about 250 words a minute: 150 is 1.5x.
     pub speed: u16,
     pub highlight: Highlight,
     /// The output device, by its system id. None follows the system.
@@ -165,6 +184,15 @@ pub struct ReadingSettings {
     /// Words the voice should say another way.
     pub dictionary: Vec<Pronunciation>,
     pub keep_history: bool,
+}
+
+impl ReadingSettings {
+    /// What to ask of a voice, as a percentage of its own speed.
+    #[must_use]
+    pub fn voice_speed(&self) -> u16 {
+        // In range, `speed` is far from the limit of the number.
+        (self.speed.min(MAX_SPEED) * VOICE_AT_NORMAL_SPEED + 50) / 100
+    }
 }
 
 impl Default for ReadingSettings {

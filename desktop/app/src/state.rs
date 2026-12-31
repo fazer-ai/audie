@@ -374,7 +374,7 @@ fn reading_options(
         let reading = settings.reading;
         ReadingOptions {
             voices: voices_to_read(&voices.installed(), &reading.voices, &own),
-            speed: Speed(reading.speed),
+            speed: Speed(reading.voice_speed()),
             normalize: reading.spell_out,
             dictionary: reading
                 .dictionary

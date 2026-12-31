@@ -702,7 +702,7 @@ export type ReadingSettings_Deserialize = {
 	 *  missing uses the app's own choice for it.
 	 */
 	voices?: { [key in string]: string },
-	/**  As a percentage of the voice's own speed: 150 is 1.5x. */
+	/**  As a percentage of 1x, which is about 250 words a minute: 150 is 1.5x. */
 	speed?: number,
 	highlight?: Highlight_Deserialize,
 	/**  The output device, by its system id. None follows the system. */
@@ -723,7 +723,7 @@ export type ReadingSettings_Serialize = {
 	 *  missing uses the app's own choice for it.
 	 */
 	voices: { [key in string]: string },
-	/**  As a percentage of the voice's own speed: 150 is 1.5x. */
+	/**  As a percentage of 1x, which is about 250 words a minute: 150 is 1.5x. */
 	speed: number,
 	highlight: Highlight_Serialize,
 	/**  The output device, by its system id. None follows the system. */
