@@ -38,6 +38,12 @@ fn days_in_month(month: u64, year: u64) -> u64 {
 
 /// A date in words, `None` when the day does not exist in that month.
 fn date_words(day: u64, month: u64, year: u64) -> Option<String> {
+    let day = day_words(day, month, year)?;
+    Some(format!("{day} de {}", cardinal(year, false)))
+}
+
+/// The day and the month of a date, which exist in `year`.
+fn day_words(day: u64, month: u64, year: u64) -> Option<String> {
     if !(1..=12).contains(&month) || !(1..=days_in_month(month, year)).contains(&day) {
         return None;
     }
@@ -47,10 +53,41 @@ fn date_words(day: u64, month: u64, year: u64) -> Option<String> {
         cardinal(day, false)
     };
     let month_name = MONTHS.get(usize::try_from(month - 1).ok()?)?;
-    Some(format!(
-        "{day_words} de {month_name} de {}",
-        cardinal(year, false)
-    ))
+    Some(format!("{day_words} de {month_name}"))
+}
+
+/// The words of a date with no year ("10/05", "dia 1/5"), `None` for what may as well be a fraction,
+/// a score or a proportion ("3/4", "nota 7/10", "50/30/20").
+fn short_date_words(before: &str, day: &str, month: &str, after: &str) -> Option<String> {
+    // What counts or measures, even with a zero in front ("parcela 03/12").
+    const COUNTS: [&str; 11] = [
+        "nota", "notas", "placar", "parcela", "parcelas", "página", "pág.", "questão", "item",
+        "lote", "tamanho",
+    ];
+    let is_apart = !before.ends_with(|c: char| is_word_char(c) || "/-.,_+=".contains(c));
+    let mut ahead = after.chars();
+    let goes_on = match ahead.next() {
+        Some(c) if is_word_char(c) || "/%_".contains(c) => true,
+        Some(c) if "-.,".contains(c) => ahead.next().is_some_and(is_word_char),
+        _ => false,
+    };
+    let of_a_whole = ["do", "da", "dos", "das"]
+        .iter()
+        .any(|word| after.split_whitespace().next() == Some(word));
+    if !is_apart || goes_on || of_a_whole {
+        return None;
+    }
+    let word = before.split_whitespace().next_back().unwrap_or("");
+    let word = word.trim_start_matches(['(', '"', '“']).to_lowercase();
+    let is_date = match word.as_str() {
+        "dia" | "dias" | "data" => true,
+        word if COUNTS.contains(&word) => false,
+        "em" | "até" | "desde" if month.len() == 2 => true,
+        _ => month.len() == 2 && (day.starts_with('0') || month.starts_with('0')),
+    };
+    // Any leap year: 29/02 is a day.
+    let words = day_words(day.parse().ok()?, month.parse().ok()?, 2024)?;
+    is_date.then_some(words)
 }
 
 /// The month a written name or abbreviation stands for: the full name
@@ -125,6 +162,7 @@ pub(super) fn dates(ctx: &mut Context, text: &str) -> String {
     let text = dated_identifiers(ctx, text);
     let text = text.as_str();
     static NUMERIC: LazyLock<Regex> = LazyLock::new(|| re(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b"));
+    static SHORT: LazyLock<Regex> = LazyLock::new(|| re(r"\b(\d{1,2})/(\d{1,2})\b"));
     static ISO: LazyLock<Regex> = LazyLock::new(|| re(r"\b(\d{4})-(\d{2})-(\d{2})\b"));
     static WRITTEN: LazyLock<Regex> = LazyLock::new(|| re(WRITTEN_DATE_PATTERN));
     // A day the month does not have ("31/02/2026") is not a date to read:
@@ -132,6 +170,10 @@ pub(super) fn dates(ctx: &mut Context, text: &str) -> String {
     let text = replace_caps(ctx, text, &NUMERIC, |ctx, _, c| {
         date_words(c[1].parse().ok()?, c[2].parse().ok()?, c[3].parse().ok()?)
             .or_else(|| Some(ctx.protect(&c[0])))
+    });
+    let text = replace_caps(ctx, &text, &SHORT, |_, text, c| {
+        let whole = c.get(0)?;
+        short_date_words(&text[..whole.start()], &c[1], &c[2], &text[whole.end()..])
     });
     let text = replace_caps(ctx, &text, &ISO, |ctx, _, c| {
         date_words(c[3].parse().ok()?, c[2].parse().ok()?, c[1].parse().ok()?)
