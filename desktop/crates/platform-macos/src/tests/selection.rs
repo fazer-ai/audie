@@ -79,7 +79,12 @@ fn an_app_that_does_not_say_is_copied_from_and_the_clipboard_goes_back() {
     let mac = FakeMac::new();
     *mac.tree.borrow_mut() = Err(Silence::Unknown);
     mac.copies("copiado", 80);
-    assert_eq!(text(read_once(&mac)), ("copiado".to_owned(), Some(10)));
+    let clipboard = Clipboard::default();
+    assert_eq!(
+        text(read(&mac, &clipboard)),
+        ("copiado".to_owned(), Some(10))
+    );
+    clipboard.settle(&mac);
     assert!(mac.has(&plain("antes")));
 }
 

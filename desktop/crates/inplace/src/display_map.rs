@@ -192,11 +192,14 @@ impl SelectionText {
         out
     }
 
-    /// The first word of the display text at or after `from` (UTF-16).
+    /// The first word of the display text at or after `from` (UTF-16). A picture is not one.
     pub fn first_word(&self, from: u32) -> Option<Range<u32>> {
         self.words_in(from..self.display16.u16_len())
             .into_iter()
-            .next()
+            .find(|word| {
+                let bytes = self.display16.to_byte(word.start)..self.display16.to_byte(word.end);
+                !self.display.expose()[bytes].chars().all(|c| c == PICTURE)
+            })
     }
 
     fn u16_range(&self, bytes: Range<usize>) -> Range<u32> {
