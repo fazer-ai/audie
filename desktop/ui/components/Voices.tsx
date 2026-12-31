@@ -36,10 +36,10 @@ export function Voices({
     );
   return (
     <SettingsSection
-      title={t("desktop.voices.title", "Voices")}
+      title={t("desktop.voices.title", "Voice by language")}
       description={t(
         "desktop.voices.hint",
-        "The language of the text chooses which one reads it. Automatic is the most natural voice you have for that language.",
+        "audie picks a voice based on the language of the text.",
       )}
       footer={
         others.length > 0 && (
@@ -50,7 +50,7 @@ export function Voices({
             onClick={() => setIsOpen(!isOpen)}
           >
             {isOpen
-              ? t("desktop.voices.fewer", "Show fewer languages")
+              ? t("desktop.voices.fewer", "Hide other languages")
               : t("desktop.voices.all", "Show other languages")}
           </Button>
         )

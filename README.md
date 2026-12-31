@@ -32,12 +32,12 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/leitura-pt-dark.png">
-  <img alt="Tela Leitura, com o atalho, a velocidade de 0,5x a 4,5x em palavras por minuto e a voz de cada idioma." src="docs/readme/leitura-pt-light.png" width="100%">
+  <img alt="Tela Leitura, com o atalho, a velocidade de 0,5x a 3x em palavras por minuto e a voz de cada idioma." src="docs/readme/leitura-pt-light.png" width="100%">
 </picture>
 </p>
 
 - **Marcação.** Acompanhe cada palavra no próprio texto com marca-texto ou sublinhado em seis cores. Se o app ou o sistema impedir, o texto aparece na barra com a palavra em destaque.
-- **Velocidade.** Ajuste de 0,5x a 4,5x sem mudar o tom da voz. Veja também a velocidade em palavras por minuto (1x ≈ 200 WPM).
+- **Velocidade.** Ajuste de 0,5x a 3x sem mudar o tom da voz. Veja também a velocidade em palavras por minuto (1x ≈ 250 WPM).
 - **Vozes.** A escolha automática usa a voz mais natural disponível no idioma do texto. Você pode fixar uma por idioma.
 - **Preparo do texto.** O audie consulta sua lista de pronúncia e, em português do Brasil, fala números, datas e símbolos por extenso. Se você usar IA para preparar abreviações, tabelas, código e links, o audie passa a marcar uma frase por vez.
 
@@ -93,7 +93,6 @@ Fora isso, o audie só usa a internet para baixar os modelos que você escolhe e
 | Modelo | Uso | Idiomas | Download |
 | --- | --- | --- | --- |
 | Parakeet Ultra | Ditado | 25 idiomas | 740 MB |
-| Canora Portuguese | Leitura | Português do Brasil | 355 MB |
 | Kokoro-82M | Leitura | 9 idiomas | 192 MB |
 
 No macOS, as vozes do sistema também leem sem baixar nada.

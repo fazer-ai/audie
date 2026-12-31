@@ -12,10 +12,13 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use audie_contract::{MAX_SPEED, MAX_WAIT, MIN_SPEED, MIN_WAIT, Settings, SettingsDocument};
+use audie_contract::{
+    MAX_SPEED, MAX_WAIT, MIN_SPEED, MIN_WAIT, Settings, SettingsDocument, speed_from_voice,
+};
 use serde_json::{Map, Value};
 
-const FORMAT_VERSION: u64 = 1;
+/// From 2 on, 1x is 250 words a minute, and not the voice's own speed.
+const FORMAT_VERSION: u64 = 2;
 const VERSION_FIELD: &str = "version";
 
 #[derive(Debug, thiserror::Error)]
@@ -146,7 +149,18 @@ fn read_one(path: &Path) -> io::Result<Option<Map<String, Value>>> {
     let Ok(Value::Object(raw)) = serde_json::from_slice(&bytes) else {
         return Ok(None);
     };
-    Ok(from_raw(&raw).map(|_| raw))
+    Ok(from_raw(&raw).map(|_| upgrade(raw)))
+}
+
+/// The file only changes at the next save, and until then this gives the same every time.
+fn upgrade(mut raw: Map<String, Value>) -> Map<String, Value> {
+    if raw.get(VERSION_FIELD).and_then(Value::as_u64).unwrap_or(1) < 2
+        && let Some(speed) = raw.get_mut("reading").and_then(|r| r.get_mut("speed"))
+        && let Some(percent) = speed.as_f64()
+    {
+        *speed = speed_from_voice(percent).into();
+    }
+    raw
 }
 
 fn read_any(path: &Path) -> (Map<String, Value>, Origin) {

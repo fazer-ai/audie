@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 export type SectionKey =
   | "reading"
   | "dictation"
-  | "assistant"
+  | "advanced"
   | "history"
   | "general"
   | "about"

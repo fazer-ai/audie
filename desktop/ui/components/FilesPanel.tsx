@@ -19,14 +19,14 @@ export function FilesPanel() {
   const pick = useRef<HTMLButtonElement>(null);
   return (
     <section
-      aria-label={t("desktop.files.title", "Files")}
+      aria-label={t("desktop.files.title", "Transcribe audio and video")}
       className="border-border divide-border divide-y rounded-lg border"
     >
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <p className="text-text-secondary min-w-48 flex-1 text-sm">
           {t(
             "desktop.files.hint",
-            "Turn an audio or a video into text. You can also drop files on this window.",
+            "Drop files here to save their transcripts in your history.",
           )}
         </p>
         <Button
@@ -36,7 +36,7 @@ export function FilesPanel() {
           onClick={() => void run(() => commands.filesPick())}
         >
           <FileAudio aria-hidden="true" />
-          {t("desktop.files.pick", "Transcribe a file")}
+          {t("desktop.files.pick", "Choose file")}
         </Button>
       </div>
       {files && files.length > 0 && (
@@ -63,8 +63,8 @@ function Row({ file, onClose }: { file: FileJob; onClose: () => void }) {
   const { name, state } = file;
   const close =
     state.kind === "failed"
-      ? t("desktop.files.close", "Close the message about {{name}}", { name })
-      : t("desktop.files.cancel", "Cancel {{name}}", { name });
+      ? t("desktop.files.close", "Close message: {{name}}", { name })
+      : t("desktop.files.cancel", "Cancel transcription: {{name}}", { name });
   return (
     <li className="flex items-center gap-3 px-4 py-2">
       <div className="min-w-0 flex-1">
@@ -80,7 +80,7 @@ function Row({ file, onClose }: { file: FileJob; onClose: () => void }) {
       </div>
       {state.kind === "waiting" && (
         <span className="text-text-muted text-xs">
-          {t("desktop.files.waiting", "Waiting")}
+          {t("desktop.files.waiting", "Queued")}
         </span>
       )}
       {state.kind === "working" && (
@@ -88,7 +88,7 @@ function Row({ file, onClose }: { file: FileJob; onClose: () => void }) {
           label={name}
           // The first percent comes with the first half a minute of sound.
           percent={state.percent === 0 ? null : state.percent}
-          waiting={t("desktop.files.working", "Transcribing…")}
+          waiting={t("desktop.files.working", "Transcribing")}
         />
       )}
       <Tooltip content={close}>

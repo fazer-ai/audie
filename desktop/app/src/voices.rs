@@ -8,8 +8,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use audie_contract::Voice;
 use audie_core::{InstalledVoice, voices_to_read};
+use audie_settings::SettingsStore;
 use audie_speech::{
-    Cancel, Runs, SpeechError, Synthesizer, SynthesizerInfo, TtsRequest, TtsSink, WordTiming,
+    Cancel, Recent, Runs, SpeechError, Synthesizer, SynthesizerInfo, TtsRequest, TtsSink,
+    WordTiming,
 };
 use audie_text::language::Lang;
 use audie_worker::RemoteSynthesizer;
@@ -17,15 +19,14 @@ use audie_worker::RemoteSynthesizer;
 use {audie_stretch::AtAnySpeed, audie_tts_apple::AppleVoices};
 
 use crate::models::Models;
-use crate::workers::{EspeakFiles, VoiceKind, VoiceModel, start_voices};
+use crate::workers::{EspeakFiles, VoiceModel, start_voices};
 
 const APPLE: &str = "apple";
 
-/// The models that speak, best first.
-const MODELS: [(&str, VoiceKind, &str); 2] = [
-    ("canora-portuguese", VoiceKind::Canora, "Canora"),
-    ("kokoro", VoiceKind::Kokoro, "Kokoro"),
-];
+const KOKORO: &str = "kokoro";
+
+/// The models that speak, best first, by id and by the name the person sees.
+const MODELS: [(&str, &str); 1] = [(KOKORO, "Kokoro")];
 
 fn installed_voice(voice: &Voice) -> InstalledVoice {
     InstalledVoice {
@@ -41,6 +42,7 @@ pub(crate) struct Voices {
     known: Mutex<Vec<Voice>>,
     /// By model. A text in two languages can use two.
     running: Mutex<HashMap<&'static str, RemoteSynthesizer>>,
+    recent: Recent,
 }
 
 impl Voices {
@@ -50,17 +52,18 @@ impl Voices {
             espeak,
             known: Mutex::default(),
             running: Mutex::default(),
+            recent: Recent::default(),
         }
     }
 
     /// Looks for them again: the person can install a voice of the system while the app runs.
     pub(crate) fn refresh(&self) -> Vec<Voice> {
         let mut found = Vec::new();
-        for (id, kind, source) in MODELS {
+        for (id, source) in MODELS {
             let Some(folder) = self.models.installed_folder(id) else {
                 continue;
             };
-            match audie_tts_onnx::installed_voices(kind.model(), &folder) {
+            match audie_tts_onnx::installed_voices(&folder) {
                 Ok(voices) => found.extend(voices.into_iter().map(|voice| Voice {
                     id: format!("{id}/{}", voice.id),
                     name: voice.name,
@@ -91,7 +94,13 @@ impl Voices {
                 voice.automatic = true;
             }
         }
-        lock(&self.known).clone_from(&found);
+        let mut known = lock(&self.known);
+        if *known != found {
+            // A voice may have been put in the place of another with the same id.
+            self.recent.clear();
+            known.clone_from(&found);
+        }
+        drop(known);
         found
     }
 
@@ -112,6 +121,7 @@ impl Voices {
 
     /// Ends the workers nobody used for a while. One that is reading is left alone.
     pub(crate) fn end_idle(&self) {
+        self.recent.clear_if_idle();
         if let Ok(mut running) = self.running.try_lock() {
             for engine in running.values_mut() {
                 engine.end_if_idle();
@@ -121,6 +131,7 @@ impl Voices {
 
     /// Lets go of a model that is about to be removed. Waits for the reading that uses it.
     pub(crate) fn forget(&self, model: &str) {
+        self.recent.clear();
         lock(&self.running).remove(model);
     }
 
@@ -144,7 +155,7 @@ impl Voices {
         let unknown = || SpeechError::UnknownVoice {
             voice: voice.to_owned(),
         };
-        let (id, kind, _) = MODELS
+        let (id, _) = MODELS
             .into_iter()
             .find(|(id, ..)| *id == model)
             .ok_or_else(unknown)?;
@@ -155,7 +166,6 @@ impl Voices {
                 .installed_folder(id)
                 .ok_or(SpeechError::ModelMissing)?;
             let model = VoiceModel {
-                kind,
                 folder,
                 espeak: self.espeak.clone(),
             };
@@ -165,10 +175,30 @@ impl Voices {
     }
 }
 
-/// The voices as the engine of the reading pipeline.
+/// The voices as the engine of the reading pipeline. The same text read again does not wait for them.
 pub(crate) struct AnyVoice(pub(crate) Arc<Voices>);
 
 impl Synthesizer for AnyVoice {
+    fn info(&self) -> SynthesizerInfo {
+        Engines(&self.0).info()
+    }
+
+    fn synthesize(
+        &mut self,
+        request: &TtsRequest,
+        sink: &mut dyn TtsSink,
+        cancel: &Cancel,
+    ) -> Result<(), SpeechError> {
+        self.0
+            .recent
+            .synthesize(&mut Engines(&self.0), request, sink, cancel)
+    }
+}
+
+/// The engine that each voice names.
+struct Engines<'a>(&'a Voices);
+
+impl Synthesizer for Engines<'_> {
     fn info(&self) -> SynthesizerInfo {
         SynthesizerInfo {
             voices: Vec::new(),
@@ -203,18 +233,40 @@ impl Synthesizer for AnyVoice {
     }
 }
 
-/// The id a voice of audie 0.4 has here (`pf_beatriz`, `apple:pt-BR:com.apple...`).
+/// The id a voice of audie 0.4 has here (`af_heart`, `apple:pt-BR:com.apple...`).
 pub(crate) fn id_from_old(old: &str) -> String {
     if let Some(voice) = old.strip_prefix("apple:") {
         let id = voice.split_once(':').map_or(voice, |(_, id)| id);
         return format!("{APPLE}/{id}");
     }
-    let model = if matches!(old, "pf_beatriz" | "pm_rafael") {
-        "canora-portuguese"
-    } else {
-        "kokoro"
-    };
-    format!("{model}/{old}")
+    format!("{KOKORO}/{}", instead_of(old).unwrap_or(old))
+}
+
+/// The voice of Kokoro that speaks for one of Canora Portuguese, which left the app after 0.7.
+fn instead_of(voice: &str) -> Option<&'static str> {
+    match voice {
+        "pf_beatriz" => Some("pf_dora"),
+        "pm_rafael" => Some("pm_alex"),
+        _ => None,
+    }
+}
+
+/// Who had chosen a voice of Canora hears the one of Kokoro that took its place.
+pub(crate) fn replace_retired(settings: &SettingsStore) {
+    let mut voices = settings.current().settings.reading.voices;
+    let mut any = false;
+    for voice in voices.values_mut() {
+        let new = voice
+            .strip_prefix("canora-portuguese/")
+            .map(|voice| instead_of(voice).unwrap_or(voice).to_owned());
+        if let Some(new) = new {
+            *voice = format!("{KOKORO}/{new}");
+            any = true;
+        }
+    }
+    if any && let Err(error) = settings.update(|settings| settings.reading.voices = voices) {
+        tracing::error!(%error, "a voice that left the app is still in the settings");
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -227,11 +279,41 @@ mod tests {
 
     #[test]
     fn a_voice_of_the_older_version_is_still_the_same_voice() {
-        assert_eq!(id_from_old("pf_beatriz"), "canora-portuguese/pf_beatriz");
+        assert_eq!(id_from_old("pf_beatriz"), "kokoro/pf_dora");
+        assert_eq!(id_from_old("pm_rafael"), "kokoro/pm_alex");
         assert_eq!(id_from_old("af_heart"), "kokoro/af_heart");
         assert_eq!(
             id_from_old("apple:pt-BR:com.apple.voice.compact.pt-BR.Luciana"),
             "apple/com.apple.voice.compact.pt-BR.Luciana"
         );
+    }
+
+    #[test]
+    fn a_chosen_voice_of_canora_gives_way_to_one_of_kokoro() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("settings.json");
+        let saved = r#"{"reading": {"voices": {"pt": "canora-portuguese/pm_rafael",
+            "es": "canora-portuguese/ef_dora",
+            "en": "apple/samantha"}, "speed": 150}}"#;
+        std::fs::write(&file, saved).unwrap();
+        replace_retired(&SettingsStore::open(file.clone()));
+        let reading = SettingsStore::open(file).current().settings.reading;
+        assert_eq!(
+            reading.voices.into_iter().collect::<Vec<_>>(),
+            [
+                ("en".to_owned(), "apple/samantha".to_owned()),
+                ("es".to_owned(), "kokoro/ef_dora".to_owned()),
+                ("pt".to_owned(), "kokoro/pm_alex".to_owned())
+            ]
+        );
+        assert_eq!(reading.speed, 105);
+    }
+
+    #[test]
+    fn settings_with_no_voice_of_canora_are_not_saved_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let settings = SettingsStore::open(folder.path().join("settings.json"));
+        replace_retired(&settings);
+        assert_eq!(settings.current().revision, 0);
     }
 }

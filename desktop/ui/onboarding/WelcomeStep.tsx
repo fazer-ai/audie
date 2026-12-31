@@ -17,38 +17,31 @@ export function WelcomeStep({ steps }: { steps: Steps }) {
   return (
     <Page
       steps={steps}
-      title={t(
-        "desktop.onboarding.welcome",
-        "What do you want to do with audie?",
-      )}
-      description={t(
-        "desktop.onboarding.welcomeHint",
-        "Choose one or both. The next steps prepare only what you choose.",
-      )}
+      title={t("desktop.onboarding.welcome", "What do you want to do?")}
       isNextDisabled={!reading && !dictation}
       hint={
         reading || dictation
           ? undefined
-          : t("desktop.onboarding.chooseOne", "Choose at least one")
+          : t("desktop.onboarding.chooseOne", "Choose at least one option.")
       }
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Choice
           icon={AudioLines}
-          label={t("desktop.onboarding.reading", "Listen to texts")}
+          label={t("desktop.onboarding.reading", "Hear text read aloud")}
           hint={t(
             "desktop.onboarding.readingHint",
-            "Select a text in any app, press the shortcut and follow each word as it is read.",
+            "audie reads selected text aloud in any app and highlights each word.",
           )}
           isChosen={reading}
           onClick={() => toggle("reading")}
         />
         <Choice
           icon={Mic}
-          label={t("desktop.onboarding.dictation", "Dictate")}
+          label={t("desktop.onboarding.dictation", "Dictate text")}
           hint={t(
             "desktop.onboarding.dictationHint",
-            "Speak instead of typing. The text appears where the cursor is, in any app.",
+            "What you say appears at the cursor in any app.",
           )}
           isChosen={dictation}
           onClick={() => toggle("dictation")}

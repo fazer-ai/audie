@@ -19,7 +19,7 @@ export function ServicePicker({
   const name = useId();
   const services: { id: Service; name: string }[] = [
     ...SERVICES,
-    { id: "other", name: t("desktop.assistant.other", "Other") },
+    { id: "other", name: t("desktop.assistant.other", "Other service") },
   ];
   return (
     <div

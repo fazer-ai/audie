@@ -81,12 +81,14 @@ test("an hour with the window open shows the card in the first opening", async (
 
 test("the first steps have no card, and leaving them is still the first opening", async () => {
   start("new", "tryReading");
-  await screen.findByRole("button", { name: "Set it up later" });
+  await screen.findByRole("button", { name: "Resume later" });
   await settle();
   // The window closes on the way, when the settings of the system open.
   cleanup();
   openWindow();
-  const leave = await screen.findByRole("button", { name: "Set it up later" });
+  const leave = await screen.findByRole("button", {
+    name: "Resume later",
+  });
   fireEvent.click(leave);
   await screen.findByRole("navigation", { name: "Sections" });
   await settle();
@@ -96,24 +98,33 @@ test("the first steps have no card, and leaving them is still the first opening"
   await screen.findByRole("region", { name: /^audie Pro/ });
 });
 
-test("the card goes away with the waitlist open, and stays when it did not open", async () => {
+test("the card signs the address up, and stays when that did not work", async () => {
   start("due");
   const { invoke } = internals();
   let isBroken = true;
-  const pages: unknown[] = [];
+  const sent: unknown[] = [];
   internals().invoke = (command, ...rest) => {
-    if (command !== "page_open") return invoke(command, ...rest);
-    if (isBroken) return Promise.reject({ code: "open_failed", params: {} });
-    pages.push(rest[0]);
-    return Promise.resolve(null);
+    if (command !== "waitlist_join") return invoke(command, ...rest);
+    if (isBroken)
+      return Promise.reject({ code: "feedback_refused", params: {} });
+    sent.push(rest[0]);
+    return Promise.resolve("sent");
   };
-  const join = await screen.findByRole("button", { name: "Let me know" });
+  fireEvent.click(await screen.findByRole("button", { name: "Notify me" }));
+  const join = await screen.findByRole("button", { name: "Notify me" });
+  const email = screen.getByLabelText("Your email");
+  fireEvent.change(email, { target: { value: "ana@" } });
+  fireEvent.click(join);
+  await screen.findByText("Invalid email. Check the address.");
+  fireEvent.change(email, { target: { value: " ana@example.com " } });
   fireEvent.click(join);
   await settle();
-  expect(card()).not.toBeNull();
+  // Still there, behind the window.
+  expect(screen.queryByLabelText("Your email")).not.toBeNull();
   isBroken = false;
   fireEvent.click(join);
   await settle();
-  expect(pages).toEqual([{ page: "waitlist" }]);
+  expect(sent).toEqual([{ email: "ana@example.com", locale: "en" }]);
   expect(card()).toBeNull();
+  await screen.findByText("Done. We'll email you when Pro is out.");
 });

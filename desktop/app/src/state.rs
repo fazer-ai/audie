@@ -30,7 +30,7 @@ use crate::over_apps::{Follow, OverApps};
 use crate::replay::Replay;
 use crate::sounds::Sounds;
 use crate::system::System;
-use crate::voices::{AnyVoice, Voices};
+use crate::voices::{self, AnyVoice, Voices};
 use crate::workers::EspeakFiles;
 use crate::{
     commands, dictation, files, history, old_version, permissions, shortcuts, tray, windows,
@@ -82,7 +82,7 @@ impl AppState {
         let is_dictating = || {
             !matches!(
                 self.core.status().activity,
-                Activity::Idle | Activity::Reading { .. }
+                Activity::Idle | Activity::Choosing | Activity::Reading { .. }
             )
         };
         let sound = history::sound(self.history()?, &id)?;
@@ -221,6 +221,7 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     ));
     tracing::info!(origin = ?settings.origin(), "settings open");
     old_version::bring_settings(&data, &settings);
+    voices::replace_retired(&settings);
     let history = match History::open(&data) {
         Ok(history) => Ok(Arc::new(history)),
         Err(error) => {
@@ -275,6 +276,7 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             let reading = ReadingPipeline::start(
                 ReadingParts {
                     selection: system.selection_reader(),
+                    screen: system.screen_reader(),
                     synthesizer: Box::new(AnyVoice(Arc::clone(&voices))),
                     player: player.clone(),
                     highlighter: Box::new(Follow::new(Arc::clone(&over_apps))),
@@ -374,7 +376,7 @@ fn reading_options(
         let reading = settings.reading;
         ReadingOptions {
             voices: voices_to_read(&voices.installed(), &reading.voices, &own),
-            speed: Speed(reading.speed),
+            speed: Speed(reading.voice_speed()),
             normalize: reading.spell_out,
             dictionary: reading
                 .dictionary

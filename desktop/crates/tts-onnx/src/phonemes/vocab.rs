@@ -1,4 +1,4 @@
-/// The number of a phoneme in the vocabulary of Kokoro-82M, which Canora shares. A character that is
+/// The number of a phoneme in the vocabulary of Kokoro-82M. A character that is
 /// not in it is not spoken.
 pub(crate) fn id(phoneme: char) -> Option<i64> {
     Some(match phoneme {

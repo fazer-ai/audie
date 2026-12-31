@@ -174,6 +174,9 @@ impl<P: Platform> Controller<P> {
             return;
         };
         let platform = &mut self.platform;
+        if read.warm_up(now) {
+            Self::set_active(read, platform, true);
+        }
         let why = match read.frame(now) {
             Ok(drawing) => {
                 read.hidden_since = None;

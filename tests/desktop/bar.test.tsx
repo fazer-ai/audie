@@ -26,7 +26,9 @@ async function open(highlightProblem: string | null, page: string) {
   fireEvent.click(await screen.findByRole("button", { name: page }));
 }
 const bar = () =>
-  screen.findByRole("switch", { name: "Show a bar over the other apps" });
+  screen.findByRole("switch", {
+    name: "Show floating bar",
+  });
 
 test("where no window goes over the apps, the bar is off and nobody is sent to it", async () => {
   await open("no_overlay_window", "General");
@@ -35,7 +37,7 @@ test("where no window goes over the apps, the bar is off and nobody is sent to i
   expect(shown.getAttribute("aria-checked")).toBe("false");
   expect(screen.queryByRole("radio", { name: "Bottom right" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Reading" }));
-  await screen.findByText(/Reading works without it/);
+  await screen.findByText(/can't highlight words in other apps/);
 });
 
 test("the bar stays where only the highlight does not work", async () => {
@@ -43,5 +45,5 @@ test("the bar stays where only the highlight does not work", async () => {
   expect(((await bar()) as HTMLButtonElement).disabled).toBe(false);
   screen.getByRole("radio", { name: "Bottom right" });
   fireEvent.click(screen.getByRole("button", { name: "Reading" }));
-  await screen.findByText(/The text shows up in the bar/);
+  await screen.findByText(/Follow the text in the audie bar/);
 });

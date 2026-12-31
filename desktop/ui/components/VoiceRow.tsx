@@ -29,7 +29,7 @@ export function VoiceRow({
   const { t, i18n } = useTranslation();
   const { run, isRunning } = useAction();
   const id = useId();
-  const system = t("desktop.voices.system", "Voices of the system");
+  const system = t("desktop.voices.system", "macOS voices");
   const groups = Map.groupBy(voices, (voice) => voice.source ?? system);
   const chosen = voices.some((voice) => voice.id === value) ? value : null;
   const automatic = voices.find((voice) => voice.automatic);
@@ -51,7 +51,7 @@ export function VoiceRow({
           >
             <option value="">
               {automatic
-                ? t("desktop.voices.autoVoice", "Automatic: {{voice}}", {
+                ? t("desktop.voices.autoVoice", "Automatic ({{voice}})", {
                     voice: [automatic.name, automatic.source]
                       .filter(Boolean)
                       .join(", "),
@@ -71,7 +71,7 @@ export function VoiceRow({
         </div>
         <Button
           variant="secondary"
-          aria-label={t("desktop.voices.preview", "Hear this voice")}
+          aria-label={t("desktop.voices.preview", "Play sample")}
           loading={isRunning}
           disabled={!heard}
           onClick={() => heard && void run(() => commands.voicePreview(heard))}

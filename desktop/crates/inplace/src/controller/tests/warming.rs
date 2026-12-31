@@ -88,3 +88,31 @@ fn a_warming_surface_whose_text_changed_falls_back_for_good() {
     assert_eq!(s.at(50, ms(2000)), None);
     assert_eq!(s.active(), [false]);
 }
+
+#[test]
+fn a_surface_that_warms_up_before_the_first_sound_is_drawn_over_from_the_start() {
+    // A voice that is loaded for the first time takes longer than the surface.
+    let mut s = Setup::over(chromium_grid(true));
+    s.c.tick(s.t0 + ms(30));
+    s.grid.set(|g| g.empty_rects = false);
+    s.c.tick(s.t0 + ms(30) + WARMUP_RETRY);
+    assert_eq!(s.active(), [false, true]);
+    assert!(s.c.platform.shown.iter().all(Option::is_none));
+
+    s.grid.set(|g| g.warming = false);
+    let drawing = s.at(150, ms(5000));
+    assert_eq!(word(drawing).0, Rect::new(130.0, 100.0, 40.0, 16.0));
+    assert_eq!(s.active(), [false, true]);
+}
+
+#[test]
+fn a_surface_is_asked_only_now_and_then_before_the_first_sound() {
+    let mut s = Setup::over(chromium_grid(true));
+    let asked = |s: &Setup| s.grid.state.lock().unwrap().bounds_asked;
+    let before = asked(&s);
+    for tick in 1..=10 {
+        s.c.tick(s.t0 + ms(10 * tick));
+    }
+    assert_eq!(asked(&s), before + 1);
+    assert_eq!(s.active(), [false]);
+}

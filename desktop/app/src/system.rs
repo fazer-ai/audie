@@ -9,8 +9,8 @@ mod current;
 #[cfg(target_os = "linux")]
 pub(crate) use current::program;
 pub(crate) use current::{
-    Marks, System, allow_support, guide, is_intel_on_apple, open_bar, reduced_motion, start_marks,
-    support,
+    Marks, READS_SCREEN, System, allow_support, guide, is_intel_on_apple, open_bar, reduced_motion,
+    start_marks, support,
 };
 
 /// Why the word being read cannot be marked over other apps, by the code the window has a sentence

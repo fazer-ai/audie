@@ -26,12 +26,7 @@
       "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
     },
     {
-      "title": "Canora Portuguese, whose pronunciation rules are ported here",
-      "url": "https://huggingface.co/empiriolabsai/canora-portuguese/resolve/31b9c7c904c196c84c530df7d3211e64dc8cd4b4/NOTICE",
-      "sha256": "9ea8a9db4c5481d79bddc37aae8546c26813c16edfef55925ef3daac744adb82"
-    },
-    {
-      "title": "Apache License 2.0, of Canora Portuguese and misaki",
+      "title": "Apache License 2.0, of misaki, whose symbol tables are ported here",
       "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },

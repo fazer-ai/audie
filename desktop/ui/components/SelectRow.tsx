@@ -1,10 +1,12 @@
 import { type ReactNode, useId } from "react";
 import { Select } from "@/client/components/Select";
 import { SettingsRow } from "@/client/components/SettingsSection";
+import { WithHelp } from "./WithHelp";
 
 export function SelectRow<T extends string>({
   label,
   description,
+  help,
   value,
   options,
   onChange,
@@ -12,6 +14,8 @@ export function SelectRow<T extends string>({
 }: {
   label: string;
   description?: ReactNode;
+  // Behind a `?` beside the label.
+  help?: string;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -19,9 +23,18 @@ export function SelectRow<T extends string>({
   action?: ReactNode;
 }) {
   const id = useId();
+  const name = <label htmlFor={id}>{label}</label>;
   return (
     <SettingsRow
-      label={<label htmlFor={id}>{label}</label>}
+      label={
+        help ? (
+          <WithHelp label={label} help={help}>
+            {name}
+          </WithHelp>
+        ) : (
+          name
+        )
+      }
       description={description}
     >
       <div className="flex items-center gap-2">

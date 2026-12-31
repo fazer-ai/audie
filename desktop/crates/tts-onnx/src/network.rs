@@ -95,13 +95,12 @@ impl Kokoro {
             ],
             options,
         )?;
-        // Kokoro calls the second output `duration` and Canora `durations`.
         let mut audio = None;
         let mut frames = None;
         for (name, value) in &outputs {
             match name {
                 "waveform" => audio = Some(value.try_extract_tensor::<f32>()?.1.to_vec()),
-                "duration" | "durations" => {
+                "duration" => {
                     frames = Some(value.try_extract_tensor::<i64>()?.1.to_vec());
                 }
                 _ => {}

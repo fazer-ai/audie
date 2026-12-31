@@ -10,5 +10,6 @@ Rules:
 - URL and e-mail: say only the main address in a natural way ("https://www.example.com/page?id=3" becomes "example dot com" in the passage's language), without protocol, path or parameters.
 - Markdown and symbols: remove the markup (asterisks, hashes, backticks, link brackets and parentheses) and keep the text. Replace symbols with words ("&", "+", and "x" between numbers).
 - List: turn each item into a short sentence ending in a period, so there is a pause between items.
+- Table: say one row per sentence, with the name of the column next to each value. In a table copied from a PDF the words of the header can be cut in pieces and the numbers stuck together: join the words and separate the numbers before reading, without making up values.
 - Words and names in another language stay as they are.
 - Do not translate, do not correct the content and do not change the order of the ideas. If the passage is already ready to be read, return it unchanged.

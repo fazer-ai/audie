@@ -115,7 +115,7 @@ mod tests {
             new.reading.voices.into_iter().collect::<Vec<_>>(),
             [
                 ("en".to_owned(), "kokoro/af_heart".to_owned()),
-                ("pt".to_owned(), "canora-portuguese/pf_beatriz".to_owned())
+                ("pt".to_owned(), "kokoro/pf_dora".to_owned())
             ]
         );
         assert_eq!(new.history.keep, HistoryKeep::Month);

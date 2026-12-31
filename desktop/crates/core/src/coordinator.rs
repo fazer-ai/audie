@@ -112,6 +112,7 @@ impl CoordinatorHandle {
         let shortcut = match trigger {
             Trigger::Dictate => Shortcut::Dictate,
             Trigger::Read => Shortcut::Read,
+            Trigger::ReadScreen => Shortcut::ReadScreen,
             Trigger::Pause => Shortcut::Pause,
             Trigger::Cancel => Shortcut::Cancel,
         };
@@ -265,6 +266,7 @@ fn activity(status: Status) -> Activity {
         },
         Status::Transcribing { .. } => Activity::Transcribing,
         Status::Inserting { .. } => Activity::Inserting,
+        Status::ChoosingOnScreen(_) => Activity::Choosing,
         Status::PreparingReading(_) => Activity::Reading {
             speaking: false,
             paused: false,

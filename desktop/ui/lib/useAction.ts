@@ -23,7 +23,7 @@ export function useAction() {
         if (isOurs) void commands.feedbackNote(error.code);
         const text = errorText(error);
         if (isOurs && report) {
-          const label = t("desktop.feedback.report", "Report");
+          const label = t("desktop.feedback.report", "Report error");
           showToast(text, "error", undefined, {
             action: { label, onClick: report },
             stack: true,

@@ -2,13 +2,13 @@
 //! drop half of it, or follow instructions hidden in it, and none of that may be read as if the
 //! person had selected it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The rewrite of `original`, without the reasoning or the code fence around it. An error is the
 /// reason it is not one:
 /// - nothing in it;
 /// - about 1.5 times the passage or more, beyond what spelling out its numbers, symbols and acronyms
-///   explains;
+///   and the words a table says again explain, or three times that;
 /// - less than half of its letters and digits;
 /// - less than half of its words;
 /// - more than a quarter of new words, other than the ones that spelling out brings.
@@ -22,7 +22,13 @@ pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'stat
     }
     let limit = length_limit(original);
     let len = text.chars().count();
-    if len > limit {
+    // A table is read with the name of the column again at each value.
+    let again = if is_table(original) {
+        said_again(original, text)
+    } else {
+        0
+    };
+    if len - again > limit || len > limit * 3 {
         return Err("too long");
     }
     let original_alnum = alphanumeric_count(original);
@@ -52,6 +58,49 @@ pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'stat
         }
     }
     Ok(text.to_string())
+}
+
+/// Mostly numbers, with or without the signs around the cells: a PDF gives none.
+fn is_table(text: &str) -> bool {
+    let all = text.split_whitespace().count();
+    let numbers = text
+        .split_whitespace()
+        .filter(|word| word.starts_with(|c: char| c.is_ascii_digit()))
+        .count();
+    numbers >= 6 && numbers * 4 >= all
+}
+
+/// Characters of what the output says again: the words of the original, and the ones that spell out
+/// its numbers.
+fn said_again(original: &str, output: &str) -> usize {
+    let exempt = Expandable::of(original);
+    let mut left: HashMap<String, usize> = HashMap::new();
+    for word in words(original) {
+        *left.entry(fold_word(word)).or_default() += 1;
+    }
+    words(output)
+        .filter(|word| {
+            let word = fold_word(word);
+            if !left.contains_key(&word) && exempt.covers(&word) {
+                left.insert(word, 0);
+                return false;
+            }
+            match left.get_mut(&word) {
+                None => false,
+                Some(0) => true,
+                Some(times) => {
+                    *times -= 1;
+                    false
+                }
+            }
+        })
+        .map(|word| word.chars().count())
+        .sum()
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphabetic())
+        .filter(|word| !word.is_empty())
 }
 
 /// Characters allowed in the output: 1.5x the plain text, plus room to
@@ -183,6 +232,7 @@ impl Expandable {
         (self.numbers && SPELLED_OUT_WORDS.contains(&word))
             || self.symbol_words.contains(&word)
             || (self.acronyms && LETTER_WORDS.contains(&word))
+            || (ET_CETERA.contains(&word) && self.abbreviations.iter().any(|a| a == "etc"))
             || (ABBREVIATION_WORDS.contains(&word)
                 && self.abbreviations.iter().any(|a| abbreviates(a, word)))
     }
@@ -354,6 +404,15 @@ const SPELLED_OUT_WORDS: &[&str] = &[
     "gramas",
     "litro",
     "litros",
+    "miligrama",
+    "miligramas",
+    "mililitros",
+    "caloria",
+    "calorias",
+    "quilocaloria",
+    "quilocalorias",
+    "quilojoule",
+    "quilojoules",
     "hora",
     "horas",
     "minuto",
@@ -408,8 +467,11 @@ const SPELLED_OUT_WORDS: &[&str] = &[
     "noviembre",
     "diciembre",
     // en
+    "three",
     "four",
     "five",
+    "seven",
+    "eight",
     "nine",
     "eleven",
     "twelve",
@@ -434,6 +496,7 @@ const SPELLED_OUT_WORDS: &[&str] = &[
     "millions",
     "billion",
     "point",
+    "percent",
     "dollar",
     "dollars",
     "cents",
@@ -672,6 +735,9 @@ const SYMBOL_NAMES: &[(&str, &[&str])] = &[
     (":", &["pontos"]),
 ];
 
+/// What "etc." is read as.
+const ET_CETERA: &[&str] = &["cetera", "assim", "diante", "adiante", "forth"];
+
 /// Letters as spelled out, exempt when the input has an acronym.
 const LETTER_WORDS: &[&str] = &[
     "jota", "esse", "erre", "ipsilon", "ipsilone", "dabliu", "dablio",
@@ -820,6 +886,34 @@ mod tests {
         assert!(faithful("Oi.", &runaway).is_err());
         // Expanding numbers and acronyms legitimately grows the text a lot.
         assert!(faithful("US$ 139", "cento e trinta e nove dólares").is_ok());
+    }
+
+    /// As Preview copies it, from the Brazilian table of food composition (TACO, Unicamp).
+    #[test]
+    fn a_table_is_read_with_its_columns_said_at_each_value() {
+        let table = "Umidade Energia Proteína (%) (kcal) (kJ) (g) Alimento Cereais e derivados
+1 Arroz, integral, cozido 70,1 124 517 2,6 2 Arroz, integral, cru 12,2 360 1505 7,3";
+        let row = |name: &str, water: &str, energy: &str, protein: &str| {
+            format!(
+                "Alimento: arroz integral {name}. Umidade: {water} por cento. Energia: {energy} quilojoules. Proteína: {protein} gramas.\n"
+            )
+        };
+        let read = row(
+            "cozido",
+            "setenta vírgula um",
+            "cento e vinte e quatro quilocalorias, quinhentos e dezessete",
+            "dois vírgula seis",
+        ) + &row(
+            "cru",
+            "doze vírgula dois",
+            "trezentas e sessenta quilocalorias, mil quinhentos e cinco",
+            "sete vírgula três",
+        );
+        assert!(faithful(table, &read).is_ok());
+        assert!(faithful(table, &read.repeat(6)).is_err());
+        let years = "Median 2025 2026 2027 2028 Longer run Change in real GDP 1.6 1.8 1.9 1.8 1.8June projection 1.4 1.6 1.8 1.8";
+        let read = "Median. Change in real GDP: twenty twenty-five, one point six percent; twenty twenty-six, one point eight; twenty twenty-seven, one point nine; twenty twenty-eight, one point eight; longer run, one point eight. June projection: twenty twenty-five, one point four; twenty twenty-six, one point six; twenty twenty-seven, one point eight; twenty twenty-eight, one point eight.";
+        assert!(faithful(years, read).is_ok());
     }
 
     #[test]

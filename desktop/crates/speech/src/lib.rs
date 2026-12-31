@@ -6,11 +6,13 @@
 
 mod cancel;
 mod error;
+mod recent;
 mod synthesis;
 mod transcription;
 
 pub use cancel::Cancel;
 pub use error::SpeechError;
+pub use recent::Recent;
 pub use synthesis::{
     Flow, Runs, Speed, Synthesizer, SynthesizerInfo, TtsRequest, TtsSink, VoiceInfo, WordMark,
     WordTiming,

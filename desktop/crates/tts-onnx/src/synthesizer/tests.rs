@@ -1,5 +1,3 @@
-use std::fs;
-
 use audie_speech::Speed;
 use audie_user_text::UserText;
 
@@ -7,6 +5,7 @@ use super::*;
 use crate::network::Spoken;
 use crate::phonemizer::PhonemizerError;
 use crate::voices::STYLE_SIZE;
+use crate::voices::tests::{numpy, write_archive};
 
 /// Samples of each phoneme and of each silence at the ends.
 const LASTS: u64 = 1_200;
@@ -59,16 +58,13 @@ fn synthesizer(network: Beeps) -> OnnxSynthesizer {
     let folder = tempfile::tempdir().unwrap();
     let styles = (0..510_u16).flat_map(|row| std::iter::repeat_n(f32::from(row), STYLE_SIZE));
     let styles: Vec<u8> = styles.flat_map(f32::to_le_bytes).collect();
-    for voice in Model::Canora.own_voices() {
-        fs::write(folder.path().join(format!("{voice}.voice")), &styles).unwrap();
-    }
-    let mut voices = Voices::open(Model::Canora, folder.path()).unwrap();
+    write_archive(folder.path(), &[("pf_dora", numpy("<f4", &styles))]);
+    let mut voices = Voices::open(folder.path()).unwrap();
     // Read while the folder is there.
-    voices.get("pf_beatriz").unwrap();
+    voices.get("pf_dora").unwrap();
     OnnxSynthesizer {
         voices,
         network: Box::new(network),
-        style: Style::Plain,
         phonemizer: Box::new(Letters),
     }
 }
@@ -76,7 +72,7 @@ fn synthesizer(network: Beeps) -> OnnxSynthesizer {
 fn request(text: &str, speed: u16) -> TtsRequest {
     TtsRequest {
         text: UserText::new(text),
-        voice: "pf_beatriz".into(),
+        voice: "pf_dora".into(),
         language: None,
         speed: Speed(speed),
     }
@@ -223,7 +219,7 @@ fn a_request_the_model_cannot_serve_is_an_error_of_its_own() {
         synthesizer(Beeps::default()).synthesize(&request, &mut Kept::default(), &Cancel::new())
     };
     let voice = TtsRequest {
-        voice: "pf_dora".into(),
+        voice: "pf_ana".into(),
         ..request("a", 100)
     };
     assert!(matches!(

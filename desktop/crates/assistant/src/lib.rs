@@ -15,10 +15,25 @@ use audie_user_text::UserText;
 
 pub use address::Address;
 pub use client::{Service, models};
-pub use dictation::PRESETS;
 
-/// How a text is prepared to be read, until the person writes something else.
-pub const FOR_READING: &str = include_str!("reading.txt");
+/// What the app asks for by itself, in a language of the app.
+#[derive(Debug, Clone, Copy)]
+pub struct Texts {
+    /// How a text is prepared to be read, until the person writes something else.
+    pub reading: &'static str,
+    /// What can be done to a dictation, by the id the settings keep.
+    pub dictation: [(&'static str, &'static str); 4],
+}
+
+pub const ENGLISH: Texts = Texts {
+    reading: include_str!("reading.txt"),
+    dictation: dictation::ENGLISH,
+};
+
+pub const PORTUGUESE: Texts = Texts {
+    reading: include_str!("reading_pt.txt"),
+    dictation: dictation::PORTUGUESE,
+};
 
 /// How long a model thinks before it answers, for the ones that do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -88,10 +103,14 @@ impl AssistantError {
 /// How many passages are remembered. They stay in memory, and never on the disk.
 const REMEMBERED: usize = 400;
 
-/// Asks, and remembers what was answered: a text read twice is rewritten once.
+/// What came for a passage, or why it was no good.
+type Answer = Result<String, &'static str>;
+
+/// Asks, and remembers what was answered: a text read twice is rewritten once. An answer that was no
+/// good is remembered too, or each new reading would wait for another one.
 #[derive(Default)]
 pub struct Assistant {
-    answers: Mutex<VecDeque<(u64, String)>>,
+    answers: Mutex<VecDeque<(u64, Answer)>>,
 }
 
 impl Assistant {
@@ -104,14 +123,17 @@ impl Assistant {
         cancel: &Cancel,
     ) -> Result<UserText, AssistantError> {
         let id = id(service, instructions, text.expose());
-        if let Some(known) = self.known(id) {
-            return Ok(UserText::new(known));
-        }
-        let answer = client::ask(service, instructions, text.expose(), cancel)?;
-        let answer = faithful::faithful(text.expose(), &answer)
-            .map_err(|reason| AssistantError::Unfaithful { reason })?;
-        self.remember(id, answer.clone());
-        Ok(UserText::new(answer))
+        let answer = if let Some(known) = self.known(id) {
+            known
+        } else {
+            let answer = client::ask(service, instructions, text.expose(), cancel)?;
+            let answer = faithful::faithful(text.expose(), &answer);
+            self.remember(id, answer.clone());
+            answer
+        };
+        answer
+            .map(UserText::new)
+            .map_err(|reason| AssistantError::Unfaithful { reason })
     }
 
     /// The transcript `text`, changed the way `wanted` says.
@@ -135,14 +157,14 @@ impl Assistant {
             })
     }
 
-    fn known(&self, id: u64) -> Option<String> {
+    fn known(&self, id: u64) -> Option<Answer> {
         let answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
         answers
             .iter()
             .find_map(|(known, answer)| (*known == id).then(|| answer.clone()))
     }
 
-    fn remember(&self, id: u64, answer: String) {
+    fn remember(&self, id: u64, answer: Answer) {
         let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
         if answers.len() == REMEMBERED {
             answers.pop_front();

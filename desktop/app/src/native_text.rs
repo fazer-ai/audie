@@ -14,6 +14,7 @@ pub(crate) enum Text {
     Pause,
     Quit,
     Read,
+    ReadScreen,
     Resume,
     Stop,
     Update,
@@ -21,12 +22,13 @@ pub(crate) enum Text {
 
 impl Text {
     #[cfg(test)]
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::CopyDictation,
         Self::Open,
         Self::Pause,
         Self::Quit,
         Self::Read,
+        Self::ReadScreen,
         Self::Resume,
         Self::Stop,
         Self::Update,
@@ -39,6 +41,7 @@ impl Text {
             Self::Pause => "pause",
             Self::Quit => "quit",
             Self::Read => "read",
+            Self::ReadScreen => "readScreen",
             Self::Resume => "resume",
             Self::Stop => "stop",
             Self::Update => "update",
@@ -198,6 +201,8 @@ fn cause(code: &str) -> Option<&'static str> {
         "unsupported_language" => "noVoice",
         "unknown_voice" => "unknownVoice",
         "protected_field" => "protectedField",
+        "no_text_in_picture" => "noTextInPicture",
+        "screen_not_allowed" => "screenNotAllowed",
         "not_allowed" => "notAllowed",
         "no_audio_device" => "noDevice",
         "audio_device_busy" => "deviceBusy",
@@ -222,7 +227,8 @@ fn camel_case(code: &str) -> String {
     })
 }
 
-fn is_portuguese(language: Language) -> bool {
+/// Whether the app is in Portuguese. It is in English otherwise.
+pub(crate) fn is_portuguese(language: Language) -> bool {
     match language {
         Language::Portuguese => true,
         Language::English => false,

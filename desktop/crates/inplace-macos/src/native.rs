@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use audie_inplace::ink::WordFont;
 use audie_inplace::space::{AxPoints, Rect};
-use audie_inplace::{Bounds, SurfaceError, TextSurface, WindowRef, WindowState, same_text};
+use audie_inplace::{
+    Bounds, PICTURE, SurfaceError, TextSurface, WindowRef, WindowState, same_text,
+};
 use audie_timeline::Utf16Index;
 
 use crate::host::{Host, Stretch, WindowNumber};
@@ -31,6 +33,9 @@ pub(crate) struct NativeText<H: Host> {
     path: Path,
     /// Where the selection starts in the text of the element.
     start: u32,
+    /// Where the text has a picture that the element does not count: WebKit gives a character for an
+    /// icon in the selection, and its index goes over it as if nothing was there.
+    uncounted: Vec<u32>,
     warm_until: Instant,
 }
 
@@ -39,7 +44,18 @@ impl<H: Host> NativeText<H> {
     /// the place it says the selection is.
     pub(crate) fn find(host: &H, element: H::Element, text: &str) -> Option<Self> {
         let window = host.window(&element)?;
-        [Path::Index, Path::Marker].into_iter().find_map(|path| {
+        let index = Utf16Index::new(text);
+        let pictures: Vec<u32> = text
+            .match_indices(PICTURE)
+            .map(|(byte, _)| index.to_u16(byte))
+            .collect();
+        let mut ways = vec![(Path::Index, Vec::new())];
+        // Before the plain one, which could pass with a space after the text in the place of one.
+        if !pictures.is_empty() {
+            ways.push((Path::Marker, pictures));
+        }
+        ways.push((Path::Marker, Vec::new()));
+        ways.into_iter().find_map(|(path, uncounted)| {
             let start = selection_start(host, &element, path).ok()?;
             let found = Self {
                 host: host.clone(),
@@ -47,15 +63,21 @@ impl<H: Host> NativeText<H> {
                 window,
                 path,
                 start,
+                uncounted,
                 warm_until: host.now() + WARM_UP,
             };
-            let app = found.string(0..Utf16Index::new(text).u16_len()).ok()?;
+            let app = found.string(0..index.u16_len()).ok()?;
             same_text(&app, text).then_some(found)
         })
     }
 
     fn stretch(&self, range: Range<u32>) -> Result<Stretch<H::Marked>, SurfaceError> {
-        let at = |offset| self.start.checked_add(offset).ok_or(SurfaceError::Failed);
+        let at = |offset: u32| {
+            let before = self.uncounted.iter().filter(|at| **at < offset).count();
+            let counted = offset.checked_sub(u32::try_from(before).ok()?)?;
+            self.start.checked_add(counted)
+        };
+        let at = |offset| at(offset).ok_or(SurfaceError::Failed);
         let range = at(range.start)?..at(range.end)?;
         Ok(match self.path {
             Path::Index => Stretch::Index(range),

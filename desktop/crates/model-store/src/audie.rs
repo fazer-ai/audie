@@ -7,6 +7,9 @@ pub const DICTATION: &str = "dictation";
 /// The kind of the models that turn text into speech.
 pub const READING: &str = "reading";
 
+/// Models the app offered once. What is left of them is deleted.
+pub const RETIRED: [&str; 1] = ["canora-portuguese"];
+
 /// The models the app offers.
 pub fn audie_catalog() -> Result<Catalog, CatalogError> {
     Catalog::from_json(include_str!("../catalog/audie.json"))
@@ -22,10 +25,11 @@ mod tests {
     }
 
     #[test]
-    fn the_catalog_is_valid_and_has_the_three_models() {
+    fn the_catalog_is_valid_and_has_the_two_models() {
         let catalog = audie_catalog().unwrap();
         let ids: Vec<_> = catalog.models().iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["parakeet-ultra", "canora-portuguese", "kokoro"]);
+        assert_eq!(ids, ["parakeet-ultra", "kokoro"]);
+        assert!(!ids.iter().any(|id| RETIRED.contains(id)));
     }
 
     #[test]
@@ -34,10 +38,7 @@ mod tests {
             recommended(DICTATION, "pt-BR").as_deref(),
             Some("parakeet-ultra")
         );
-        assert_eq!(
-            recommended(READING, "pt-BR").as_deref(),
-            Some("canora-portuguese")
-        );
+        assert_eq!(recommended(READING, "pt-BR").as_deref(), Some("kokoro"));
         assert_eq!(recommended(READING, "en-US").as_deref(), Some("kokoro"));
         assert_eq!(recommended(DICTATION, "ja"), None);
     }

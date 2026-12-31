@@ -1,6 +1,6 @@
 # Architecture
 
-fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, with the word being spoken marked over the text of the app it came from), on macOS, Windows and Ubuntu.
+fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, with the word being spoken marked over the text of the app it came from, or what is written in a part of the screen, on macOS), on macOS, Windows and Ubuntu.
 
 ## Rules
 
@@ -30,13 +30,13 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 | `contract` | what crosses to the window: settings, status, errors, with the TypeScript generated from it |
 | `settings` | the settings file: written whole, with a copy of the last good one, and a revision that refuses a stale save |
 | `core` | the thread that owns the session, the drivers it calls and the status it publishes |
-| `speech` | what a speech engine does: the traits for text to sound and sound to text |
+| `speech` | what a speech engine does: the traits for text to sound and sound to text. Also the sound of the last texts, in memory only and for ten minutes, so that the same one read again starts at once |
 | `media` | the sound of an audio or video file, decoded a piece at a time, over Symphonia and libopus |
 | `audio` | playing and recording. The only crate that opens a sound device |
 | `history` | what was read and dictated, in SQLite, with its sound in files beside it, and the import of what audie 0.4 left |
 | `stt-ggml` | dictation models over transcribe.cpp, voice detection and long recordings |
 | `stretch` | the reading speed on any voice, without changing its pitch |
-| `tts-onnx` | the voices of Kokoro and Canora over ONNX Runtime, with eSpeak NG as a program of its own |
+| `tts-onnx` | the voices of Kokoro over ONNX Runtime, with eSpeak NG as a program of its own |
 | `worker` | runs an engine in a process of its own. The half that knows nothing about speech is generic |
 | `model-store` | the catalog of models, and their downloads, checks and folders |
 | `tts-apple` | the voices of macOS. They run in the app process, because they need its main loop |
@@ -46,7 +46,7 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 | `overlay` | the small bar over the other apps: what it shows and how it is drawn |
 | `overlay-macos` | the window of the bar on macOS |
 | `guide` | the small window beside the settings of macOS that says the next step of a permission. What it decides is neutral |
-| `platform` | what the app asks of the system: the selection, typing text, permissions |
+| `platform` | what the app asks of the system: the selection, the text in a part of the screen, typing text, permissions |
 | `session` | the state machine of the shortcuts: hold or toggle, dictating, transcribing, reading, cancel |
 
 A crate that talks to the system lives apart, behind the traits above, and is the only place where `unsafe` is allowed.

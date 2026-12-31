@@ -22,7 +22,28 @@ const LOOKUP_LIMIT: Duration = Duration::from_millis(500);
 ///
 /// A page of a Chromium app gets its complete accessibility mode turned on first, so that its word
 /// rectangles come while the reading starts. A native field of the same app does not need it.
+///
+/// Until something asks for that mode, such an app may show no page at all. So it is also turned on
+/// when the text was not found, for the next look to find it.
 pub(crate) fn locate<H: Host>(
+    host: &H,
+    modes: &Arc<Modes<H>>,
+    process: Option<u32>,
+    text: &str,
+) -> Option<Box<dyn TextSurface<AxPoints>>> {
+    let found = look(host, modes, process, text);
+    if found.is_none()
+        && let Some(process) = process
+            .and_then(|process| i32::try_from(process).ok())
+            .or_else(|| host.front())
+        && let Some(family) = host.family(process)
+    {
+        modes.request(process, family);
+    }
+    found
+}
+
+fn look<H: Host>(
     host: &H,
     modes: &Arc<Modes<H>>,
     process: Option<u32>,

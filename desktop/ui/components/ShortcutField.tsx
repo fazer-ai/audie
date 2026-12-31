@@ -5,6 +5,7 @@ import { Button } from "@/client/components/Button";
 import { commands } from "@/desktop/bindings.gen";
 import { useBackend } from "@/desktop/lib/backend";
 import { isSafeShortcut, shortcutOf } from "@/desktop/lib/keys";
+import { isSetUp } from "@/desktop/lib/services";
 import { Shortcut } from "./Shortcut";
 
 // Shows a shortcut and records another one: the next keys pressed become it.
@@ -24,8 +25,10 @@ export function ShortcutField({
   const others = [
     settings.reading.shortcut,
     settings.reading.pauseShortcut,
+    settings.reading.screenShortcut,
     settings.dictation.shortcut,
-    settings.dictation.tidy.shortcut,
+    // It is free until there is a service.
+    isSetUp(settings.assistant) ? settings.dictation.tidy.shortcut : null,
   ].filter((other) => other !== null && other !== keys);
   const [isRecording, setIsRecording] = useState(false);
   const [problem, setProblem] = useState<"plain" | "repeated" | null>(null);
@@ -62,13 +65,16 @@ export function ShortcutField({
       info.platform === "macos"
         ? t(
             "desktop.shortcut.plain",
-            "Use it with at least one more key, such as Control or Option.",
+            "That key won't work alone. Try it with Control or Option.",
           )
         : t(
             "desktop.shortcut.plainCtrl",
-            "Use it with at least one more key, such as Ctrl or Alt.",
+            "That key won't work alone. Try it with Ctrl or Alt.",
           ),
-    repeated: t("desktop.shortcut.repeated", "The app already uses this one."),
+    repeated: t(
+      "desktop.shortcut.repeated",
+      "audie already uses this shortcut. Choose another.",
+    ),
   };
   const isRefused = keys !== null && status.refusedShortcuts.includes(keys);
   return (
@@ -76,7 +82,7 @@ export function ShortcutField({
       <div className="flex items-center gap-3">
         {isRecording ? (
           <span role="status" className="text-text-secondary text-sm">
-            {t("desktop.shortcut.recording", "Press the new shortcut")}
+            {t("desktop.shortcut.recording", "Press the new keys")}
           </span>
         ) : (
           keys && <Shortcut keys={keys} />
@@ -92,14 +98,14 @@ export function ShortcutField({
           {isRecording
             ? t("desktop.shortcut.cancel", "Cancel")
             : keys
-              ? t("desktop.shortcut.change", "Change")
-              : t("desktop.shortcut.choose", "Choose")}
+              ? t("desktop.shortcut.change", "Change shortcut")
+              : t("desktop.shortcut.choose", "Set shortcut")}
         </Button>
         {keys && onClear && !isRecording && (
           <Button
             variant="ghost"
             size="sm"
-            aria-label={t("desktop.shortcut.clear", "Take the shortcut away")}
+            aria-label={t("desktop.shortcut.clear", "Remove shortcut")}
             onClick={onClear}
           >
             <X aria-hidden="true" />
@@ -115,7 +121,7 @@ export function ShortcutField({
         <p role="alert" className="text-error text-xs">
           {t(
             "desktop.shortcut.refused",
-            "Another app is using this shortcut. Choose another one.",
+            "Another app uses this shortcut. Choose another.",
           )}
         </p>
       )}

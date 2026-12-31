@@ -27,7 +27,7 @@ export function Page({
 }: {
   steps: Steps;
   title: string;
-  description: string;
+  description?: string;
   // The label of the main button. It is "Continue" when missing.
   next?: string;
   isNextDisabled?: boolean;
@@ -45,7 +45,7 @@ export function Page({
         <div className="flex items-center gap-2">
           {!isLast && (
             <Button variant="ghost" onClick={onLeave}>
-              {t("desktop.onboarding.leave", "Set it up later")}
+              {t("desktop.onboarding.leave", "Resume later")}
             </Button>
           )}
           <LanguageMenu />
@@ -57,7 +57,9 @@ export function Page({
             <h1 className="text-text-primary text-2xl font-semibold text-balance">
               {title}
             </h1>
-            <p className="text-text-secondary text-sm">{description}</p>
+            {description && (
+              <p className="text-text-secondary text-sm">{description}</p>
+            )}
           </div>
           <NoticeBar />
           {children}

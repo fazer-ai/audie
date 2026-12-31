@@ -21,6 +21,9 @@ pub enum Shortcut {
     Dictate,
     /// Reads the selection, or stops the reading in course.
     Read,
+    /// Reads what is written in a part of the screen, which the person chooses, or stops the reading
+    /// in course.
+    ReadScreen,
     /// Pauses or resumes the reading in course.
     Pause,
     /// Escape: cancels whatever is active.
@@ -80,8 +83,11 @@ pub enum Event {
     TextInserted(RunId),
     InsertFailed(RunId),
 
+    /// The person chose the part of the screen to read.
+    ScreenChosen(RunId),
     /// The first sound of a reading is out.
     SpeechStarted(RunId),
+    /// Also when the person gave up choosing a part of the screen.
     SpeechFinished(RunId),
     /// The reading ended on an error, including having nothing to read.
     SpeechFailed(RunId),

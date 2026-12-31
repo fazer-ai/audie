@@ -13,6 +13,7 @@ mod host;
 mod insertion;
 mod keys;
 mod permissions;
+mod screen;
 mod selection;
 mod sys;
 #[cfg(test)]
@@ -28,6 +29,7 @@ use audie_user_text::UserText;
 
 use clipboard::Clipboard;
 pub use permissions::MacPermissions;
+pub use screen::MacScreenReader;
 use sys::Mac;
 
 /// The person asked the system for less movement.
@@ -69,7 +71,7 @@ impl MacPlatform {
         }
     }
 
-    /// Gives the clipboard back if a paste still holds it, which takes up to a second. To be called
+    /// Gives the clipboard back if a paste or a copy still holds it, which takes up to a second. To be called
     /// before the app closes: the user would find the dictation where their copy was.
     pub fn close(&self) {
         self.clipboard.settle(&Mac);
@@ -84,7 +86,23 @@ pub struct MacSelectionReader {
 
 impl SelectionReader for MacSelectionReader {
     fn read(&mut self) -> Result<Selection, PlatformError> {
-        selection::read(&Mac, &self.clipboard)
+        let read = selection::read(&Mac, &self.clipboard);
+        settle_soon(&self.clipboard);
+        read
+    }
+}
+
+/// Gives the clipboard back in the background, when a paste or a copy still holds it.
+fn settle_soon(clipboard: &Arc<Clipboard>) {
+    if !clipboard.owes() {
+        return;
+    }
+    let waiting = Arc::clone(clipboard);
+    let restore = thread::Builder::new()
+        .name("audie-clipboard".to_owned())
+        .spawn(move || waiting.settle(&Mac));
+    if restore.is_err() {
+        clipboard.settle(&Mac);
     }
 }
 
@@ -96,13 +114,7 @@ pub struct MacTextInserter {
 impl TextInserter for MacTextInserter {
     fn insert(&mut self, text: &UserText, then: Option<SendKey>) -> Result<(), PlatformError> {
         insertion::insert(&Mac, &self.clipboard, text, then)?;
-        let clipboard = Arc::clone(&self.clipboard);
-        let restore = thread::Builder::new()
-            .name("audie-clipboard".to_owned())
-            .spawn(move || clipboard.settle(&Mac));
-        if restore.is_err() {
-            self.clipboard.settle(&Mac);
-        }
+        settle_soon(&self.clipboard);
         Ok(())
     }
 

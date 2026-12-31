@@ -5,6 +5,8 @@ mod keyboard;
 mod layout;
 pub(crate) mod microphone;
 mod pasteboard;
+pub(crate) mod picture;
+pub(crate) mod screen;
 pub(crate) mod settings;
 pub(crate) mod trust;
 

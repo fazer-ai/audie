@@ -6,7 +6,7 @@ import {
   MessageSquarePlus,
   Mic,
   Settings2,
-  Sparkles,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   type ComponentType,
@@ -24,6 +24,7 @@ import { FileDrop } from "./components/FileDrop";
 import { NoticeBar } from "./components/NoticeBar";
 import { PageHeader } from "./components/PageHeader";
 import { ProCard, useProCard } from "./components/ProCard";
+import { ScrollArea } from "./components/ScrollArea";
 import { useBackend } from "./lib/backend";
 import { setFeedbackKind } from "./lib/feedbackDraft";
 import { useLive } from "./lib/live";
@@ -37,7 +38,7 @@ import { ReportContext } from "./lib/report";
 import { useScrollMemory } from "./lib/useScrollMemory";
 import { Onboarding } from "./onboarding/Onboarding";
 import { AboutScreen } from "./screens/AboutScreen";
-import { AssistantScreen } from "./screens/AssistantScreen";
+import { AdvancedScreen } from "./screens/AdvancedScreen";
 import { DictationScreen } from "./screens/DictationScreen";
 import { FeedbackScreen } from "./screens/FeedbackScreen";
 import { GeneralScreen } from "./screens/GeneralScreen";
@@ -63,6 +64,7 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
   const { current, canGoBack, canGoForward, move, goTo } = useVisits("reading");
   const isMac = useBackend().info.platform === "macos";
   const scroller = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   useNavigationKeys(isMac, move);
   useScrollMemory(current.id, scroller);
   const update = useLive("update", commands.updateState);
@@ -85,12 +87,6 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
       screen: DictationScreen,
     },
     {
-      key: "assistant",
-      label: t("desktop.nav.assistant", "AI"),
-      icon: Sparkles,
-      screen: AssistantScreen,
-    },
-    {
       key: "history",
       label: t("desktop.nav.history", "History"),
       icon: HistoryIcon,
@@ -103,6 +99,12 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
       screen: GeneralScreen,
     },
     {
+      key: "advanced",
+      label: t("desktop.nav.advanced", "Advanced"),
+      icon: SlidersHorizontal,
+      screen: AdvancedScreen,
+    },
+    {
       key: "about",
       label: t("desktop.nav.about", "About"),
       icon: Info,
@@ -111,7 +113,7 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
   ];
   const feedback = {
     key: "feedback" as const,
-    label: t("desktop.nav.feedback", "Send feedback"),
+    label: t("desktop.nav.feedback", "Feedback"),
     icon: MessageSquarePlus,
     screen: FeedbackScreen,
   };
@@ -131,31 +133,33 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
     <NavigationContext.Provider value={goTo}>
       <ReportContext.Provider value={report}>
         <div className="flex h-dvh">
-          <div className="flex w-52 shrink-0 flex-col gap-4 p-3 select-none">
+          <div className="flex w-56 shrink-0 flex-col gap-4 p-3 select-none">
             <Brand className="px-2 pt-1" />
-            <nav
-              aria-label={t("desktop.nav.label", "Sections")}
-              className="flex flex-col gap-0.5"
-            >
-              {sections.map(({ key, label, icon }) => (
-                <SidebarButton
-                  key={key}
-                  label={label}
-                  icon={icon}
-                  isCurrent={key === current.section}
-                  onClick={() => goTo(key)}
-                >
-                  {key === "about" && update?.kind === "available" && (
-                    <span className="bg-accent-solid ml-auto size-2 rounded-full">
-                      <span className="sr-only">
-                        {t("desktop.nav.update", "New version")}
+            <ScrollArea scroller={menu} fade="from-bg-primary">
+              <nav
+                aria-label={t("desktop.nav.label", "Sections")}
+                className="flex flex-col gap-0.5"
+              >
+                {sections.map(({ key, label, icon }) => (
+                  <SidebarButton
+                    key={key}
+                    label={label}
+                    icon={icon}
+                    isCurrent={key === current.section}
+                    onClick={() => goTo(key)}
+                  >
+                    {key === "about" && update?.kind === "available" && (
+                      <span className="bg-accent-solid ml-auto size-2 rounded-full">
+                        <span className="sr-only">
+                          {t("desktop.nav.update", "New version")}
+                        </span>
                       </span>
-                    </span>
-                  )}
-                </SidebarButton>
-              ))}
-            </nav>
-            <div className="mt-auto flex flex-col">
+                    )}
+                  </SidebarButton>
+                ))}
+              </nav>
+            </ScrollArea>
+            <div className="flex shrink-0 flex-col">
               {hasProCard && <ProCard />}
               <SidebarButton
                 label={feedback.label}
@@ -173,7 +177,7 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
               canGoForward={canGoForward}
               onMove={move}
             />
-            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+            <ScrollArea scroller={scroller}>
               <div
                 key={current.id}
                 className="mx-auto flex max-w-2xl flex-col gap-8 px-6 py-6"
@@ -181,7 +185,7 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
                 <NoticeBar />
                 <Screen />
               </div>
-            </div>
+            </ScrollArea>
           </main>
         </div>
         <FileDrop />
@@ -209,7 +213,7 @@ function SidebarButton({
       aria-current={isCurrent ? "page" : undefined}
       onClick={onClick}
       className={cn(
-        "text-text-secondary hover:bg-bg-hover flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium transition-colors",
+        "text-text-secondary hover:bg-bg-hover flex h-8 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm font-medium transition-colors",
         { "bg-bg-hover text-text-primary": isCurrent },
       )}
     >

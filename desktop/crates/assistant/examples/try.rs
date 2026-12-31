@@ -1,15 +1,15 @@
 //! Asks a real service, with the prompts of the app and texts that belong to nobody. The key comes
 //! in `AUDIE_KEY`, so that it stays out of the list of processes:
 //!
-//! `AUDIE_KEY=… cargo run -p audie-assistant --example try -- https://api.openai.com/v1 [model]`
+//! `AUDIE_KEY=… cargo run -p audie-assistant --example try -- https://api.openai.com/v1 [model] [pt]`
 //!
-//! Without a model it lists the ones of the service.
+//! Without a model it lists the ones of the service. With `pt` it asks in Portuguese.
 #![allow(clippy::print_stdout, reason = "it is a program for the terminal")]
 
 use std::error::Error;
 use std::time::{Duration, Instant};
 
-use audie_assistant::{Address, Assistant, Effort, FOR_READING, PRESETS, Service, models};
+use audie_assistant::{Address, Assistant, ENGLISH, Effort, PORTUGUESE, Service, models};
 use audie_speech::Cancel;
 use audie_user_text::UserText;
 
@@ -21,6 +21,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut arguments = std::env::args().skip(1);
     let address = arguments.next().ok_or("the address of the service")?;
     let model = arguments.next();
+    let texts = if arguments.next().as_deref() == Some("pt") {
+        PORTUGUESE
+    } else {
+        ENGLISH
+    };
     let service = Service {
         address: Address::parse(&address)?,
         model: model.clone().unwrap_or_default(),
@@ -45,10 +50,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     show(
         "reading",
         start,
-        assistant.for_reading(&service, FOR_READING, &read, &cancel),
+        assistant.for_reading(&service, texts.reading, &read, &cancel),
     );
     let dictated = UserText::new(DICTATED.to_owned());
-    for (id, prompt) in PRESETS {
+    for (id, prompt) in texts.dictation {
         let start = Instant::now();
         show(
             id,

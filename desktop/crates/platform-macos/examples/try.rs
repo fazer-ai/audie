@@ -3,6 +3,8 @@
 //! ```text
 //! cargo run -p audie-platform-macos --example try -- state
 //! cargo run -p audie-platform-macos --example try -- read
+//! cargo run -p audie-platform-macos --example try -- screen
+//! cargo run -p audie-platform-macos --example try -- picture some.png
 //! cargo run -p audie-platform-macos --example try -- around
 //! cargo run -p audie-platform-macos --example try -- insert "texto de teste"
 //! cargo run -p audie-platform-macos --example try -- ask accessibility
@@ -35,8 +37,8 @@ mod mac {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use audie_platform::{Permission, Permissions, SelectionReader, TextInserter};
-    use audie_platform_macos::{MacPermissions, MacPlatform};
+    use audie_platform::{Permission, Permissions, ScreenReader, SelectionReader, TextInserter};
+    use audie_platform_macos::{MacPermissions, MacPlatform, MacScreenReader};
     use audie_user_text::UserText;
 
     pub fn run() {
@@ -45,19 +47,31 @@ mod mac {
         match (command.as_str(), argument) {
             ("state", None) => state(),
             ("read", None) => read(),
+            ("screen", None) => screen(),
+            ("picture", Some(file)) => picture(&file),
+            ("warm-up", None) => {
+                let started = Instant::now();
+                MacScreenReader::warm_up();
+                thread::sleep(Duration::from_millis(500));
+                picture(&std::env::var("PICTURE").unwrap_or_default());
+                println!("{:?} in all", started.elapsed());
+            }
             ("around", None) => around(),
             ("insert", Some(text)) => insert(&UserText::new(text)),
             ("ask", Some(name)) => MacPermissions.request(permission(&name)),
             ("settings", Some(name)) => {
                 println!("{:?}", MacPermissions.open_settings(permission(&name)));
             }
-            _ => println!("state | read | around | insert <text> | ask <what> | settings <what>"),
+            _ => println!(
+                "state | read | screen | picture <file> | around | insert <text> | ask <what> | settings <what>"
+            ),
         }
     }
 
     fn permission(name: &str) -> Permission {
         match name {
             "microphone" => Permission::Microphone,
+            "screen" => Permission::Screen,
             _ => Permission::Accessibility,
         }
     }
@@ -65,12 +79,15 @@ mod mac {
     fn state() {
         println!("accessibility: {:?}", MacPermissions.accessibility());
         println!("microphone: {:?}", MacPermissions.microphone());
+        println!("screen: {:?}", MacPermissions.screen());
     }
 
     fn read() {
         wait();
         let started = Instant::now();
-        let read = MacPlatform::new().selection_reader().read();
+        let mac = MacPlatform::new();
+        let read = mac.selection_reader().read();
+        mac.close();
         println!("took {:?}", started.elapsed());
         match read {
             Ok(selection) => {
@@ -78,6 +95,31 @@ mod mac {
                 println!("{:?}", selection.text.expose());
             }
             Err(error) => println!("{}: {error}", error.code()),
+        }
+    }
+
+    fn screen() {
+        println!("choose a part of the screen, or press Escape");
+        let chosen = std::cell::Cell::new(None);
+        let read = MacScreenReader.read(&|| false, &|| chosen.set(Some(Instant::now())));
+        if let Some(chosen) = chosen.get() {
+            println!("took {:?} after the choice", chosen.elapsed());
+        }
+        match read {
+            Ok(Some(text)) => println!("{}", text.expose()),
+            Ok(None) => println!("gave up"),
+            Err(error) => println!("{}: {error}", error.code()),
+        }
+    }
+
+    fn picture(file: &str) {
+        let started = Instant::now();
+        let read = std::fs::read(file).map(|png| MacScreenReader::text_in(&png));
+        println!("took {:?}", started.elapsed());
+        match read {
+            Ok(Ok(text)) => println!("{}", text.expose()),
+            Ok(Err(error)) => println!("{}: {error}", error.code()),
+            Err(error) => println!("{error}"),
         }
     }
 

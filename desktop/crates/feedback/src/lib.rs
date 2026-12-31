@@ -20,6 +20,14 @@ pub enum Kind {
     Suggestion,
 }
 
+/// Who wants to be told when audie Pro is out. No `Debug`: it holds an address.
+#[derive(Serialize)]
+pub struct SignUp {
+    pub email: String,
+    /// The language to write to them in.
+    pub locale: String,
+}
+
 /// No `Debug` on purpose: it holds what the person wrote.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

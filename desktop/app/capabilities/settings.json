@@ -55,6 +55,7 @@
     "allow-update-state",
     "allow-voice-preview",
     "allow-voice-warm-up",
-    "allow-voices-list"
+    "allow-voices-list",
+    "allow-waitlist-join"
   ]
 }

@@ -22,8 +22,9 @@ const KEPT: usize = 4;
 /// looked for again this often.
 const NEXT_LOOK: Duration = Duration::from_millis(250);
 
-/// How long a text is looked for. The reading goes on meanwhile.
-const LOOK_FOR: Duration = Duration::from_secs(4);
+/// How long a text is looked for. The reading goes on meanwhile, and its end ends this too. A page
+/// that starts to show itself takes two or three seconds, and more on a busy computer.
+const LOOK_FOR: Duration = Duration::from_secs(12);
 
 /// Where a selection is, as the lookup answers it.
 type Located<S> = Option<Box<dyn TextSurface<S>>>;

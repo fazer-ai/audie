@@ -43,19 +43,19 @@ const title = (name: string) =>
 
 test("the steps are only the ones of what the person chose", async () => {
   open("welcome");
-  await press(/^Dictate/);
+  await press(/^Dictate text/);
   // Reading alone, on a Mac: choose, download, allow, try and done.
   await screen.findByRole("img", { name: "Step 1 of 5" });
-  await press(/^Listen to texts/);
+  await press(/^Hear text read aloud/);
   const next = screen.getByRole("button", { name: "Continue" });
-  await screen.findByText("Choose at least one");
+  await screen.findByText("Choose at least one option.");
   expect(next.hasAttribute("disabled")).toBe(true);
 });
 
 // Until macOS 15, WebKit gives every button `align-items: flex-start`, and the check mark left the corner.
 test("the rows of a choice take the whole width of the card", async () => {
   open("welcome");
-  for (const name of [/^Dictate/, /^Listen to texts/]) {
+  for (const name of [/^Dictate text/, /^Hear text read aloud/]) {
     const card = await screen.findByRole("button", { name });
     expect([...card.classList]).toContain("items-stretch");
   }
@@ -64,20 +64,20 @@ test("the rows of a choice take the whole width of the card", async () => {
 test("everything on the list starts to download on the way to the next step", async () => {
   open("downloads");
   await press("Download and continue");
-  await title("Let audie work in the other apps");
+  await title("Access to other apps");
   await press("Back");
   await screen.findByRole("progressbar", { name: "Parakeet Ultra" });
   // The voice too, on a computer that already has the voices of the system.
-  await screen.findByRole("progressbar", { name: "Canora Portuguese" });
+  await screen.findByRole("progressbar", { name: "Kokoro-82M" });
   await screen.findByRole("button", { name: "Continue" });
 });
 
 test("the voice on its way shows in the page that listens to a text", async () => {
   open("tryReading");
-  await title("Listen to a text");
-  expect(screen.queryByText("Canora Portuguese")).toBeNull();
-  await commands.modelDownload("canora");
-  await screen.findByRole("progressbar", { name: "Canora Portuguese" });
+  await title("Try reading aloud");
+  expect(screen.queryByText("Kokoro-82M")).toBeNull();
+  await commands.modelDownload("kokoro");
+  await screen.findByRole("progressbar", { name: "Kokoro-82M" });
 });
 
 test("a voice that arrives on the page gets ready for the first reading", async () => {
@@ -101,7 +101,7 @@ test("a voice that arrives on the page gets ready for the first reading", async 
     });
   try {
     open("tryReading");
-    const text = await screen.findByText(/^The kitchen clock/);
+    const text = await screen.findByText(/^Hi, I'm the voice of audie/);
     await waitFor(() => expect(warmUp).toHaveBeenCalledTimes(1));
     // The same list again is no reason to do it twice.
     await change();
@@ -124,13 +124,13 @@ test("it waits for a permission that is missing", async () => {
 
 test("a sentence that arrives in the field is the proof that dictation works", async () => {
   open("tryDictation");
-  const field = await screen.findByLabelText("Where the text appears");
+  const field = await screen.findByLabelText("Dictated text");
   fireEvent.change(field, { target: { value: "Bom dia." } });
-  await screen.findByText(/works the same way/);
+  await screen.findByText(/Do the same in any app/);
 });
 
 test("leaving the steps opens the settings", async () => {
   open("tryReading");
-  await press("Set it up later");
+  await press("Resume later");
   await screen.findByRole("navigation");
 });

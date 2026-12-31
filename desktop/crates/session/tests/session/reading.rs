@@ -1,7 +1,7 @@
 //! Reading, alone and against dictation.
 
 use audie_session::Activation::{PushToTalk, Toggle};
-use audie_session::Shortcut::{Cancel, Dictate, Pause, Read};
+use audie_session::Shortcut::{Cancel, Dictate, Pause, Read, ReadScreen};
 use audie_session::{Device, DictationEffect, Event, Notice, ReadingEffect, Status};
 
 use crate::driver::{Driver, start};
@@ -20,6 +20,41 @@ fn a_second_read_press_stops_the_reading() {
         assert_eq!(d.press(400, Read), [ReadingEffect::StopReading(run).into()]);
         assert_eq!(d.session.status(), Status::Idle);
     }
+}
+
+#[test]
+fn a_part_of_the_screen_is_chosen_and_then_read() {
+    let mut d = Driver::dictation_off();
+    let effects = d.external(0, ReadScreen);
+    let run = d.run();
+    assert_eq!(effects, [ReadingEffect::StartReadingScreen(run).into()]);
+    assert_eq!(d.session.status(), Status::ChoosingOnScreen(run));
+    assert_eq!(d.external(100, Pause), [], "nothing to pause");
+    assert_eq!(d.send(150, Event::DeviceLost(Device::Speaker)), []);
+    assert_eq!(d.send(200, Event::ScreenChosen(run)), []);
+    assert_eq!(d.session.status(), Status::PreparingReading(run));
+    d.send(300, Event::SpeechStarted(run));
+    assert_eq!(d.send(350, Event::ScreenChosen(run)), []);
+    assert_eq!(d.session.status(), Status::Reading(run));
+}
+
+#[test]
+fn choosing_a_part_of_the_screen_ends_by_any_way_out() {
+    for way_out in [ReadScreen, Read, Cancel] {
+        let mut d = Driver::dictation_off();
+        d.external(0, ReadScreen);
+        let run = d.run();
+        assert_eq!(
+            d.external(100, way_out),
+            [ReadingEffect::StopReading(run).into()]
+        );
+        assert_eq!(d.session.status(), Status::Idle);
+    }
+    let mut d = Driver::dictation_off();
+    d.external(0, ReadScreen);
+    let run = d.run();
+    assert_eq!(d.send(100, Event::SpeechFinished(run)), [], "gave up");
+    assert_eq!(d.session.status(), Status::Idle);
 }
 
 #[test]

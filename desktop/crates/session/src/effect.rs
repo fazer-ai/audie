@@ -55,6 +55,9 @@ pub enum ReadingEffect {
     /// Take the selection and read it. Answer with `SpeechStarted` and then `SpeechFinished`, or
     /// with `SpeechFailed`.
     StartReading(RunId),
+    /// Let the person choose a part of the screen, answer with `ScreenChosen`, and read what is
+    /// written there. The rest is as in `StartReading`.
+    StartReadingScreen(RunId),
     PauseReading(RunId),
     ResumeReading(RunId),
     /// Stop the sound, or give up starting it. No answer is needed.

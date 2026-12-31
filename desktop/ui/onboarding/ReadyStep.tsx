@@ -20,24 +20,24 @@ export function ReadyStep({ steps }: { steps: Steps }) {
         info.platform === "macos"
           ? t(
               "desktop.onboarding.readyMac",
-              "You can close this window. audie stays in the menu bar, at the top of the screen.",
+              "You can close this window. audie stays in the menu bar.",
             )
           : t(
               "desktop.onboarding.readyTray",
-              "You can close this window. audie stays beside the clock.",
+              "You can close this window. The audie icon stays near the clock.",
             )
       }
       next={t("desktop.onboarding.finish", "Finish")}
     >
       <SettingsSection
-        title={t("desktop.onboarding.remember", "To use in any app")}
+        title={t("desktop.onboarding.remember", "Your shortcuts")}
       >
         {reading && (
           <SettingsRow
-            label={t("desktop.onboarding.reading", "Listen to texts")}
+            label={t("desktop.onboarding.reading", "Hear text read aloud")}
             description={t(
               "desktop.onboarding.readingRecap",
-              "Select a text and press.",
+              "Select the text and press the shortcut.",
             )}
           >
             <Shortcut keys={settings.reading.shortcut} />
@@ -45,21 +45,16 @@ export function ReadyStep({ steps }: { steps: Steps }) {
         )}
         {dictation && (
           <SettingsRow
-            label={t("desktop.onboarding.dictation", "Dictate")}
+            label={t("desktop.onboarding.dictation", "Dictate text")}
             description={t(
               "desktop.onboarding.dictationRecap",
-              "With the cursor where the text goes.",
+              "Click where you want to type, press the shortcut, and speak.",
             )}
           >
             <Shortcut keys={settings.dictation.shortcut} />
           </SettingsRow>
         )}
-        <LoginRow
-          description={t(
-            "desktop.onboarding.loginHint",
-            "So the shortcuts always work. It starts with no window.",
-          )}
-        />
+        <LoginRow />
       </SettingsSection>
     </Page>
   );

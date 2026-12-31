@@ -67,6 +67,7 @@ impl Driver {
             Status::Recording { run, .. }
             | Status::Transcribing { run, .. }
             | Status::Inserting { run, .. }
+            | Status::ChoosingOnScreen(run)
             | Status::PreparingReading(run)
             | Status::Reading(run)
             | Status::ReadingPaused(run) => run,

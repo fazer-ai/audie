@@ -3,7 +3,7 @@
 use audie_contract::{
     AppError, AppInfo, AppStatus, AssistantKey, AssistantTexts, AssistantUse, Devices, Feedback,
     FeedbackContext, FeedbackOutcome, FileJob, HistoryPage, HistoryPlayback, HistoryQuery,
-    HistoryTrack, Model, Page, SettingsDocument, Topic, Trigger, UpdateState, Voice,
+    HistoryTrack, Language, Model, Page, SettingsDocument, Topic, Trigger, UpdateState, Voice,
 };
 use audie_settings::SettingsError;
 use audie_text::language::Lang;
@@ -39,6 +39,7 @@ pub(crate) fn app_info(app: AppHandle) -> AppInfo {
         version: app.package_info().version.to_string(),
         platform: std::env::consts::OS.to_owned(),
         highlight_problem: system::highlight_problem().map(str::to_owned),
+        can_read_screen: system::READS_SCREEN,
         can_hold_shortcut: shortcuts::can_hold(),
         intel_on_apple: intel_on_apple::is_to_warn(),
         from_store: store::is_here(),
@@ -83,9 +84,10 @@ pub(crate) fn login_blocked(app: AppHandle) -> bool {
     store::is_here() && store::login::is_off_in_windows(&app)
 }
 
+/// In the language the window is in, which may not be saved yet.
 #[tauri::command]
-pub(crate) fn assistant_texts() -> AssistantTexts {
-    assistance::texts()
+pub(crate) fn assistant_texts(language: Language) -> AssistantTexts {
+    assistance::texts(language)
 }
 
 #[tauri::command(async)]
@@ -145,6 +147,16 @@ pub(crate) fn feedback_send(
     state
         .feedbacks()
         .send(feedback, app.package_info().version.to_string())
+}
+
+/// Puts an address on the list of who wants to be told of audie Pro.
+#[tauri::command(async)]
+pub(crate) fn waitlist_join(
+    state: State<'_, AppState>,
+    email: String,
+    locale: String,
+) -> Result<FeedbackOutcome, AppError> {
+    state.feedbacks().sign_up(email, locale)
 }
 
 #[tauri::command]

@@ -89,7 +89,10 @@ mod mac {
         println!("{:?}", capability());
         println!("select a text in the other app, five seconds");
         thread::sleep(Duration::from_secs(5));
-        let selection = match MacPlatform::new().selection_reader().read() {
+        let mac = MacPlatform::new();
+        let read = mac.selection_reader().read();
+        mac.close();
+        let selection = match read {
             Ok(selection) => selection,
             Err(error) => {
                 println!("{}: {error}", error.code());

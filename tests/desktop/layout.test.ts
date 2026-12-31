@@ -55,7 +55,7 @@ test.skipIf(!browser)(
         return { left, right };
       }),
     );
-    expect(boxes).toHaveLength(9);
+    expect(boxes).toHaveLength(6);
     const gaps = boxes
       .slice(1)
       .map((box, i) => box.left - (boxes[i]?.right ?? 0));

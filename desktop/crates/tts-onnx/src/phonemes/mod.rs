@@ -1,6 +1,5 @@
 //! The phonemes of a text as Kokoro-82M takes them, each with the word of the text it sounds.
 
-mod canora;
 mod groups;
 mod heard;
 mod symbols;
@@ -17,18 +16,6 @@ use units::{Part, Unit};
 
 use crate::Language;
 use crate::phonemizer::{Phonemizer, PhonemizerError};
-
-/// How the alphabet of the phonemizer becomes the phonemes a model was trained on. English is
-/// written the same way for every model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Style {
-    /// Letter by letter: how the app has always read other languages with Kokoro-82M.
-    Plain,
-    /// As misaki, the pipeline Kokoro-82M was trained with, which a model tuned from it expects:
-    /// some tied letters become one symbol, and quotes and brackets are not spoken. In Portuguese,
-    /// words espeak-ng misreads are respelled first, as Canora does.
-    Tied,
-}
 
 /// One phoneme for the model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,10 +47,9 @@ pub(crate) struct Phonemes {
 pub(crate) fn phonemize(
     text: &str,
     language: Language,
-    style: Style,
     phonemizer: &mut dyn Phonemizer,
 ) -> Result<Phonemes, PhonemizerError> {
-    let rules = Rules::of(language, style);
+    let rules = Rules::of(language);
     let parts = rules.split(text);
     let passages: Vec<&[Unit]> = parts.iter().filter_map(Part::words).collect();
     if passages.is_empty() {
@@ -105,7 +91,7 @@ pub(crate) fn phonemize(
             (heard, groups)
         })
         .collect();
-    Ok(rules.write(text, &parts, spoken))
+    Ok(Rules::write(text, &parts, spoken))
 }
 
 fn ask(
@@ -124,23 +110,22 @@ fn ask(
     }
 }
 
-/// What changes from one language and [`Style`] to another.
+/// What changes from one language to another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rules {
-    English { british: bool },
+    English {
+        british: bool,
+    },
+    /// Letter by letter.
     Plain,
-    Tied { respelled: bool },
 }
 
 impl Rules {
-    fn of(language: Language, style: Style) -> Self {
-        match (language, style) {
-            (Language::AmericanEnglish, _) => Self::English { british: false },
-            (Language::BritishEnglish, _) => Self::English { british: true },
-            (_, Style::Plain) => Self::Plain,
-            (_, Style::Tied) => Self::Tied {
-                respelled: language == Language::BrazilianPortuguese,
-            },
+    fn of(language: Language) -> Self {
+        match language {
+            Language::AmericanEnglish => Self::English { british: false },
+            Language::BritishEnglish => Self::English { british: true },
+            _ => Self::Plain,
         }
     }
 
@@ -148,18 +133,6 @@ impl Rules {
         match self {
             Self::English { .. } => units::split_keeping_spaces(text),
             Self::Plain => units::split(text),
-            Self::Tied { respelled } => {
-                let mut parts = units::split(text);
-                parts.retain(|part| !part.is_quote_or_bracket());
-                if respelled {
-                    for part in &mut parts {
-                        if let Part::Words(units) = part {
-                            *units = canora::respell(units);
-                        }
-                    }
-                }
-                parts
-            }
         }
     }
 
@@ -167,12 +140,11 @@ impl Rules {
         match self {
             Self::English { british } => Heard::new(&symbols::english(ipa, british)),
             Self::Plain => Heard::new(ipa),
-            Self::Tied { .. } => Heard::new(&symbols::tied(ipa)),
         }
     }
 
     /// Puts the passages, in the order of the text, back between the punctuation.
-    fn write(self, text: &str, parts: &[Part], spoken: Vec<(Heard, Groups)>) -> Phonemes {
+    fn write(text: &str, parts: &[Part], spoken: Vec<(Heard, Groups)>) -> Phonemes {
         let mut out = Phonemes::default();
         let mut spoken = spoken.into_iter();
         for part in parts {
@@ -182,13 +154,6 @@ impl Rules {
                     let Some((heard, groups)) = spoken.next() else {
                         break;
                     };
-                    // misaki puts a space between passages ("sˈAs, a").
-                    if matches!(self, Self::Tied { .. })
-                        && !out.tokens.is_empty()
-                        && !heard.sounds.is_empty()
-                    {
-                        out.push_marks(" ");
-                    }
                     out.push_passage(text, units, &heard, &groups);
                 }
             }

@@ -17,18 +17,14 @@ export function PermissionsStep({ steps }: { steps: Steps }) {
   return (
     <Page
       steps={steps}
-      title={t(
-        "desktop.onboarding.permissions",
-        "Let audie work in the other apps",
-      )}
-      description={t(
-        "desktop.onboarding.permissionsHint",
-        "The system asks for your permission. Press each button and follow what appears. This page updates by itself.",
-      )}
+      title={t("desktop.onboarding.permissions", "Access to other apps")}
       isNextDisabled={isWaiting}
       hint={
         isWaiting
-          ? t("desktop.onboarding.allowAll", "Allow all of them to continue")
+          ? t(
+              "desktop.onboarding.allowAll",
+              "Allow all permissions to continue.",
+            )
           : undefined
       }
     >

@@ -9,12 +9,13 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo_Serialize>("app_info", undefined, options),
-	assistantKey: (options?: InvokeOptions) => __TAURI_INVOKE<AssistantKey>("assistant_key", undefined, options),
+	assistantKey: (options?: InvokeOptions) => __TAURI_INVOKE<AssistantKey_Serialize>("assistant_key", undefined, options),
 	/** The models the server says it has. */
 	assistantModels: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("assistant_models", undefined, options),
 	/** For the address in the settings. An empty key takes the saved one away. */
 	assistantSetKey: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("assistant_set_key", { key }, options),
-	assistantTexts: (options?: InvokeOptions) => __TAURI_INVOKE<AssistantTexts>("assistant_texts", undefined, options),
+	/** In the language the window is in, which may not be saved yet. */
+	assistantTexts: (language: Language, options?: InvokeOptions) => __TAURI_INVOKE<AssistantTexts>("assistant_texts", { language }, options),
 	/** `text` the way it would be read or typed, by the settings of now. */
 	assistantTry: (wanted: AssistantUse, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("assistant_try", { wanted, text }, options),
 	devicesList: (options?: InvokeOptions) => __TAURI_INVOKE<Devices>("devices_list", undefined, options),
@@ -24,6 +25,8 @@ export const commands = {
 	/** The code of something that went wrong for the window, such as a command that failed. */
 	feedbackNote: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("feedback_note", { code }, options),
 	feedbackSend: (feedback: Feedback_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<FeedbackOutcome>("feedback_send", { feedback }, options),
+	/** Puts an address on the list of who wants to be told of audie Pro. */
+	waitlistJoin: (email: string, locale: string, options?: InvokeOptions) => __TAURI_INVOKE<FeedbackOutcome>("waitlist_join", { email, locale }, options),
 	/** Files dropped on the window. */
 	filesAdd: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("files_add", { paths }, options),
 	/** Takes a file out of the list: one that waits, the one being transcribed or one that failed. */
@@ -139,6 +142,8 @@ export type Activation = "holdOrToggle" | "pushToTalk" | "toggle";
 export type Activity = { kind: "idle" } | 
 /**  `ready` once the microphone is open, `locked` once the key can be let go. */
 { kind: "recording"; ready: boolean; locked: boolean } | { kind: "transcribing" } | { kind: "inserting" } | 
+/**  The person is choosing a part of the screen to be read. */
+{ kind: "choosing" } | 
 /**  `speaking` once there is sound. */
 { kind: "reading"; speaking: boolean; paused: boolean };
 
@@ -155,6 +160,8 @@ export type AppInfo_Deserialize = {
 	platform: string,
 	/**  Why the word being read cannot be marked over other apps here, when it cannot. */
 	highlightProblem?: string | null,
+	/**  Whether a part of the screen can be read here. */
+	canReadScreen: boolean,
 	/**  Whether the system tells when the keys of a shortcut are let go. */
 	canHoldShortcut: boolean,
 	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
@@ -168,6 +175,8 @@ export type AppInfo_Serialize = {
 	platform: string,
 	/**  Why the word being read cannot be marked over other apps here, when it cannot. */
 	highlightProblem: string | null,
+	/**  Whether a part of the screen can be read here. */
+	canReadScreen: boolean,
 	/**  Whether the system tells when the keys of a shortcut are let go. */
 	canHoldShortcut: boolean,
 	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
@@ -208,10 +217,22 @@ export type AppStatus_Serialize = {
 	refusedShortcuts: string[],
 };
 
-/**  Whether there is a key for the address in the settings. The key itself never gets to the window. */
-export type AssistantKey = "missing" | "saved" | 
+/**  The key for the address in the settings. The key itself never gets to the window. */
+export type AssistantKey = AssistantKey_Serialize | AssistantKey_Deserialize;
+
+/**  The key for the address in the settings. The key itself never gets to the window. */
+export type AssistantKey_Deserialize = { kind: "missing" } | 
+/**  `end` is the last characters, to tell which one it is. None when it is too short for that. */
+{ kind: "saved"; end?: string | null } | 
 /**  The keychain of the system is locked, or is not there. */
-"unavailable";
+{ kind: "unavailable" };
+
+/**  The key for the address in the settings. The key itself never gets to the window. */
+export type AssistantKey_Serialize = { kind: "missing" } | 
+/**  `end` is the last characters, to tell which one it is. None when it is too short for that. */
+{ kind: "saved"; end: string | null } | 
+/**  The keychain of the system is locked, or is not there. */
+{ kind: "unavailable" };
 
 /**
  *  The language model that rewrites texts, where the person has one. The key is not here: it stays in
@@ -252,6 +273,8 @@ export type AssistantSettings_Serialize = {
 /**  What the app asks the AI for by itself, for the person to read and to start from. */
 export type AssistantTexts = {
 	reading: string,
+	/**  `reading` in every language of the app. One of these that was saved is not the person's. */
+	everyReading: string[],
 	dictation: Preset[],
 };
 
@@ -259,7 +282,19 @@ export type AssistantTexts = {
 export type AssistantUse = "reading" | "dictation";
 
 /**  Where the bar shows up over the other apps. */
-export type BarPlace = "topLeft" | "top" | "topRight" | "left" | "center" | "right" | "bottomLeft" | "bottom" | "bottomRight" | "nowhere";
+export type BarPlace = BarPlace_Serialize | BarPlace_Deserialize;
+
+/**  Where the bar shows up over the other apps. */
+export type BarPlace_Deserialize = "topLeft" | "top" | "topRight" | "left" | "right" | "bottomLeft" | 
+/**  The middle of the screen was a place too, over what the person reads. */
+"bottom" | 
+/**  The middle of the screen was a place too, over what the person reads. */
+"center" | "bottomRight" | "nowhere";
+
+/**  Where the bar shows up over the other apps. */
+export type BarPlace_Serialize = "topLeft" | "top" | "topRight" | "left" | "right" | "bottomLeft" | 
+/**  The middle of the screen was a place too, over what the person reads. */
+"bottom" | "bottomRight" | "nowhere";
 
 /**  "This changed, fetch it again." It carries no data, so a lost or late one costs nothing. */
 export type Changed = {
@@ -627,19 +662,19 @@ export type Onboarding_Serialize = {
 /**  Outside of the app, in the browser. */
 export type Page = 
 /**  Where the newest version is downloaded. */
-"download" | "source" | 
-/**  The list of who wants to be told of audie Pro, on the site. */
-"waitlist" | "licenses" | 
+"download" | "source" | "licenses" | 
 /**  The folder with what the app wrote about itself, for when something goes wrong. */
 "logs" | 
 /**  The settings of Windows where the person says what opens with it. */
 "startup";
 
-export type PermissionKind = "accessibility" | "microphone" | "shortcuts" | "support";
+export type PermissionKind = "accessibility" | "microphone" | "screen" | "shortcuts" | "support";
 
 export type Permissions = {
 	accessibility: Access,
 	microphone: Access,
+	/**  Seeing the screen, to read what is written in a part of it. */
+	screen: Access,
 	/**  Shortcuts that work in the other apps, which GNOME gives only when the person agrees. */
 	shortcuts: Access,
 	/**
@@ -697,12 +732,14 @@ export type ReadingSettings = ReadingSettings_Serialize | ReadingSettings_Deseri
 export type ReadingSettings_Deserialize = {
 	shortcut?: string,
 	pauseShortcut?: string | null,
+	/**  Reads a part of the screen. */
+	screenShortcut?: string | null,
 	/**
 	 *  The voice for each language, by the language without its region (`pt`). A language that is
 	 *  missing uses the app's own choice for it.
 	 */
 	voices?: { [key in string]: string },
-	/**  As a percentage of the voice's own speed: 150 is 1.5x. */
+	/**  As a percentage of 1x, which is about 250 words a minute: 150 is 1.5x. */
 	speed?: number,
 	highlight?: Highlight_Deserialize,
 	/**  The output device, by its system id. None follows the system. */
@@ -718,12 +755,14 @@ export type ReadingSettings_Deserialize = {
 export type ReadingSettings_Serialize = {
 	shortcut: string,
 	pauseShortcut: string | null,
+	/**  Reads a part of the screen. */
+	screenShortcut: string | null,
 	/**
 	 *  The voice for each language, by the language without its region (`pt`). A language that is
 	 *  missing uses the app's own choice for it.
 	 */
 	voices: { [key in string]: string },
-	/**  As a percentage of the voice's own speed: 150 is 1.5x. */
+	/**  As a percentage of 1x, which is about 250 words a minute: 150 is 1.5x. */
 	speed: number,
 	highlight: Highlight_Serialize,
 	/**  The output device, by its system id. None follows the system. */
@@ -791,7 +830,7 @@ export type Settings_Deserialize = {
 	theme?: Theme,
 	launchAtLogin?: boolean,
 	checkForUpdates?: boolean,
-	bar?: BarPlace,
+	bar?: BarPlace_Deserialize,
 	reading?: ReadingSettings_Deserialize,
 	dictation?: DictationSettings_Deserialize,
 	assistant?: AssistantSettings_Deserialize,
@@ -806,7 +845,7 @@ export type Settings_Serialize = {
 	theme: Theme,
 	launchAtLogin: boolean,
 	checkForUpdates: boolean,
-	bar: BarPlace,
+	bar: BarPlace_Serialize,
 	reading: ReadingSettings_Serialize,
 	dictation: DictationSettings_Serialize,
 	assistant: AssistantSettings_Serialize,
@@ -824,7 +863,7 @@ export type Tidy = Tidy_Serialize | Tidy_Deserialize;
 export type Tidy_Deserialize = {
 	/**  In every dictation. Otherwise only in the ones made with `shortcut`. */
 	always?: boolean,
-	/**  Dictates and tidies. */
+	/**  Dictates and tidies. It is only taken from the system once a service is set up. */
 	shortcut?: string | null,
 	/**  What to do, by the id of one of the app's prompts or of `prompts`. */
 	prompt?: string,
@@ -836,7 +875,7 @@ export type Tidy_Deserialize = {
 export type Tidy_Serialize = {
 	/**  In every dictation. Otherwise only in the ones made with `shortcut`. */
 	always: boolean,
-	/**  Dictates and tidies. */
+	/**  Dictates and tidies. It is only taken from the system once a service is set up. */
 	shortcut: string | null,
 	/**  What to do, by the id of one of the app's prompts or of `prompts`. */
 	prompt: string,
@@ -851,7 +890,7 @@ export type Topic = "settings" | "status" | "models" | "voices" | "devices" | "h
 "files" | "update";
 
 /**  What a button, the tray or the command line can ask for. */
-export type Trigger = "dictate" | "read" | "pause" | "cancel";
+export type Trigger = "dictate" | "read" | "readScreen" | "pause" | "cancel";
 
 /**  What is known about a newer version of the app. */
 export type UpdateState = UpdateState_Serialize | UpdateState_Deserialize;

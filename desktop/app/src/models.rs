@@ -1,19 +1,24 @@
 //! The models on this computer: what the window shows of them, and the jobs that fetch them.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use audie_contract::{AppError, Model, ModelKind, ModelState};
 use audie_model_store::{
-    DICTATION, HttpOptions, ModelStore, READING, StoreError, StoreOptions, audie_catalog,
+    DICTATION, HttpOptions, ModelStore, READING, RETIRED, StoreError, StoreOptions, audie_catalog,
 };
+
+/// The model in the place of the retired ones.
+const REPLACEMENT: &str = "kokoro";
 
 /// Called when what the window shows changed, with whether a model came or went.
 pub(crate) type OnChange = Arc<dyn Fn(bool) + Send + Sync>;
 
 pub(crate) struct Models {
     store: Arc<ModelStore>,
+    root: PathBuf,
     shown: Arc<Shown>,
 }
 
@@ -62,6 +67,7 @@ impl Models {
             failures: Mutex::default(),
             on_change,
         });
+        let folder = root.clone();
         let catalog = audie_catalog().map_err(|error| {
             tracing::error!(%error, "the catalog of models is wrong");
             AppError::new("unknown_model")
@@ -71,6 +77,12 @@ impl Models {
             HttpOptions::new(concat!("audie/", env!("CARGO_PKG_VERSION"))),
         );
         options.look_in = vec![old];
+        // Until the model in their place is here, the retired ones tell that it is missing.
+        let is_replaced = options.root.join(REPLACEMENT).is_dir();
+        let is_missed = !is_replaced && RETIRED.iter().any(|id| options.root.join(id).is_dir());
+        if !is_missed {
+            options.retired = RETIRED.map(str::to_owned).to_vec();
+        }
         let observer = Arc::clone(&shown);
         let store = ModelStore::open(
             catalog,
@@ -78,10 +90,20 @@ impl Models {
             Box::new(move |id, state| observer.update(id, observer.state(id, state))),
         )
         .map_err(|error| store_error(&error))?;
-        Ok(Self {
+        let models = Self {
             store: Arc::new(store),
+            root: folder,
             shown,
-        })
+        };
+        // The voice that left the app was the only one of many people, and reading would stop working.
+        // Each start tries again, until it is here.
+        if is_missed && let Err(error) = models.download(REPLACEMENT) {
+            tracing::error!(
+                code = error.code,
+                "the voice in the place of a retired one is not on its way"
+            );
+        }
+        Ok(models)
     }
 
     /// `language` is the person's, which decides what is recommended.
@@ -139,6 +161,10 @@ impl Models {
     }
 
     pub(crate) fn cancel(&self, id: &str) {
+        // Whoever does not want it is not asked again at the next start.
+        if id == REPLACEMENT {
+            forget_retired(&self.root);
+        }
         self.store.cancel(id);
     }
 
@@ -175,6 +201,18 @@ impl Models {
     }
 }
 
+/// Without the retired models nothing tells that the one in their place is missing.
+fn forget_retired(root: &Path) {
+    for id in RETIRED {
+        match std::fs::remove_dir_all(root.join(id)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                tracing::warn!(%error, id, "a retired model stayed on the disk");
+            }
+            _ => {}
+        }
+    }
+}
+
 fn store_error(error: &StoreError) -> AppError {
     AppError::new(error.code())
 }
@@ -200,6 +238,19 @@ mod tests {
         assert_eq!(percent(0, 0), 0);
         assert_eq!(percent(1, 3), 33);
         assert_eq!(percent(3, 3), 99);
+    }
+
+    #[test]
+    fn only_the_retired_models_go_when_the_person_gives_up_the_new_one() {
+        let root = std::env::temp_dir().join(format!("audie-retired-{}", std::process::id()));
+        for id in RETIRED.into_iter().chain(["other"]) {
+            std::fs::create_dir_all(root.join(id)).unwrap();
+        }
+        forget_retired(&root);
+        forget_retired(&root);
+        assert!(RETIRED.iter().all(|id| !root.join(id).exists()));
+        assert!(root.join("other").is_dir());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -1,0 +1,97 @@
+#![allow(unsafe_code, reason = "Vision is generated without safety notes")]
+
+use audie_platform::PlatformError;
+use audie_platform::picture::Line;
+use audie_user_text::UserText;
+use objc2::AnyThread as _;
+use objc2::rc::{Retained, autoreleasepool};
+use objc2_foundation::{NSArray, NSData, NSDictionary, NSError, NSLocale, NSString};
+use objc2_vision::{
+    VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel,
+};
+
+/// The lines written in a PNG, in the order Vision reads them, which knows about columns. It works on
+/// this Mac, with no network.
+pub(crate) fn lines(png: &[u8]) -> Result<Vec<Line>, PlatformError> {
+    let (width, height) = size(png).ok_or_else(|| PlatformError::Failed {
+        detail: "the picture is not a PNG".to_owned(),
+    })?;
+    autoreleasepool(|_| {
+        let request = VNRecognizeTextRequest::new();
+        request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
+        request.setUsesLanguageCorrection(true);
+        // The text may be in any language, whatever the ones of the person are.
+        request.setAutomaticallyDetectsLanguage(true);
+        let languages = languages(&request)?;
+        request.setRecognitionLanguages(&languages);
+        let handler = VNImageRequestHandler::initWithData_options(
+            VNImageRequestHandler::alloc(),
+            &NSData::with_bytes(png),
+            &NSDictionary::new(),
+        );
+        let asked: &VNRequest = &request;
+        handler
+            .performRequests_error(&NSArray::from_slice(&[asked]))
+            .map_err(|error| failed(&error))?;
+        let found = request.results().map(|found| found.to_vec());
+        let lines = found.unwrap_or_default().into_iter().filter_map(|line| {
+            let text = line.topCandidates(1).firstObject()?.string();
+            // SAFETY: it only reads where the line is.
+            let place = unsafe { line.boundingBox() };
+            Some(Line {
+                text: UserText::new(text.to_string()),
+                left: place.origin.x * width,
+                // Vision counts from the bottom.
+                top: (1.0 - place.origin.y - place.size.height) * height,
+                width: place.size.width * width,
+                height: place.size.height * height,
+            })
+        });
+        Ok(lines.collect())
+    })
+}
+
+/// The languages of the person that Vision knows, in their order, and then English.
+fn languages(
+    request: &VNRecognizeTextRequest,
+) -> Result<Retained<NSArray<NSString>>, PlatformError> {
+    // SAFETY: it only reads what this version of macOS knows.
+    let known = unsafe { request.supportedRecognitionLanguagesAndReturnError() }
+        .map_err(|error| failed(&error))?;
+    let known: Vec<String> = known.iter().map(|tag| tag.to_string()).collect();
+    let mut wanted: Vec<&str> = Vec::new();
+    let own: Vec<String> = NSLocale::preferredLanguages()
+        .iter()
+        .map(|tag| tag.to_string())
+        .collect();
+    for tag in own.iter().map(String::as_str).chain(["en-US"]) {
+        let language = |tag: &str| tag.split('-').next().map(str::to_owned);
+        let same = known
+            .iter()
+            .filter(|known| {
+                tag.strip_prefix(known.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+            })
+            .max_by_key(|known| known.len())
+            .or_else(|| known.iter().find(|known| language(known) == language(tag)));
+        if let Some(same) = same.filter(|same| !wanted.contains(&same.as_str())) {
+            wanted.push(same);
+        }
+    }
+    let wanted: Vec<_> = wanted.into_iter().map(NSString::from_str).collect();
+    Ok(NSArray::from_retained_slice(&wanted))
+}
+
+/// The first part of a PNG has its size.
+fn size(png: &[u8]) -> Option<(f64, f64)> {
+    let part = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+    let is_png = png.starts_with(b"\x89PNG\r\n\x1a\n");
+    is_png.then_some(())?;
+    Some((part(16)?.into(), part(20)?.into()))
+}
+
+fn failed(error: &NSError) -> PlatformError {
+    PlatformError::Failed {
+        detail: format!("Vision failed with code {}", error.code()),
+    }
+}

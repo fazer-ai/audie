@@ -13,7 +13,7 @@ use std::time::Duration;
 use audie_audio::{AudioError, DeviceId, PlayOptions, PlayState, Playback, Player, PlayerEvent};
 use audie_audio::{Feed, PushError, SegmentFeed};
 use audie_contract::AppError;
-use audie_platform::{PlatformError, Selection, SelectionReader};
+use audie_platform::{PlatformError, ScreenReader, Selection, SelectionReader};
 use audie_session::{Device, Event, ReadingEffect, RunId};
 use audie_speech::{Cancel, Flow, SpeechError, Speed, Synthesizer, TtsRequest, TtsSink, WordMark};
 use audie_text::chunker::{ChunkLimits, ChunkOptions, plan_read};
@@ -80,6 +80,7 @@ pub struct ReadText {
 
 pub struct ReadingParts {
     pub selection: Box<dyn SelectionReader>,
+    pub screen: Box<dyn ScreenReader>,
     pub synthesizer: Box<dyn Synthesizer>,
     pub player: Player,
     pub highlighter: Box<dyn Highlighter>,
@@ -90,8 +91,15 @@ pub struct ReadingParts {
 /// Called when a text is about to be read. Answers with where its sound goes, if it is to be kept.
 pub type OnRead = Box<dyn FnMut(ReadText) -> Option<Box<dyn Tape>> + Send>;
 
+/// Where the text to read is.
+#[derive(Clone, Copy)]
+enum Place {
+    Selection,
+    Screen,
+}
+
 enum Job {
-    Read(RunId, Arc<Control>),
+    Read(RunId, Place, Arc<Control>),
     Preview(Sample, Sender<Result<(), AppError>>),
 }
 
@@ -134,6 +142,7 @@ impl ReadingPipeline {
         let (to_reader, jobs) = channel();
         let mut reader = Reader {
             selection: parts.selection,
+            screen: parts.screen,
             synthesizer: parts.synthesizer,
             player: parts.player,
             highlighter: Arc::new(Mutex::new(parts.highlighter)),
@@ -156,6 +165,14 @@ impl ReadingPipeline {
         Previewer(self.to_reader.clone())
     }
 
+    fn start_reading(&mut self, run: RunId, place: Place) {
+        let control = Arc::new(Control::default());
+        if let Some((_, before)) = self.current.replace((run, Arc::clone(&control))) {
+            before.stop();
+        }
+        send(&self.to_reader, Job::Read(run, place, control));
+    }
+
     fn control(&self, run: RunId) -> Option<&Control> {
         let (current, control) = self.current.as_ref()?;
         (*current == run).then_some(control)
@@ -165,13 +182,8 @@ impl ReadingPipeline {
 impl ReadingDriver for ReadingPipeline {
     fn run(&mut self, effect: ReadingEffect) {
         match effect {
-            ReadingEffect::StartReading(run) => {
-                let control = Arc::new(Control::default());
-                if let Some((_, before)) = self.current.replace((run, Arc::clone(&control))) {
-                    before.stop();
-                }
-                send(&self.to_reader, Job::Read(run, control));
-            }
+            ReadingEffect::StartReading(run) => self.start_reading(run, Place::Selection),
+            ReadingEffect::StartReadingScreen(run) => self.start_reading(run, Place::Screen),
             ReadingEffect::PauseReading(run) => {
                 if let Some(playback) = self.control(run).and_then(Control::playback) {
                     playback.pause();
@@ -291,7 +303,7 @@ impl From<SpeechError> for Failure {
 
 impl From<PlatformError> for Failure {
     fn from(error: PlatformError) -> Self {
-        tracing::warn!(%error, "could not take the selection");
+        tracing::warn!(%error, "could not take the text");
         Self(AppError::new(error.code()))
     }
 }
@@ -305,6 +317,7 @@ impl From<AudioError> for Failure {
 
 struct Reader {
     selection: Box<dyn SelectionReader>,
+    screen: Box<dyn ScreenReader>,
     synthesizer: Box<dyn Synthesizer>,
     player: Player,
     /// Held for a whole reading, so the next one waits for the mark of the last to go away.
@@ -323,10 +336,10 @@ impl Reader {
                 preview.stop();
             }
             match job {
-                Job::Read(_, control) if control.cancel.is_cancelled() => {}
+                Job::Read(_, _, control) if control.cancel.is_cancelled() => {}
                 // The session ignores the failure of a reading the person has stopped.
-                Job::Read(run, control) => {
-                    if let Err(Failure(cause)) = guarded(|| self.read(run, &control)) {
+                Job::Read(run, place, control) => {
+                    if let Err(Failure(cause)) = guarded(|| self.read(run, place, &control)) {
                         self.reporter.speech_failed(run, cause);
                     }
                 }
@@ -360,12 +373,41 @@ impl Reader {
         Ok(())
     }
 
-    fn read(&mut self, run: RunId, control: &Arc<Control>) -> Result<(), Failure> {
-        let selection = self.selection.read()?;
+    /// `None` when the person gave up choosing it.
+    fn take(
+        &mut self,
+        run: RunId,
+        place: Place,
+        control: &Control,
+    ) -> Result<Option<Selection>, PlatformError> {
+        match place {
+            Place::Selection => self.selection.read().map(Some),
+            Place::Screen => {
+                let reporter = &self.reporter;
+                let text = self.screen.read(&|| control.cancel.is_cancelled(), &|| {
+                    reporter.report(Event::ScreenChosen(run));
+                })?;
+                Ok(text.map(|text| Selection {
+                    text,
+                    process: None,
+                }))
+            }
+        }
+    }
+
+    fn read(&mut self, run: RunId, place: Place, control: &Arc<Control>) -> Result<(), Failure> {
+        let Some(selection) = self.take(run, place, control)? else {
+            self.reporter.report(Event::SpeechFinished(run));
+            return Ok(());
+        };
         let options = (self.options)();
         let display = to_display_text(selection.text.expose());
         if !display.chars().any(char::is_alphanumeric) {
-            return Err(PlatformError::NothingSelected.into());
+            return Err(match place {
+                Place::Selection => PlatformError::NothingSelected,
+                Place::Screen => PlatformError::NoText,
+            }
+            .into());
         }
         let Some(languages) = languages_of(&display, &options.voices) else {
             return Err(SpeechError::ModelMissing.into());

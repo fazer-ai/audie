@@ -8,7 +8,7 @@ use audie_contract::{
     AppError, AppStatus, Feedback, FeedbackContext, FeedbackFailure, FeedbackKind, FeedbackOutcome,
     Notice,
 };
-use audie_feedback::{Failures, Kind, Outbox, Outcome, Submission, System};
+use audie_feedback::{Failures, FeedbackError, Kind, Outbox, Outcome, SignUp, Submission, System};
 use tauri::{AppHandle, Manager as _};
 
 use crate::state::AppState;
@@ -18,10 +18,15 @@ const HUB: &str = match option_env!("AUDIE_FEEDBACK_URL") {
     Some(address) => address,
     None => "https://app.fazer.ai/api/public/app-feedback",
 };
+const WAITLIST: &str = match option_env!("AUDIE_WAITLIST_URL") {
+    Some(address) => address,
+    None => "https://app.fazer.ai/api/public/waitlist",
+};
 const EVERY: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) struct Feedbacks {
     outbox: Outbox,
+    waitlist: Outbox,
     failures: Failures,
     /// The status is published many times with the same notice.
     last_notice: Mutex<Option<Notice>>,
@@ -31,6 +36,7 @@ impl Feedbacks {
     pub(crate) fn new(data: &Path) -> Self {
         Self {
             outbox: Outbox::new(data.join("feedback"), HUB),
+            waitlist: Outbox::new(data.join("waitlist"), WAITLIST),
             failures: Failures::default(),
             last_notice: Mutex::default(),
         }
@@ -90,13 +96,25 @@ impl Feedbacks {
             locale: Some(feedback.locale),
             errors,
         });
-        match sent {
-            Ok(Outcome::Sent) => Ok(FeedbackOutcome::Sent),
-            Ok(Outcome::Waiting) => Ok(FeedbackOutcome::Waiting),
-            Err(error) => {
-                tracing::error!(%error, "a feedback was not sent");
-                Err(AppError::new(error.code()))
-            }
+        outcome(sent)
+    }
+
+    pub(crate) fn sign_up(
+        &self,
+        email: String,
+        locale: String,
+    ) -> Result<FeedbackOutcome, AppError> {
+        outcome(self.waitlist.sign_up(&SignUp { email, locale }))
+    }
+}
+
+fn outcome(sent: Result<Outcome, FeedbackError>) -> Result<FeedbackOutcome, AppError> {
+    match sent {
+        Ok(Outcome::Sent) => Ok(FeedbackOutcome::Sent),
+        Ok(Outcome::Waiting) => Ok(FeedbackOutcome::Waiting),
+        Err(error) => {
+            tracing::error!(%error, "what the person sent was not taken");
+            Err(AppError::new(error.code()))
         }
     }
 }
@@ -108,7 +126,9 @@ pub(crate) fn start(app: &AppHandle) {
         .name("feedback".to_owned())
         .spawn(move || {
             loop {
-                app.state::<AppState>().feedbacks().outbox.send_waiting();
+                let state = app.state::<AppState>();
+                state.feedbacks().outbox.send_waiting();
+                state.feedbacks().waitlist.send_waiting();
                 std::thread::sleep(EVERY);
             }
         });

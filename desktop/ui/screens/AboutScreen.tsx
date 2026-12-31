@@ -7,6 +7,7 @@ import {
 } from "@/client/components/SettingsSection";
 import { Switch } from "@/client/components/Switch";
 import { commands, type Page } from "@/desktop/bindings.gen";
+import { Waitlist } from "@/desktop/components/Waitlist";
 import { useBackend } from "@/desktop/lib/backend";
 import { errorText } from "@/desktop/lib/errors";
 import { useLive } from "@/desktop/lib/live";
@@ -36,10 +37,10 @@ export function AboutScreen() {
         {!info.fromStore && (
           <SettingsRow
             labelId={checkId}
-            label={t("desktop.about.checkAlways", "Look for new versions")}
+            label={t("desktop.about.checkAlways", "Check for updates daily")}
             description={t(
               "desktop.about.checkAlwaysHint",
-              "Once a day. Nothing is installed without you.",
+              "audie only installs updates when you ask.",
             )}
           >
             <Switch
@@ -51,36 +52,30 @@ export function AboutScreen() {
             />
           </SettingsRow>
         )}
-        <SettingsRow
-          label={t("desktop.about.pro", "audie Pro is on its way")}
-          description={t(
-            "desktop.about.proHint",
-            "The audie you use today stays free. Want an email when Pro is out?",
-          )}
-        >
-          <PageButton page="waitlist" />
+        <SettingsRow label={t("desktop.about.pro", "audie Pro coming soon")}>
+          <Waitlist />
         </SettingsRow>
       </SettingsSection>
       <SettingsSection
         title={t("desktop.about.openSource", "Open source")}
         description={t(
           "desktop.about.openSourceHint",
-          "Built on Handy, Parrot and others, under the MIT License.",
+          "audie uses the MIT License and is based on Handy, Parrot and other projects.",
         )}
       >
-        <SettingsRow label={t("desktop.about.source", "Source code")}>
+        <SettingsRow label={t("desktop.about.source", "Code on GitHub")}>
           <PageButton page="source" />
         </SettingsRow>
         <SettingsRow
-          label={t("desktop.about.licenses", "Credits and licenses")}
+          label={t("desktop.about.licenses", "Projects and licenses")}
         >
           <PageButton page="licenses" />
         </SettingsRow>
         <SettingsRow
-          label={t("desktop.about.logs", "Records of what went wrong")}
+          label={t("desktop.about.logs", "Error logs")}
           description={t(
             "desktop.about.logsHint",
-            "To send along when you ask for help. They never have your texts.",
+            "You can share these logs when asking for help without sharing your text.",
           )}
         >
           <PageButton page="logs" />
@@ -98,19 +93,23 @@ function UpdateText() {
       {(() => {
         switch (update?.kind) {
           case "checking":
-            return t("desktop.about.checking", "Looking for a new version…");
+            return t("desktop.about.checking", "Checking for updates");
           case "upToDate":
-            return t("desktop.about.upToDate", "This is the newest version.");
+            return t("desktop.about.upToDate", "audie is up to date");
           case "available":
-            return t("desktop.about.available", "Version {{version}} is out.", {
-              version: update.version,
-            });
+            return t(
+              "desktop.about.available",
+              "Version {{version}} available",
+              {
+                version: update.version,
+              },
+            );
           case "installing":
             return update.percent === null
-              ? t("desktop.about.installing", "Installing…")
+              ? t("desktop.about.installing", "Installing")
               : t(
                   "desktop.about.installingPercent",
-                  "Installing… {{percent}}%",
+                  "Installing {{percent}}%",
                   {
                     percent: update.percent,
                   },
@@ -136,7 +135,7 @@ function UpdateButton() {
         disabled={update?.kind === "checking" || update?.kind === "installing"}
         onClick={() => void run(commands.updateCheck)}
       >
-        {t("desktop.about.check", "Check now")}
+        {t("desktop.about.check", "Check for updates")}
       </Button>
     );
   }

@@ -39,7 +39,9 @@ export function ModelRow({ model, title }: { model: Model; title?: string }) {
         <span className="flex flex-wrap items-center gap-2">
           {title ?? name}
           {!title && model.recommended && (
-            <Badge>{t("desktop.models.recommended", "Recommended")}</Badge>
+            <Badge>
+              {t("desktop.models.recommended", "For your language")}
+            </Badge>
           )}
         </span>
       }
@@ -78,11 +80,11 @@ export function ModelRow({ model, title }: { model: Model; title?: string }) {
           <Progress
             label={name}
             percent={state.kind === "downloading" ? state.percent : null}
-            waiting={t("desktop.models.verifying", "Checking the file")}
+            waiting={t("desktop.models.verifying", "Checking download")}
           />
           <Button
             variant="ghost"
-            aria-label={t("desktop.models.cancel", "Cancel the download")}
+            aria-label={t("desktop.models.cancel", "Cancel download")}
             onClick={() => void run(() => commands.modelCancel(id))}
           >
             <X aria-hidden="true" />
@@ -99,10 +101,10 @@ export function ModelRow({ model, title }: { model: Model; title?: string }) {
             <Button
               variant="ghost"
               loading={isRunning}
-              aria-label={t("desktop.models.removeNamed", "Remove {{name}}", {
+              aria-label={t("desktop.models.removeNamed", "Delete {{name}}", {
                 name,
               })}
-              title={t("desktop.models.remove", "Remove")}
+              title={t("desktop.models.remove", "Delete")}
               onClick={() => void run(() => commands.modelRemove(id))}
             >
               <Trash2 aria-hidden="true" />

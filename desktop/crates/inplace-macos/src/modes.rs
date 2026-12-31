@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use audie_inplace::Upkeep;
-use audie_inplace::chromium::{Family, Lease};
+use audie_inplace::chromium::{Family, Lease, Requested};
 
 use crate::host::Host;
 
@@ -46,7 +46,14 @@ impl<H: Host> Modes<H> {
         let requested = state
             .lease
             .request(process, family, self.host.now(), &self.host);
-        tracing::debug!(process, ?family, ?requested, "in-place highlight: the mode");
+        if requested == Requested::TurnedOn {
+            tracing::info!(
+                ?family,
+                "in-place highlight: the app was asked for its pages"
+            );
+        } else {
+            tracing::debug!(process, ?family, ?requested, "in-place highlight: the mode");
+        }
     }
 
     /// The page stopped giving rectangles. Whether that is because someone else turned off the mode

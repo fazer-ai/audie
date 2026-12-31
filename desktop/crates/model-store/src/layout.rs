@@ -104,9 +104,13 @@ impl Layout {
         fs::create_dir_all(self.root.join(STAGING))
     }
 
-    /// Deletes what no job will ever finish: the trash, and staged files the catalog no longer has.
-    pub fn sweep(&self, catalog: &Catalog) -> io::Result<()> {
+    /// Deletes what no job will ever finish or use: the trash, staged files the catalog no longer has
+    /// and the installed `retired` models.
+    pub fn sweep(&self, catalog: &Catalog, retired: &[String]) -> io::Result<()> {
         delete_if_there(&self.root.join(TRASH))?;
+        for id in retired {
+            self.trash(&self.root.join(id))?.map_or(Ok(()), delete)?;
+        }
         for folder in children(&self.root.join(STAGING))? {
             let model = catalog.models().iter().find(|m| self.staging(m) == folder);
             let Some(model) = model else {

@@ -4,13 +4,14 @@
 use std::str::FromStr as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use audie_contract::{Access, Activity};
+use audie_contract::{Access, Activity, AssistantSettings, Settings};
 use audie_session::Shortcut as Action;
 use tauri::{AppHandle, Manager as _, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, Shortcut, ShortcutState};
 
 use crate::onboarding::{self, Use};
 use crate::state::AppState;
+use crate::system;
 
 #[cfg(target_os = "linux")]
 mod gnome;
@@ -71,6 +72,7 @@ fn press(app: &AppHandle, state: &AppState, does: Does, pressed: bool) {
     let action = does.action();
     let wanted = match action {
         Action::Read => Some(Use::Reading),
+        Action::ReadScreen => Some(Use::ReadingScreen),
         Action::Dictate => Some(Use::Dictation),
         Action::Pause | Action::Cancel => None,
     };
@@ -152,16 +154,37 @@ pub(crate) fn apply(app: &AppHandle) {
 fn wanted(app: &AppHandle) -> Vec<(String, Does)> {
     let state = app.state::<AppState>();
     let settings = state.settings().current().settings;
+    let tidy = with_ai(&settings).map(str::to_owned);
     let mut wanted = vec![(settings.reading.shortcut, Does::Act(Action::Read))];
     let pause = settings.reading.pause_shortcut;
     wanted.extend(pause.map(|keys| (keys, Does::Act(Action::Pause))));
+    let screen = settings.reading.screen_shortcut;
+    wanted.extend(
+        screen
+            .filter(|_| system::READS_SCREEN)
+            .map(|keys| (keys, Does::Act(Action::ReadScreen))),
+    );
     wanted.push((settings.dictation.shortcut, Does::Act(Action::Dictate)));
-    let tidy = settings.dictation.tidy.shortcut;
     wanted.extend(tidy.map(|keys| (keys, Does::DictateTidy)));
     state
         .core()
         .set_dictation(Some(settings.dictation.activation));
     wanted
+}
+
+/// The keys of a dictation with AI. They stay with the other apps while no service is set up.
+fn with_ai(settings: &Settings) -> Option<&str> {
+    let AssistantSettings { address, model, .. } = &settings.assistant;
+    let is_set_up = !address.trim().is_empty() && !model.trim().is_empty();
+    let keys = settings.dictation.tidy.shortcut.as_deref();
+    // The keys it comes with may already be of another action, which had them first.
+    let others = [
+        Some(settings.reading.shortcut.as_str()),
+        settings.reading.pause_shortcut.as_deref(),
+        settings.reading.screen_shortcut.as_deref(),
+        Some(settings.dictation.shortcut.as_str()),
+    ];
+    keys.filter(|_| is_set_up && !others.contains(&keys))
 }
 
 /// Frees every shortcut, so the window can record a new one that is in use now.
@@ -260,5 +283,33 @@ fn register(app: &AppHandle, keys: &str, action: Does) -> bool {
 fn unregister(app: &AppHandle, shortcut: Shortcut) {
     if let Err(error) = app.global_shortcut().unregister(shortcut) {
         tracing::warn!(%error, "could not free a shortcut");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use audie_contract::Settings;
+
+    use super::with_ai;
+
+    #[test]
+    fn the_shortcut_with_ai_is_taken_only_with_a_service_set_up() {
+        let mut settings = Settings::default();
+        assert!(settings.dictation.tidy.shortcut.is_some());
+        assert_eq!(with_ai(&settings), None);
+        "https://api.example.com/v1".clone_into(&mut settings.assistant.address);
+        assert_eq!(with_ai(&settings), None);
+        "some-model".clone_into(&mut settings.assistant.model);
+        assert!(with_ai(&settings).is_some());
+        let own = settings.reading.shortcut.clone();
+        settings.reading.shortcut = settings.dictation.tidy.shortcut.clone().unwrap();
+        assert_eq!(with_ai(&settings), None);
+        settings.reading.shortcut = own;
+        settings.reading.screen_shortcut = settings.dictation.tidy.shortcut.clone();
+        assert_eq!(with_ai(&settings), None);
+        settings.reading.screen_shortcut = None;
+        assert!(with_ai(&settings).is_some());
+        settings.dictation.tidy.shortcut = None;
+        assert_eq!(with_ai(&settings), None);
     }
 }

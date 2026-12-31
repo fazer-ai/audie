@@ -58,7 +58,9 @@ test("the bar can go to a corner, and be left out", async () => {
   });
   expect(corner.checked).toBe(true);
   fireEvent.click(
-    screen.getByRole("switch", { name: "Show a bar over the other apps" }),
+    screen.getByRole("switch", {
+      name: "Show floating bar",
+    }),
   );
   await page("General");
   expect(screen.queryByRole("radio", { name: "Top left" })).toBeNull();

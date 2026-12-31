@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use audie_inplace::chromium::{Family, ModeSwitch};
 use audie_inplace::space::{AxPoints, Rect};
-use audie_inplace::{SurfaceError, WindowState};
+use audie_inplace::{PICTURE, SurfaceError, WindowState};
 use audie_user_text::UserText;
 
 use crate::host::{
@@ -266,14 +266,22 @@ impl Tree for Fake {
             .ok_or(SurfaceError::Failed)
     }
 
-    fn index_of(&self, _element: &usize, at: &u32) -> Result<u32, SurfaceError> {
-        drop(self.ask());
-        Ok(*at)
+    /// As WebKit counts: a picture is in the text and not in the index.
+    fn index_of(&self, element: &usize, at: &u32) -> Result<u32, SurfaceError> {
+        let text = letters(&self.ask().nodes[*element].text);
+        let before = text.iter().take(*at as usize);
+        let pictures = before.filter(|letter| **letter == PICTURE).count();
+        Ok(at - u32::try_from(pictures).unwrap())
     }
 
-    fn marked_at(&self, _element: &usize, range: Range<u32>) -> Result<(u32, u32), SurfaceError> {
-        drop(self.ask());
-        Ok((range.start, range.end))
+    fn marked_at(&self, element: &usize, range: Range<u32>) -> Result<(u32, u32), SurfaceError> {
+        let text = letters(&self.ask().nodes[*element].text);
+        let place = |index: u32| {
+            let mut counted = (0..text.len()).filter(|i| text[*i] != PICTURE);
+            let place = counted.nth(index as usize).unwrap_or(text.len());
+            u32::try_from(place).unwrap()
+        };
+        Ok((place(range.start), place(range.end)))
     }
 
     fn ends(&self, marked: &(u32, u32)) -> (u32, u32) {

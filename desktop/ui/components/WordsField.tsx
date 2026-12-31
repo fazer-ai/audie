@@ -25,10 +25,14 @@ export function WordsField({
   return (
     <SettingsRow
       stacked
-      label={<label htmlFor={id}>{t("desktop.words.label", "My words")}</label>}
+      label={
+        <label htmlFor={id}>
+          {t("desktop.words.label", "Words to correct")}
+        </label>
+      }
       description={t(
         "desktop.words.hint",
-        "Names and terms, spelled the way the text should have them.",
+        "Add names dictation gets wrong, like Sara or Jon.",
       )}
     >
       <form onSubmit={add} className="flex gap-2">

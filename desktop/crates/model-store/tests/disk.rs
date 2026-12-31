@@ -216,3 +216,25 @@ fn an_unknown_model_is_an_error() {
         Err(StoreError::UnknownModel { id }) if id == "x"
     ));
 }
+
+#[test]
+fn a_retired_model_is_deleted_with_its_download_and_nothing_else_is() {
+    let body = content(700);
+    let bench = Bench::new();
+    let nobody = "http://127.0.0.1:1/x".to_owned();
+    bench.put("old/model.onnx", &body);
+    bench.put(".staging/old/model.onnx.part", &body);
+    bench.put("m/a.bin", &body);
+    bench.put("unknown/file", &body);
+    let mut options = bench.options();
+    options.retired = vec!["old".to_owned(), "never-installed".to_owned()];
+    let store = bench.open(
+        vec![model("m", vec![file("a.bin", nobody, &body)])],
+        options,
+    );
+    assert!(!bench.root().join("old").exists());
+    assert!(!bench.root().join(".staging/old").exists());
+    assert!(!bench.root().join(".trash/old").exists());
+    assert_eq!(store.state("m").unwrap(), ModelState::Installed);
+    assert_eq!(bench.read("unknown/file"), Some(body));
+}

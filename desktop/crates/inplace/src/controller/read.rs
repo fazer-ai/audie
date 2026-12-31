@@ -99,6 +99,22 @@ impl<S: Space> Read<S> {
         self.clock = Some(Clock::new(progress, now));
     }
 
+    /// Asks again for the first word while the voice is loaded, which can take
+    /// longer than a surface warms up. Whether a segment is placed by it.
+    pub(super) fn warm_up(&mut self, now: Instant) -> bool {
+        if self.clock.is_some() {
+            return false;
+        }
+        let enabled = self.look.enabled;
+        self.segments.values_mut().any(|segment| {
+            segment.retry_first_word(None, now)
+                && matches!(
+                    segment.mode(enabled, segment.window_visible(), false),
+                    Mode::InPlace { .. }
+                )
+        })
+    }
+
     /// What to draw at `now`, or why nothing is.
     pub(super) fn frame(&mut self, now: Instant) -> Result<Drawing<S>, NoFrame> {
         let position = self.clock.as_ref().ok_or(NoFrame::Idle)?.position(now);

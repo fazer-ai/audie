@@ -7,7 +7,7 @@ use std::path::Path;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
-use audie_feedback::{Failure, FeedbackError, Kind, Outbox, Outcome, Submission, System};
+use audie_feedback::{Failure, FeedbackError, Kind, Outbox, Outcome, SignUp, Submission, System};
 use serde_json::Value;
 
 /// A hub that answers one status per request, and hands over what it was sent.
@@ -63,6 +63,27 @@ fn problem(message: &str) -> Submission {
 
 fn waiting(folder: &Path) -> usize {
     fs::read_dir(folder).unwrap().count()
+}
+
+#[test]
+fn a_sign_up_has_only_what_the_waitlist_asks_for_and_waits_for_a_connection() {
+    let folder = tempfile::tempdir().unwrap();
+    let (address, hub) = hub(&[503, 200]);
+    let outbox = Outbox::new(folder.path().into(), &address);
+    let sign_up = SignUp {
+        email: "ana@example.com".to_owned(),
+        locale: "pt-BR".to_owned(),
+    };
+    assert_eq!(outbox.sign_up(&sign_up).unwrap(), Outcome::Waiting);
+    assert_eq!(waiting(folder.path()), 1);
+    outbox.send_waiting();
+    assert_eq!(waiting(folder.path()), 0);
+    let asked = serde_json::json!({
+        "product": "audie",
+        "email": "ana@example.com",
+        "locale": "pt-BR",
+    });
+    assert_eq!(hub.join().unwrap(), [asked.clone(), asked]);
 }
 
 #[test]

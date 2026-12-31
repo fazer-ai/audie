@@ -155,7 +155,7 @@ fn a_failed_write_changes_nothing() {
 #[test]
 fn a_closed_card_stays_closed_and_a_file_from_before_it_starts_new() {
     let (_folder, path) = file();
-    put(&path, "{\"reading\": {\"speed\": 200}}");
+    put(&path, "{\"version\": 2, \"reading\": {\"speed\": 200}}");
     let store = SettingsStore::open(path.clone());
     assert_eq!(store.current().settings.pro_card, ProCard::New);
     store.update(|s| s.pro_card = ProCard::Closed).unwrap();
@@ -163,4 +163,21 @@ fn a_closed_card_stays_closed_and_a_file_from_before_it_starts_new() {
     let again = SettingsStore::open(path);
     assert_eq!(again.current().settings.pro_card, ProCard::Closed);
     assert_eq!(again.current().settings.reading.speed, 200);
+}
+
+#[test]
+fn a_speed_chosen_before_1x_was_250_words_a_minute_sounds_the_same() {
+    for (before, after) in [(100, 100), (125, 90), (200, 140), (450, MAX_SPEED)] {
+        let (_folder, path) = file();
+        put(
+            &path,
+            &format!(r#"{{"version": 1, "reading": {{"speed": {before}}}}}"#),
+        );
+        let store = SettingsStore::open(path.clone());
+        assert_eq!(store.current().settings.reading.speed, after);
+        // Once, and not again at each opening.
+        store.update(|s| s.launch_at_login = true).unwrap();
+        let again = SettingsStore::open(path);
+        assert_eq!(again.current().settings.reading.speed, after);
+    }
 }

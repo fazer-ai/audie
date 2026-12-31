@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use audie_speech::{Cancel, SpeechError, Synthesizer, Transcriber};
 use audie_stt_ggml::{Compute, Runtime};
-use audie_tts_onnx::{Espeak, Model, OnnxRuntime, OnnxSynthesizer};
+use audie_tts_onnx::{Espeak, OnnxRuntime, OnnxSynthesizer};
 use audie_worker::process::Program;
 use audie_worker::{
     Device, Load, Loaded, Patience, RemoteSynthesizer, RemoteTranscriber, WorkerSetup,
@@ -25,24 +25,8 @@ const MAX_THREADS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct VoiceModel {
-    pub(crate) kind: VoiceKind,
     pub(crate) folder: PathBuf,
     pub(crate) espeak: EspeakFiles,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum VoiceKind {
-    Kokoro,
-    Canora,
-}
-
-impl VoiceKind {
-    pub(crate) fn model(self) -> Model {
-        match self {
-            Self::Kokoro => Model::Kokoro,
-            Self::Canora => Model::Canora,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,18 +79,14 @@ fn threads(all: usize) -> usize {
 }
 
 fn load_voices(load: Load<VoiceModel>) -> Result<Loaded<dyn Synthesizer>, SpeechError> {
-    let VoiceModel {
-        kind,
-        folder,
-        espeak,
-    } = load.config;
+    let VoiceModel { folder, espeak } = load.config;
     let runtime = OnnxRuntime::start()?;
     let espeak =
         Espeak::new(&espeak.program, &espeak.data).map_err(|error| SpeechError::LoadFailed {
             detail: error.to_string(),
         })?;
     let threads = threads(std::thread::available_parallelism().map_or(1, std::num::NonZero::get));
-    let engine = OnnxSynthesizer::load(&runtime, kind.model(), &folder, Box::new(espeak), threads)?;
+    let engine = OnnxSynthesizer::load(&runtime, &folder, Box::new(espeak), threads)?;
     Ok(Loaded {
         engine: Box::new(engine),
         on_gpu: false,
