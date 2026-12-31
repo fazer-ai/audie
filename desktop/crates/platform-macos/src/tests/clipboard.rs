@@ -92,15 +92,25 @@ fn an_app_that_writes_its_copy_twice_is_read_and_the_clipboard_goes_back() {
 
 #[test]
 fn the_second_write_of_a_copy_is_expected_whenever_it_comes() {
-    // Between two looks, after the text was read, and before there was any.
-    for (first, second) in [("seleção", 15), ("seleção", 120), ("", 45)] {
+    // Between two looks, after the text was read, and before there was any. The last ones are of an app
+    // that takes long to write the first.
+    for (at, first, second) in [
+        (0, "seleção", 15),
+        (0, "seleção", 120),
+        (0, "", 45),
+        (240, "seleção", 60),
+        (600, "seleção", 120),
+        (600, "", 45),
+    ] {
         let mac = FakeMac::new();
         mac.on_shortcut(move |mac| {
-            mac.app_writes(&plain(first));
-            mac.after(second, |mac| mac.app_writes(&plain("seleção")));
+            mac.after(at, move |mac| {
+                mac.app_writes(&plain(first));
+                mac.after(second, |mac| mac.app_writes(&plain("seleção")));
+            });
         });
         assert_eq!(copy(&mac), Ok(Some("seleção".to_owned())));
-        assert!(mac.has(&plain("antes")), "{first:?} {second}");
+        assert!(mac.has(&plain("antes")), "{at} {first:?} {second}");
     }
 }
 
@@ -116,7 +126,7 @@ fn another_text_right_after_the_copy_stays() {
 #[test]
 fn text_written_right_as_the_copy_is_read_is_not_taken() {
     let mac = FakeMac::new();
-    mac.copies("seleção", 300);
+    mac.on_shortcut(|mac| mac.app_writes(&Contents::default()));
     mac.after(290, |mac| {
         *mac.during_text.borrow_mut() = Some(Box::new(|mac| mac.app_writes(&plain("do usuário"))));
     });

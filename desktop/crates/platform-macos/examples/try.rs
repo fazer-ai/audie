@@ -70,7 +70,9 @@ mod mac {
     fn read() {
         wait();
         let started = Instant::now();
-        let read = MacPlatform::new().selection_reader().read();
+        let mac = MacPlatform::new();
+        let read = mac.selection_reader().read();
+        mac.close();
         println!("took {:?}", started.elapsed());
         match read {
             Ok(selection) => {
