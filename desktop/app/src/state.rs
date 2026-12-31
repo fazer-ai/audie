@@ -230,11 +230,23 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             Err(AppError::new(error.code()))
         }
     };
+    let folder = data.join("speech-models");
+    let had_canora = folder.join("canora-portuguese").is_dir();
     let models = Arc::new(Models::open(
-        data.join("speech-models"),
+        folder,
         data.join("models"),
         on_models_changed(app.handle().clone()),
     )?);
+    // The voice that left the app was the only one of many people, and reading would stop working.
+    if had_canora
+        && models.installed_folder("kokoro").is_none()
+        && let Err(error) = models.download("kokoro")
+    {
+        tracing::error!(
+            code = error.code,
+            "the voice in the place of Canora is not on its way"
+        );
+    }
     let voices = Arc::new(Voices::new(Arc::clone(&models), espeak(app)?));
     let dictation = Arc::new(DictationEngine::new(
         Arc::clone(&models),

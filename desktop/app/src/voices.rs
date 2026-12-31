@@ -227,7 +227,7 @@ pub(crate) fn replace_retired(settings: &SettingsStore) {
     for voice in voices.values_mut() {
         let new = voice
             .strip_prefix("canora-portuguese/")
-            .and_then(instead_of);
+            .map(|voice| instead_of(voice).unwrap_or(voice).to_owned());
         if let Some(new) = new {
             *voice = format!("{KOKORO}/{new}");
             any = true;
@@ -262,6 +262,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("settings.json");
         let saved = r#"{"reading": {"voices": {"pt": "canora-portuguese/pm_rafael",
+            "es": "canora-portuguese/ef_dora",
             "en": "apple/samantha"}, "speed": 150}}"#;
         std::fs::write(&file, saved).unwrap();
         replace_retired(&SettingsStore::open(file.clone()));
@@ -270,6 +271,7 @@ mod tests {
             reading.voices.into_iter().collect::<Vec<_>>(),
             [
                 ("en".to_owned(), "apple/samantha".to_owned()),
+                ("es".to_owned(), "kokoro/ef_dora".to_owned()),
                 ("pt".to_owned(), "kokoro/pm_alex".to_owned())
             ]
         );
