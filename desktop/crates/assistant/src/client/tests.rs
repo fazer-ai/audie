@@ -206,3 +206,28 @@ fn a_server_that_lists_its_models_to_anyone_is_asked_about_the_key() {
     assert_eq!(check("https://api.openai.com/v1"), None);
     assert_eq!(check("http://127.0.0.1:1234/v1"), None);
 }
+
+/// The server has one answer: a second question would find nobody there.
+#[test]
+fn a_text_read_again_is_not_asked_again_whatever_the_answer_was() {
+    let again = |answer: &str| {
+        let (address, asked) = server(vec![says(answer)], Duration::ZERO);
+        let service = service(address, "m");
+        let assistant = crate::Assistant::default();
+        let read = || {
+            let text = audie_user_text::UserText::new("Deu certo.");
+            assistant
+                .for_reading(&service, "Prepare.", &text, &Cancel::new())
+                .map(|text| text.expose().to_owned())
+        };
+        let answers = (read(), read());
+        assert_eq!(asked.iter().count(), 1);
+        answers
+    };
+    let good = Ok("Deu certo.".to_owned());
+    assert_eq!(again("Deu certo."), (good.clone(), good));
+    let refused = Err(AssistantError::Unfaithful { reason: "too long" });
+    let chatty =
+        "Que bom! Quando quiser, envie o trecho que deseja preparar para leitura em voz alta.";
+    assert_eq!(again(chatty), (refused.clone(), refused));
+}
