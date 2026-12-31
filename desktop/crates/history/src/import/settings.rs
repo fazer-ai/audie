@@ -5,8 +5,8 @@ use std::io;
 use std::time::Duration;
 
 use audie_contract::{
-    BarPlace, HighlightColor, HighlightStyle, Language, MAX_SPEED, MAX_WAIT, MIN_SPEED, MIN_WAIT,
-    Settings,
+    BarPlace, HighlightColor, HighlightStyle, Language, MAX_WAIT, MIN_WAIT, Settings,
+    speed_from_voice,
 };
 use audie_text::language::Lang;
 use audie_text::pronunciation::{PronunciationRule, rules_from_json};
@@ -98,9 +98,7 @@ fn settings(old: &mut Reader) -> Settings {
         };
     }
     if let Some(factor) = old.take::<f64>("tts_speed") {
-        let percent = (factor * 100.0).round();
-        // In range, so the cast is exact.
-        new.reading.speed = percent.clamp(f64::from(MIN_SPEED), f64::from(MAX_SPEED)) as u16;
+        new.reading.speed = speed_from_voice(factor * 100.0);
     }
     if let Some(enabled) = old.take("word_highlight") {
         new.reading.highlight.enabled = enabled;

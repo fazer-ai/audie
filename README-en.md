@@ -32,12 +32,12 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/leitura-en-dark.png">
-  <img alt="The Reading screen, with the shortcut, the speed from 0.5x to 4.5x in words per minute and the voice of each language." src="docs/readme/leitura-en-light.png" width="100%">
+  <img alt="The Reading screen, with the shortcut, the speed from 0.5x to 3x in words per minute and the voice of each language." src="docs/readme/leitura-en-light.png" width="100%">
 </picture>
 </p>
 
 - **Follow along.** Choose a highlight or an underline in one of six colors to track each word in the original text. If the app or operating system blocks this, audie displays the text in the bar and highlights each word there.
-- **Speed.** Adjust playback from 0.5x to 4.5x without changing the pitch. You can also see the speed in words per minute (about 200 WPM at 1x).
+- **Speed.** Adjust playback from 0.5x to 3x without changing the pitch. You can also see the speed in words per minute (about 250 WPM at 1x).
 - **Voices.** Automatic mode picks the most natural voice you have for the language of the text. You can set a preferred voice for each language.
 - **Text preparation.** Before reading, audie checks your pronunciation list and spells out numbers, dates and symbols in Brazilian Portuguese. If you use AI to prepare abbreviations, tables, code and links, audie highlights whole sentences instead of individual words.
 
