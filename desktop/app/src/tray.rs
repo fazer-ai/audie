@@ -68,13 +68,7 @@ fn menu(app: &AppHandle, activity: Activity) -> tauri::Result<Menu<Wry>> {
             .settings
             .language,
     );
-    let (read, pause) = match activity {
-        Activity::Reading { speaking, paused } => (
-            Text::Stop,
-            speaking.then_some(if paused { Text::Resume } else { Text::Pause }),
-        ),
-        _ => (Text::Read, None),
-    };
+    let (read, pause) = reading_items(activity);
     let item =
         |id: &str, text: Text| MenuItem::with_id(app, id, texts.get(text), true, None::<&str>);
     let menu = Menu::new(app)?;
@@ -98,6 +92,19 @@ fn menu(app: &AppHandle, activity: Activity) -> tauri::Result<Menu<Wry>> {
     Ok(menu)
 }
 
+/// What the item that reads does now, and the one that pauses, when there is something to pause.
+fn reading_items(activity: Activity) -> (Text, Option<Text>) {
+    match activity {
+        Activity::Reading { speaking, paused } => (
+            Text::Stop,
+            speaking.then_some(if paused { Text::Resume } else { Text::Pause }),
+        ),
+        // The same click gives up choosing.
+        Activity::Choosing => (Text::Stop, None),
+        _ => (Text::Read, None),
+    }
+}
+
 #[allow(
     clippy::needless_pass_by_value,
     reason = "the signature is the menu's callback"
@@ -115,5 +122,24 @@ fn on_click(app: &AppHandle, event: MenuEvent) {
         COPY => app.state::<AppState>().over_apps().copy_dictated(app),
         QUIT => app.exit(0),
         other => tracing::warn!(id = other, "an unknown menu item"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_item_that_reads_says_that_it_stops_whenever_it_would() {
+        let reading = |speaking, paused| Activity::Reading { speaking, paused };
+        for (activity, items) in [
+            (Activity::Idle, (Text::Read, None)),
+            (Activity::Choosing, (Text::Stop, None)),
+            (reading(false, false), (Text::Stop, None)),
+            (reading(true, false), (Text::Stop, Some(Text::Pause))),
+            (reading(true, true), (Text::Stop, Some(Text::Resume))),
+        ] {
+            assert_eq!(reading_items(activity), items, "{activity:?}");
+        }
     }
 }

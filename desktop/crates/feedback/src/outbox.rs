@@ -20,7 +20,18 @@ const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 pub enum Outcome {
     Sent,
     /// It is on this computer, and goes later.
-    Waiting,
+    Waiting(Why),
+}
+
+/// Why the hub does not have it yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// This computer has no way to the hub.
+    Offline,
+    /// Too many came from here.
+    TooMany,
+    /// The hub is down, or is not taking any now.
+    NotTaken,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -46,8 +57,7 @@ enum Answer {
     Taken,
     /// Sending it again would not help.
     Refused,
-    /// No connection, too many at once, or the hub is not taking any now.
-    NotNow,
+    NotNow(Why),
 }
 
 /// A folder with one file for each submission the hub does not have yet.
@@ -107,7 +117,7 @@ impl Outbox {
         match self.deliver(&file, &body.to_string()) {
             Answer::Taken => Ok(Outcome::Sent),
             Answer::Refused => Err(FeedbackError::Refused),
-            Answer::NotNow => Ok(Outcome::Waiting),
+            Answer::NotNow(why) => Ok(Outcome::Waiting(why)),
         }
     }
 
@@ -126,7 +136,7 @@ impl Outbox {
                     continue;
                 }
             };
-            if matches!(self.deliver(&file, &body), Answer::NotNow) {
+            if matches!(self.deliver(&file, &body), Answer::NotNow(_)) {
                 return;
             }
         }
@@ -165,17 +175,46 @@ impl Outbox {
                     status = status.as_u16(),
                     "the hub did not take a feedback now"
                 );
-                Answer::NotNow
+                Answer::NotNow(if status == StatusCode::TOO_MANY_REQUESTS {
+                    Why::TooMany
+                } else {
+                    Why::NotTaken
+                })
             }
             Err(error) => {
                 tracing::warn!(%error, "the hub was not reached");
-                Answer::NotNow
+                Answer::NotNow(if is_offline(&error) {
+                    Why::Offline
+                } else {
+                    Why::NotTaken
+                })
             }
         };
-        if !matches!(answer, Answer::NotNow) {
+        if !matches!(answer, Answer::NotNow(_)) {
             remove(file);
         }
         answer
+    }
+}
+
+/// Whether there was no way out of this computer. What goes wrong after someone answered, or while
+/// they are slow to, says nothing about the connection. A name that is not found has no kind of its
+/// own in the errors of Rust, so the others are the ones listed.
+fn is_offline(error: &ureq::Error) -> bool {
+    match error {
+        ureq::Error::HostNotFound => true,
+        ureq::Error::Io(error) => !matches!(
+            error.kind(),
+            io::ErrorKind::BrokenPipe
+                | io::ErrorKind::ConnectionAborted
+                | io::ErrorKind::ConnectionRefused
+                | io::ErrorKind::ConnectionReset
+                | io::ErrorKind::InvalidData
+                | io::ErrorKind::PermissionDenied
+                | io::ErrorKind::TimedOut
+                | io::ErrorKind::UnexpectedEof
+        ),
+        _ => false,
     }
 }
 

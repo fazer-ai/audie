@@ -52,7 +52,7 @@ impl Assistance {
         let this = Arc::clone(self);
         let settings = settings.clone();
         Arc::new(move |text, cancel| {
-            this.ask(&settings, wanted, text, cancel)
+            this.ask(&settings, wanted, text, false, cancel)
                 .map_err(|failure| match failure {
                     Failure::Assistant(
                         error @ (AssistantError::Unfinished
@@ -64,14 +64,15 @@ impl Assistance {
         })
     }
 
-    /// The same as the reading and the dictation do, with a text the person is trying it on.
+    /// The same as the reading and the dictation do, with a text the person is trying it on. It always
+    /// asks: what is tested is the service, and how long it takes.
     pub(crate) fn try_on(
         &self,
         settings: &Settings,
         wanted: AssistantUse,
         text: &UserText,
     ) -> Result<UserText, AppError> {
-        Ok(self.ask(settings, wanted, text, &Cancel::new())?)
+        Ok(self.ask(settings, wanted, text, true, &Cancel::new())?)
     }
 
     fn ask(
@@ -79,6 +80,7 @@ impl Assistance {
         settings: &Settings,
         wanted: AssistantUse,
         text: &UserText,
+        is_test: bool,
         cancel: &Cancel,
     ) -> Result<UserText, Failure> {
         let mut service = self.service(&settings.assistant)?;
@@ -90,8 +92,13 @@ impl Assistance {
             AssistantUse::Reading => {
                 let saved = settings.reading.rewrite.instructions.as_deref();
                 let instructions = for_reading(saved, texts);
-                self.assistant
-                    .for_reading(&service, instructions, text, cancel)
+                if is_test {
+                    self.assistant
+                        .for_reading_anew(&service, instructions, text, cancel)
+                } else {
+                    self.assistant
+                        .for_reading(&service, instructions, text, cancel)
+                }
             }
             AssistantUse::Dictation => {
                 let instructions = for_dictation(&settings.dictation.tidy, texts);
@@ -243,9 +250,52 @@ impl From<Failure> for AppError {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+
     use audie_contract::Prompt;
 
     use super::*;
+
+    /// A server on this computer that gives one of `answers` to each question.
+    fn server(answers: [&'static str; 2]) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/v1", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for answer in answers {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut asked = Vec::new();
+                // The end of the only JSON there is.
+                while !asked.ends_with(b"}") {
+                    let mut some = [0; 4096];
+                    let count = stream.read(&mut some).unwrap();
+                    asked.extend_from_slice(&some[..count]);
+                }
+                let body = format!(r#"{{"choices":[{{"message":{{"content":"{answer}"}}}}]}}"#);
+                let length = body.len();
+                let head =
+                    format!("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {length}");
+                write!(stream, "{head}\r\n\r\n{body}").unwrap();
+            }
+        });
+        address
+    }
+
+    #[test]
+    fn the_test_of_the_screen_asks_again_about_a_text_that_was_refused() {
+        let mut settings = Settings::default();
+        settings.assistant.address = server(["", "Deu certo."]);
+        settings.assistant.model = "m".to_owned();
+        settings.reading.rewrite.enabled = true;
+        let keys = Keys::none_for(&address(&settings.assistant).ok().unwrap());
+        let assistance = Arc::new(Assistance::new(keys));
+        let text = UserText::new("Deu certo.");
+        let read = assistance.for_reading(&settings).unwrap();
+        assert!(read(&text, &Cancel::new()).is_err());
+        assert!(read(&text, &Cancel::new()).is_err());
+        let tested = assistance.try_on(&settings, AssistantUse::Reading, &text);
+        assert_eq!(tested.unwrap().expose(), "Deu certo.");
+    }
 
     #[test]
     fn a_prompt_that_was_deleted_gives_way_to_the_first_one_of_the_app() {

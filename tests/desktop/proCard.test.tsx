@@ -105,8 +105,7 @@ test("the card signs the address up, and stays when that did not work", async ()
   const sent: unknown[] = [];
   internals().invoke = (command, ...rest) => {
     if (command !== "waitlist_join") return invoke(command, ...rest);
-    if (isBroken)
-      return Promise.reject({ code: "feedback_refused", params: {} });
+    if (isBroken) return Promise.reject({ code: "disk_failed", params: {} });
     sent.push(rest[0]);
     return Promise.resolve("sent");
   };
@@ -128,3 +127,41 @@ test("the card signs the address up, and stays when that did not work", async ()
   expect(card()).toBeNull();
   await screen.findByText("Done. We'll email you when Pro is out.");
 });
+
+test.each([
+  ["offline", /^No connection now\. audie saved your email/],
+  ["tooMany", /^Too many attempts\. audie saved your email/],
+  ["notTaken", /^Couldn't sign you up now\. audie saved your email/],
+])(
+  "a sign-up that is %s says so, and that it is kept",
+  async (outcome, says) => {
+    start("due");
+    answer(() => Promise.resolve(outcome));
+    await join();
+    await screen.findByText(says);
+    expect(card()).toBeNull();
+  },
+);
+
+test("an address the server refuses is said by the field, which keeps it", async () => {
+  start("due");
+  answer(() => Promise.reject({ code: "email_refused", params: {} }));
+  await join();
+  await screen.findByText("Invalid email. Check the address.");
+  const email = screen.getByLabelText<HTMLInputElement>("Your email");
+  expect(email.value).toBe("ana@example.com");
+});
+
+function answer(waitlist: () => Promise<unknown>) {
+  const { invoke } = internals();
+  internals().invoke = (command, ...rest) =>
+    command === "waitlist_join" ? waitlist() : invoke(command, ...rest);
+}
+
+async function join() {
+  fireEvent.click(await screen.findByRole("button", { name: "Notify me" }));
+  const email = await screen.findByLabelText("Your email");
+  fireEvent.change(email, { target: { value: "ana@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Notify me" }));
+  await settle();
+}

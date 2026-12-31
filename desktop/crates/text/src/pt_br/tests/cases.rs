@@ -213,6 +213,42 @@ pub(super) const CASES: &[(&str, &str)] = &[
     ),
     ("De 10/12 a 20/12", "De dez de dezembro a vinte de dezembro"),
     ("Notas 7/10 e 8/10", "Notas sete/dez e oito/dez"),
+    // What comes right after is what a fraction counts.
+    ("Em 9/10 casos", "Em nove/dez casos"),
+    ("Funciona em 9/10 vezes.", "Funciona em nove/dez vezes."),
+    ("Em até 9/10 pessoas", "Em até nove/dez pessoas"),
+    ("Em 8/10 ou 9/10 casos", "Em oito/dez ou nove/dez casos"),
+    ("Em 8/10 e 9/10 casos", "Em oito/dez e nove/dez casos"),
+    // And what a date does not.
+    (
+        "Em 9/10 fomos ao cinema",
+        "Em nove de outubro fomos ao cinema",
+    ),
+    ("Em 9/10 às 15h", "Em nove de outubro às quinze horas"),
+    (
+        "Em 9/10 os casos subiram",
+        "Em nove de outubro os casos subiram",
+    ),
+    ("Em 9/10, casos novos", "Em nove de outubro, casos novos"),
+    ("Em 9/10 Lucas viajou", "Em nove de outubro Lucas viajou"),
+    ("Em 09/10 casos novos", "Em nove de outubro casos novos"),
+    // There is no 25 out of 12.
+    (
+        "Em 25/12 lojas fecham mais cedo",
+        "Em vinte e cinco de dezembro lojas fecham mais cedo",
+    ),
+    (
+        "Em 9/10 três pessoas viajaram",
+        "Em nove de outubro três pessoas viajaram",
+    ),
+    (
+        "Dia 9/10 aulas normais",
+        "Dia nove de outubro aulas normais",
+    ),
+    (
+        "Em 9/10 e 10/10 temos aula",
+        "Em nove de outubro e dez de outubro temos aula",
+    ),
     ("12 ago 2026", "doze de agosto de dois mil e vinte e seis"),
     (
         "12 de ago. de 2026",

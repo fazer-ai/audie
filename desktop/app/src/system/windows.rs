@@ -5,14 +5,15 @@ use audie_inplace::{HighlightOptions, InPlaceHighlight};
 pub(crate) use audie_inplace_windows::{Highlight as Marks, capability};
 use audie_overlay::{BarWindow, PointerEvent};
 use audie_platform::{
-    NoScreenReader, Permission, Permissions, PlatformError, ScreenReader, SelectionReader,
-    TextInserter,
+    Permission, Permissions, PlatformError, ScreenReader, SelectionReader, TextInserter,
 };
-use audie_platform_windows::{WindowsBar, WindowsPermissions, WindowsPlatform};
+use audie_platform_windows::{
+    WindowsBar, WindowsPermissions, WindowsPlatform, WindowsScreenReader,
+};
 use tauri::AppHandle;
 
 /// Whether a part of the screen can be read.
-pub(crate) const READS_SCREEN: bool = false;
+pub(crate) const READS_SCREEN: bool = true;
 
 pub(crate) struct System(WindowsPlatform);
 
@@ -27,7 +28,7 @@ impl System {
 
     #[allow(clippy::unused_self, reason = "the same call on every system")]
     pub(crate) fn screen_reader(&self) -> Box<dyn ScreenReader> {
-        Box::new(NoScreenReader)
+        Box::new(WindowsScreenReader)
     }
 
     pub(crate) fn text_inserter(&self) -> Box<dyn TextInserter> {

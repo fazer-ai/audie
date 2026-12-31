@@ -92,3 +92,14 @@ test("the copy of the Store says that the microphone is off only after a No", as
     cleanup();
   }
 });
+
+test("reading the screen asks for a permission only on the Mac", async () => {
+  installMock("finished", null, null, false, "closed");
+  await open("Reading");
+  await screen.findByText("Screen Recording");
+  cleanup();
+  installMock("finished", null, null, false, "closed", { fromStore: true });
+  await open("Reading");
+  await screen.findByRole("heading", { level: 1, name: "Reading" });
+  expect(screen.queryByText("Screen Recording")).toBeNull();
+});

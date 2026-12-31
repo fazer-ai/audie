@@ -1,3 +1,4 @@
+mod area;
 mod bar;
 mod clipboard;
 mod fake;
@@ -7,6 +8,7 @@ mod insertion;
 mod keys;
 mod menu;
 mod microphone;
+mod picture;
 mod private;
 mod selection;
 mod startup;

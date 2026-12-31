@@ -15,7 +15,7 @@ use windows::core::{Error, Owned, Result as Returned};
 use crate::bar::image::Image;
 
 /// A bitmap in memory, of one size, with the context it is drawn from.
-pub(super) struct Surface {
+pub(in crate::sys) struct Surface {
     context: Context,
     /// Selected in the context, which goes first when this is dropped.
     _bitmap: Owned<HBITMAP>,
@@ -24,7 +24,7 @@ pub(super) struct Surface {
 }
 
 impl Surface {
-    pub(super) fn new(size: (i32, i32)) -> Returned<Self> {
+    pub(in crate::sys) fn new(size: (i32, i32)) -> Returned<Self> {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -61,6 +61,26 @@ impl Surface {
             pixels: pixels.cast(),
             size,
         })
+    }
+
+    pub(in crate::sys) fn context(&self) -> HDC {
+        self.context.0
+    }
+
+    pub(in crate::sys) fn pixels(&self) -> &[u32] {
+        flush();
+        // SAFETY: the bitmap has this many, only this thread uses it, and GDI is done with it.
+        unsafe { std::slice::from_raw_parts(self.pixels, self.count()) }
+    }
+
+    pub(in crate::sys) fn pixels_mut(&mut self) -> &mut [u32] {
+        flush();
+        // SAFETY: the same, and nobody else has them while they are borrowed.
+        unsafe { std::slice::from_raw_parts_mut(self.pixels, self.count()) }
+    }
+
+    fn count(&self) -> usize {
+        self.size.0 as usize * self.size.1 as usize
     }
 
     pub(super) fn fits(&self, image: &Image) -> bool {
@@ -107,6 +127,12 @@ impl Surface {
             )
         }
     }
+}
+
+/// GDI may still be drawing. It fails only when a drawing before it did, which was already told.
+fn flush() {
+    // SAFETY: it takes nothing.
+    let _done = unsafe { GdiFlush() };
 }
 
 struct Context(HDC);

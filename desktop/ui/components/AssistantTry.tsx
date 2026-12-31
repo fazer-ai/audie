@@ -1,5 +1,5 @@
-import { LoaderCircle, Sparkles, Volume2 } from "lucide-react";
-import { useId, useState } from "react";
+import { LoaderCircle, Sparkles, Square, Volume2 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/client/components/Button";
 import { SettingsRow } from "@/client/components/SettingsSection";
@@ -25,8 +25,6 @@ export function AssistantTry({
   const { t, i18n } = useTranslation();
   const beforeId = useId();
   const afterId = useId();
-  // The voice can take some seconds to make the first sound.
-  const { run, isRunning: isPreparing } = useAction();
   const [text, setText] = useState(sample);
   const [isAsking, setIsAsking] = useState(false);
   const [answer, setAnswer] = useState<
@@ -115,20 +113,52 @@ export function AssistantTry({
               : t("desktop.assistant.testRun", "Test")}
           </Button>
           {use === "reading" && answer && "text" in answer && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={isPreparing}
-              onClick={() => void run(() => commands.textPreview(answer.text))}
-            >
-              <Volume2 aria-hidden="true" />
-              {isPreparing
-                ? t("desktop.bar.preparing", "Loading voice")
-                : t("desktop.before.testListen", "Listen")}
-            </Button>
+            <Listen text={answer.text} />
           )}
         </div>
       </div>
     </SettingsRow>
+  );
+}
+
+// Reads a text aloud, and stops when asked to or when there is no button left to ask with.
+function Listen({ text }: { text: string }) {
+  const { t } = useTranslation();
+  const { run, isRunning } = useAction();
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  useEffect(() => () => void commands.previewStop(), []);
+  const listen = async () => {
+    // The voice can take some seconds to make the first sound.
+    await run(async () => {
+      await commands.textPreview(text);
+      setIsSpeaking(true);
+      await commands.previewEnd();
+    });
+    setIsSpeaking(false);
+  };
+  if (isSpeaking) {
+    return (
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => void commands.previewStop()}
+      >
+        <Square aria-hidden="true" className="fill-current" />
+        {t("desktop.tray.stop", "Stop reading")}
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      disabled={isRunning}
+      onClick={() => void listen()}
+    >
+      <Volume2 aria-hidden="true" />
+      {isRunning
+        ? t("desktop.bar.preparing", "Loading voice")
+        : t("desktop.before.testListen", "Listen")}
+    </Button>
   );
 }

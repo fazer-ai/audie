@@ -179,14 +179,14 @@ extern "system" fn procedure(
     }
 }
 
-pub(super) struct Message {
+pub(in crate::sys) struct Message {
     pub kind: u32,
     raw: MSG,
 }
 
 impl Message {
     /// Where the pointer was, from the top left corner of the window. Negative when it is out of it.
-    pub(super) fn point(&self) -> (f64, f64) {
+    pub(in crate::sys) fn point(&self) -> (f64, f64) {
         let [x_low, x_high, y_low, y_high, ..] = self.raw.lParam.0.to_le_bytes();
         (
             i16::from_le_bytes([x_low, x_high]).into(),
@@ -196,7 +196,7 @@ impl Message {
 }
 
 /// Waits for the next one. `None` when there will be no more.
-pub(super) fn next_message() -> Option<Message> {
+pub(in crate::sys) fn next_message() -> Option<Message> {
     let mut raw = MSG::default();
     // SAFETY: `raw` outlives the call.
     let got = unsafe { GetMessageW(&raw mut raw, None, 0, 0) };
@@ -206,7 +206,7 @@ pub(super) fn next_message() -> Option<Message> {
     })
 }
 
-pub(super) fn dispatch(message: &Message) {
+pub(in crate::sys) fn dispatch(message: &Message) {
     // What it returns is the answer of the procedure, which nobody asked for.
     // SAFETY: the message is as Windows gave it.
     let _answer = unsafe { DispatchMessageW(&raw const message.raw) };

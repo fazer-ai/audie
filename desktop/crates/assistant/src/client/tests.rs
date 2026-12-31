@@ -207,27 +207,73 @@ fn a_server_that_lists_its_models_to_anyone_is_asked_about_the_key() {
     assert_eq!(check("http://127.0.0.1:1234/v1"), None);
 }
 
+/// What a reading of "Deu certo." gives, and whether a server had to be asked about it.
+struct Reader {
+    assistant: crate::Assistant,
+    service: Service,
+}
+
+impl Reader {
+    fn new(answers: &[&str]) -> (Self, Receiver<Asked>) {
+        let answers = answers.iter().map(|answer| says(answer)).collect();
+        let (address, asked) = server(answers, Duration::ZERO);
+        let reader = Self {
+            assistant: crate::Assistant::default(),
+            service: service(address, "m"),
+        };
+        (reader, asked)
+    }
+
+    fn read(&self) -> Result<String, AssistantError> {
+        let text = audie_user_text::UserText::new("Deu certo.");
+        self.assistant
+            .for_reading(&self.service, "Prepare.", &text, &Cancel::new())
+            .map(|text| text.expose().to_owned())
+    }
+
+    fn test(&self) -> Result<String, AssistantError> {
+        let text = audie_user_text::UserText::new("Deu certo.");
+        self.assistant
+            .for_reading_anew(&self.service, "Prepare.", &text, &Cancel::new())
+            .map(|text| text.expose().to_owned())
+    }
+}
+
+const CHATTY: &str =
+    "Que bom! Quando quiser, envie o trecho que deseja preparar para leitura em voz alta.";
+const REFUSED: Result<String, AssistantError> =
+    Err(AssistantError::Unfaithful { reason: "too long" });
+
+#[test]
+fn another_effort_is_another_question() {
+    let (mut reader, _asked) = Reader::new(&[CHATTY, "Deu certo."]);
+    assert_eq!(reader.read(), REFUSED);
+    reader.service.effort = Effort::High;
+    assert_eq!(reader.read().as_deref(), Ok("Deu certo."));
+    reader.service.effort = Effort::Automatic;
+    assert_eq!(reader.read(), REFUSED);
+}
+
+#[test]
+fn a_test_always_asks_and_the_reading_after_it_gets_what_it_showed() {
+    let (reader, asked) = Reader::new(&[CHATTY, CHATTY, "Deu certo."]);
+    assert_eq!(reader.read(), REFUSED);
+    assert_eq!(reader.test(), REFUSED);
+    assert_eq!(reader.test().as_deref(), Ok("Deu certo."));
+    assert_eq!(reader.read().as_deref(), Ok("Deu certo."));
+    assert_eq!(asked.iter().count(), 3);
+}
+
 /// The server has one answer: a second question would find nobody there.
 #[test]
 fn a_text_read_again_is_not_asked_again_whatever_the_answer_was() {
     let again = |answer: &str| {
-        let (address, asked) = server(vec![says(answer)], Duration::ZERO);
-        let service = service(address, "m");
-        let assistant = crate::Assistant::default();
-        let read = || {
-            let text = audie_user_text::UserText::new("Deu certo.");
-            assistant
-                .for_reading(&service, "Prepare.", &text, &Cancel::new())
-                .map(|text| text.expose().to_owned())
-        };
-        let answers = (read(), read());
+        let (reader, asked) = Reader::new(&[answer]);
+        let answers = (reader.read(), reader.read());
         assert_eq!(asked.iter().count(), 1);
         answers
     };
     let good = Ok("Deu certo.".to_owned());
     assert_eq!(again("Deu certo."), (good.clone(), good));
-    let refused = Err(AssistantError::Unfaithful { reason: "too long" });
-    let chatty =
-        "Que bom! Quando quiser, envie o trecho que deseja preparar para leitura em voz alta.";
-    assert_eq!(again(chatty), (refused.clone(), refused));
+    assert_eq!(again(CHATTY), (REFUSED, REFUSED));
 }

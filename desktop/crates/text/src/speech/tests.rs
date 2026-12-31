@@ -338,6 +338,81 @@ fn a_rewrite_is_spoken_without_maps() {
     assert!(chunk.spoken[0].map.is_some());
 }
 
+/// "audie" is said "áudi" in Portuguese with no rule of the person, spelled out or not, and the
+/// highlight stays on the word of the text.
+#[test]
+fn the_app_says_its_own_name_in_portuguese() {
+    for normalize in [false, true] {
+        let rules = reading(ReadLanguages::only(Lang::PtBr), normalize, &[]);
+        for (text, said, name) in [
+            ("Abra o audie.", "Abra o áudi.", "audie"),
+            ("Audie, leia isto", "áudi, leia isto", "Audie"),
+            ("O AUDIE lê", "O áudi lê", "AUDIE"),
+            ("O app “audie” lê", "O app “áudi” lê", "audie"),
+        ] {
+            let (spoken, words) = words_back(text, &rules);
+            assert_eq!(spoken, said);
+            assert_eq!(blocks_of(&words, name), ["áudi"], "{text}");
+        }
+        for text in ["Os audies e a audiência", "pasta audie_novo", "audiê"] {
+            assert_eq!(speak(text, &rules), text);
+        }
+    }
+    let (spoken, words) = words_back("O fazer.ai audie subiu 5%.", &pt_br(&[]));
+    assert_eq!(spoken, "O fazer ponto êi ai áudi subiu cinco por cento.");
+    assert_eq!(blocks_of(&words, "audie"), ["áudi"]);
+    assert_eq!(blocks_of(&words, "5%"), ["cinco", "por", "cento"]);
+}
+
+#[test]
+fn an_address_with_the_name_of_the_app_is_still_read_as_an_address() {
+    let rules = pt_br(&[]);
+    let (spoken, words) = words_back("Veja audie.com hoje", &rules);
+    assert_eq!(spoken, "Veja áudi ponto com hoje");
+    assert_eq!(blocks_of(&words, "audie.com"), ["áudi", "ponto", "com"]);
+    assert_eq!(
+        speak("Abra audie.com.br", &rules),
+        "Abra áudi ponto com ponto bê erre"
+    );
+    assert_eq!(speak("Abra audie.dmg", &rules), "Abra áudi.dmg");
+}
+
+/// Each run follows its own language: the voice in English already says it well.
+#[test]
+fn the_name_of_the_app_stays_as_it_is_in_english() {
+    let text = "Please open audie before you leave the office.";
+    assert_eq!(speak(text, &plain(&[])), text);
+    let both = reading(ReadLanguages::pair(Lang::PtBr, Lang::EnUs), true, &[]);
+    assert_eq!(
+        speak(&format!("Abra o audie agora mesmo. {text}"), &both),
+        format!("Abra o áudi agora mesmo. {text}")
+    );
+}
+
+#[test]
+fn a_rule_of_the_person_for_the_name_of_the_app_wins() {
+    for (rule, said) in [
+        (rule("Audie", "odí"), "O odí lê"),
+        (rule("audie lê", "app fala"), "O app fala"),
+        // Not another way to say it: the word they wrote is said like anywhere else.
+        (rule("audie", "app audie"), "O app áudi lê"),
+    ] {
+        assert_eq!(speak("O audie lê", &pt_br(&[rule])), said);
+    }
+    let off = PronunciationRule {
+        enabled: false,
+        ..rule("audie", "odí")
+    };
+    assert_eq!(speak("O audie lê", &pt_br(&[off])), "O áudi lê");
+}
+
+#[test]
+fn a_rewrite_says_the_name_of_the_app_too() {
+    let mut read = ChunkPreparer::new(pt_br(&[]));
+    let chunk = read.prepare_rewrite(0, "o app lê", "O audie lê");
+    assert_eq!(chunk.text(), "O áudi lê");
+}
+
 #[test]
 fn debug_does_not_print_the_text() {
     let chunk = prepare("segredo", &plain(&[]));

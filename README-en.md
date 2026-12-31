@@ -32,7 +32,7 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/leitura-en-dark.png">
-  <img alt="The Reading screen, with the shortcut, the speed from 0.5x to 3x in words per minute and the voice of each language." src="docs/readme/leitura-en-light.png" width="100%">
+  <img alt="The Reading screen, with the shortcut, the speed from 0.5x to 3x in words per minute and the reading of text in images." src="docs/readme/leitura-en-light.png" width="100%">
 </picture>
 </p>
 
@@ -40,6 +40,7 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 - **Speed.** Adjust playback from 0.5x to 3x without changing the pitch. You can also see the speed in words per minute (about 250 WPM at 1x).
 - **Voices.** Automatic mode picks the most natural voice you have for the language of the text. You can set a preferred voice for each language.
 - **Text preparation.** Before reading, audie checks your pronunciation list and spells out numbers, dates and symbols in Brazilian Portuguese. If you use AI to prepare abbreviations, tables, code and links, audie highlights whole sentences instead of individual words.
+- **Text in images.** For now on macOS and Windows only, audie can read text aloud from images, videos and other places where you can’t select it. Choose “Read text from an image” from the audie menu and drag a box around the text.
 
 ### Dictating
 
@@ -53,7 +54,7 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 - **Shortcut.** Hold the shortcut as you speak or tap once to start and again to finish.
 - **After dictation.** audie uses your list of names and terms and offers three levels of cleanup for hesitations and repetitions. It can also press Enter to send the text.
 - **Optional AI editing.** Turn on AI for every dictation or use a second shortcut when you need it. If AI fails, audie types what you said.
-- **Prompts.** Write your own or use a preset to clean up the text, draft a professional message, make a bulleted list or translate into English.
+- **AI instructions.** Choose what AI does with your dictation. Use one of four presets to correct the text without changing your words, draft a professional message, make a bulleted list or translate into English. You can also write your own instructions.
 
 ### Day to day
 
@@ -74,19 +75,20 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 | Action | macOS | Windows and Ubuntu |
 | --- | --- | --- |
 | Read selection or stop | Option+Shift+S | Ctrl+Shift+S |
-| Dictate | Option+Space | Ctrl+Space |
+| Read text from an image | Unassigned | Unassigned on Windows. Not available on Ubuntu |
 | Pause or resume reading | Unassigned | Unassigned |
-| Dictate and edit with AI | Unassigned | Unassigned |
+| Dictate | Option+Space | Ctrl+Space |
+| Dictate with AI | Option+Shift+Space | Ctrl+Shift+Space |
 
-You can change any shortcut.
+You can change any shortcut, and the shortcut for dictating with AI works once you set up an AI service.
 
 ## Privacy
 
-Recording, transcription and reading all happen on your computer. Dictation audio never leaves it, and you can keep only the text in the history. You can turn off local history separately for readings and dictations. If your operating system recognizes a password field, audie skips it.
+Recording, transcription and reading all happen on your computer. Dictation audio never leaves it, and you can keep only the text in the history. Images you have audie read also stay on your computer. audie uses them only to find the text, then deletes them right away. You can turn off local history separately for readings and dictations. If your operating system recognizes a password field, audie skips it.
 
 AI is off by default. When you use it, audie sends the text of that reading or dictation to your chosen service using your account and API key. Options include OpenAI, Anthropic, OpenRouter, Groq and other services compatible with the OpenAI API. With Ollama or LM Studio running locally, the text stays on your computer. audie stores your key in the system keychain.
 
-Otherwise, audie only goes online to download your chosen models and check for updates once a day. You can disable the daily check. If you send feedback, the message goes to fazer.ai with the audie version, your system and the codes of the latest errors. audie requires no account.
+Otherwise, audie only goes online to download your chosen models and check for updates once a day. You can disable the daily check. If you send feedback, the message goes to fazer.ai with the audie version, your system and the codes of the latest errors. If you join the audie Pro waitlist in the app, audie sends only your email address and the app’s language to fazer.ai. audie requires no account.
 
 ## Voices and models
 
@@ -99,7 +101,7 @@ On macOS, you can also use the built-in voices without downloading anything.
 
 ## Where it runs
 
-- **macOS 13.4 or later on Apple silicon or Intel.** audie requests Accessibility access to read selections and type, and microphone access for dictation.
+- **macOS 13.4 or later on Apple silicon or Intel.** audie requests Accessibility access to read selections and type, and microphone access for dictation. macOS asks for Screen Recording permission only if you use audie to read text from images.
 - **64-bit Windows 10 and 11.** Dictation uses your GPU via Vulkan when possible and falls back to your CPU.
 - **Ubuntu 24.04 or later with GNOME.** On 24.04, you’ll find the shortcuts in GNOME Settings. Tap to start dictation and tap again to finish. On 26.04, audie disables the bar and word highlighting until XWayland 24.1.11. Earlier 24.1 releases can end your session when either window opens.
 

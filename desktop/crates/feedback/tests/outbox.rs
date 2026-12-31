@@ -7,7 +7,9 @@ use std::path::Path;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
-use audie_feedback::{Failure, FeedbackError, Kind, Outbox, Outcome, SignUp, Submission, System};
+use audie_feedback::{
+    Failure, FeedbackError, Kind, Outbox, Outcome, SignUp, Submission, System, Why,
+};
 use serde_json::Value;
 
 /// A hub that answers one status per request, and hands over what it was sent.
@@ -68,13 +70,16 @@ fn waiting(folder: &Path) -> usize {
 #[test]
 fn a_sign_up_has_only_what_the_waitlist_asks_for_and_waits_for_a_connection() {
     let folder = tempfile::tempdir().unwrap();
-    let (address, hub) = hub(&[503, 200]);
+    let (address, hub) = hub(&[503, 429, 200]);
     let outbox = Outbox::new(folder.path().into(), &address);
     let sign_up = SignUp {
         email: "ana@example.com".to_owned(),
         locale: "pt-BR".to_owned(),
     };
-    assert_eq!(outbox.sign_up(&sign_up).unwrap(), Outcome::Waiting);
+    let not_taken = Outcome::Waiting(Why::NotTaken);
+    assert_eq!(outbox.sign_up(&sign_up).unwrap(), not_taken);
+    assert_eq!(waiting(folder.path()), 1);
+    outbox.send_waiting();
     assert_eq!(waiting(folder.path()), 1);
     outbox.send_waiting();
     assert_eq!(waiting(folder.path()), 0);
@@ -83,7 +88,7 @@ fn a_sign_up_has_only_what_the_waitlist_asks_for_and_waits_for_a_connection() {
         "email": "ana@example.com",
         "locale": "pt-BR",
     });
-    assert_eq!(hub.join().unwrap(), [asked.clone(), asked]);
+    assert_eq!(hub.join().unwrap(), [asked.clone(), asked.clone(), asked]);
 }
 
 #[test]
@@ -118,7 +123,8 @@ fn the_hub_gets_what_its_route_asks_for() {
 fn what_the_hub_does_not_take_now_goes_later_with_the_same_id() {
     let folder = tempfile::tempdir().unwrap();
     let nobody = Outbox::new(folder.path().into(), "http://localhost:1/");
-    assert_eq!(nobody.send(&problem("um")).unwrap(), Outcome::Waiting);
+    let not_taken = Outcome::Waiting(Why::NotTaken);
+    assert_eq!(nobody.send(&problem("um")).unwrap(), not_taken);
     let (address, hub) = hub(&[503, 429, 404, 302, 200]);
     let outbox = Outbox::new(folder.path().into(), &address);
     for _ in 0..4 {
@@ -129,6 +135,26 @@ fn what_the_hub_does_not_take_now_goes_later_with_the_same_id() {
     assert_eq!(waiting(folder.path()), 0);
     let sent = hub.join().unwrap();
     assert!(sent.iter().all(|body| body == &sent[0]));
+}
+
+/// Only the first is for the person to solve, and only the second goes away with some patience.
+#[test]
+fn what_waits_says_why() {
+    let folder = tempfile::tempdir().unwrap();
+    let why = |address: &str| {
+        let outbox = Outbox::new(folder.path().into(), address);
+        outbox.send(&problem("um")).unwrap()
+    };
+    let nowhere = "https://nobody.invalid/";
+    assert_eq!(why(nowhere), Outcome::Waiting(Why::Offline));
+    let (address, hub) = hub(&[429, 503, 500, 302]);
+    assert_eq!(why(&address), Outcome::Waiting(Why::TooMany));
+    for _ in 0..3 {
+        assert_eq!(why(&address), Outcome::Waiting(Why::NotTaken));
+    }
+    hub.join().unwrap();
+    // The hub is down, and the connection of the person is fine.
+    assert_eq!(why(&address), Outcome::Waiting(Why::NotTaken));
 }
 
 #[test]

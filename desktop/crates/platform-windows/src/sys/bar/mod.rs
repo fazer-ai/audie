@@ -1,9 +1,9 @@
 //! The window of the bar, on a thread of its own.
 
-mod dpi;
+pub(super) mod dpi;
 mod monitors;
-mod native;
-mod surface;
+pub(super) mod native;
+pub(super) mod surface;
 
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

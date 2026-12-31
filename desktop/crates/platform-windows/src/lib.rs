@@ -10,6 +10,7 @@
     allow(dead_code, reason = "a few things are used only by `sys`")
 )]
 
+mod area;
 mod bar;
 mod clipboard;
 mod focus;
@@ -22,10 +23,13 @@ mod menu;
 mod microphone;
 #[cfg(target_os = "windows")]
 mod permissions;
+mod picture;
 #[cfg(target_os = "windows")]
 mod platform;
 mod private;
 mod reach;
+#[cfg(target_os = "windows")]
+mod screen;
 mod selection;
 mod startup;
 #[cfg(target_os = "windows")]
@@ -41,6 +45,8 @@ pub use bar::WindowsBar;
 pub use permissions::WindowsPermissions;
 #[cfg(target_os = "windows")]
 pub use platform::{WindowsPlatform, WindowsSelectionReader, WindowsTextInserter};
+#[cfg(target_os = "windows")]
+pub use screen::WindowsScreenReader;
 
 pub use startup::{AtStart, Startup, at_start, while_open};
 

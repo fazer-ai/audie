@@ -32,7 +32,7 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/leitura-pt-dark.png">
-  <img alt="Tela Leitura, com o atalho, a velocidade de 0,5x a 3x em palavras por minuto e a voz de cada idioma." src="docs/readme/leitura-pt-light.png" width="100%">
+  <img alt="Tela Leitura, com o atalho, a velocidade de 0,5x a 3x em palavras por minuto e a leitura de texto em imagens." src="docs/readme/leitura-pt-light.png" width="100%">
 </picture>
 </p>
 
@@ -40,6 +40,7 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 - **Velocidade.** Ajuste de 0,5x a 3x sem mudar o tom da voz. Veja também a velocidade em palavras por minuto (1x ≈ 250 WPM).
 - **Vozes.** A escolha automática usa a voz mais natural disponível no idioma do texto. Você pode fixar uma por idioma.
 - **Preparo do texto.** O audie consulta sua lista de pronúncia e, em português do Brasil, fala números, datas e símbolos por extenso. Se você usar IA para preparar abreviações, tabelas, código e links, o audie passa a marcar uma frase por vez.
+- **Texto em imagens.** O audie também lê em voz alta textos em imagens, vídeos e outros lugares onde você não consegue selecionar o texto. Por enquanto, só no macOS e no Windows. No menu do audie, escolha “Ler texto de imagem” e arraste o mouse em volta do texto.
 
 ### Ditar
 
@@ -53,7 +54,7 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 - **Atalho.** Segure o atalho enquanto fala ou toque uma vez para começar e outra para terminar.
 - **Depois do ditado.** O audie usa sua lista de nomes e termos e remove hesitações e repetições em três níveis. Você também pode configurar o audie para apertar Enter e enviar.
 - **Ajustes com IA.** Ative a IA para todo ditado ou só com um segundo atalho. Se a IA falhar, o audie digita o que você disse.
-- **Prompts.** Crie os seus ou use os prontos para limpar o texto, escrever uma mensagem profissional, organizar em tópicos ou traduzir para o inglês.
+- **Instruções para a IA.** Escolha o que a IA faz com o ditado. Use uma das quatro instruções prontas para corrigir o texto sem trocar suas palavras, escrever uma mensagem profissional, organizar em tópicos ou traduzir para o inglês. Você também pode criar suas próprias instruções.
 
 ### No dia a dia
 
@@ -74,19 +75,20 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 | Ação | macOS | Windows e Ubuntu |
 | --- | --- | --- |
 | Ler a seleção ou parar a leitura | Option+Shift+S | Ctrl+Shift+S |
-| Ditar | Option+Space | Ctrl+Space |
+| Ler texto de imagem | Sem atalho padrão | Sem atalho padrão no Windows. Não disponível no Ubuntu |
 | Pausar ou retomar a leitura | Sem atalho padrão | Sem atalho padrão |
-| Ditar e ajustar com IA | Sem atalho padrão | Sem atalho padrão |
+| Ditar | Option+Space | Ctrl+Space |
+| Ditar com IA | Option+Shift+Space | Ctrl+Shift+Space |
 
-Você pode trocar todos os atalhos.
+Você pode trocar todos os atalhos, e o de ditar com IA funciona depois que você configura um serviço de IA.
 
 ## Privacidade
 
-O audie grava, transcreve e lê no seu computador. O áudio do ditado nunca sai dele, e você pode guardar só o texto no histórico. Você pode desligar o histórico local separadamente para leituras e ditados. Se o sistema reconhecer um campo de senha, o audie não mexe nele.
+O audie grava, transcreve e lê no seu computador. O áudio do ditado nunca sai dele, e você pode guardar só o texto no histórico. A imagem de onde o audie lê um texto também fica no seu computador. O audie só a usa para encontrar o texto e a apaga em seguida. Você pode desligar o histórico local separadamente para leituras e ditados. Se o sistema reconhecer um campo de senha, o audie não mexe nele.
 
 A IA vem desligada. Ao usá-la, você envia o texto daquela leitura ou daquele ditado ao serviço escolhido, com sua conta e sua chave. Você pode usar OpenAI, Anthropic, OpenRouter, Groq ou outro serviço compatível com a API da OpenAI. Com Ollama ou LM Studio no seu computador, o texto fica nele. O audie guarda sua chave no chaveiro do sistema.
 
-Fora isso, o audie só usa a internet para baixar os modelos que você escolhe e procurar uma nova versão uma vez por dia. Você pode desligar essa verificação. Se você enviar um feedback, a mensagem vai para a fazer.ai com a versão do audie, o sistema e os códigos dos últimos erros. O audie não exige conta.
+Fora isso, o audie só usa a internet para baixar os modelos que você escolhe e procurar uma nova versão uma vez por dia. Você pode desligar essa verificação. Se você enviar um feedback, a mensagem vai para a fazer.ai com a versão do audie, o sistema e os códigos dos últimos erros. Se você entrar na lista de espera do audie Pro pelo app, o audie envia à fazer.ai só seu e-mail e o idioma do app. O audie não exige conta.
 
 ## Vozes e modelos
 
@@ -99,7 +101,7 @@ No macOS, as vozes do sistema também leem sem baixar nada.
 
 ## Onde roda
 
-- **macOS 13.4 ou mais novo, com Apple silicon ou Intel.** O audie pede permissão de Acessibilidade para ler a seleção e digitar. Para ditar, permita o acesso ao microfone.
+- **macOS 13.4 ou mais novo, com Apple silicon ou Intel.** O audie pede permissão de Acessibilidade para ler a seleção e digitar. Para ditar, permita o acesso ao microfone. O macOS só pede permissão de Gravação da Tela se você usar o audie para ler texto de imagens.
 - **Windows 10 e 11, 64 bits.** O ditado usa a placa de vídeo via Vulkan quando possível. Caso contrário, usa o processador.
 - **Ubuntu 24.04 ou mais novo com GNOME.** No 24.04, os atalhos ficam nas Configurações do GNOME e você toca uma vez para começar o ditado e outra para terminar. No 26.04, a barra e a marcação de palavras ficam desligadas até o XWayland 24.1.11. Versões anteriores da série 24.1 podem encerrar sua sessão quando uma dessas janelas abre.
 

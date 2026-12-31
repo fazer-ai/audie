@@ -117,6 +117,9 @@ pub enum PlatformError {
     ScreenNotAllowed,
     #[error("there is no text in the picture")]
     NoText,
+    /// The system reads pictures, but not in the language of this one.
+    #[error("the system cannot read the language of the picture")]
+    NoLanguage,
     /// A password field, which is never read.
     #[error("the field is protected")]
     Protected,
@@ -137,6 +140,7 @@ impl PlatformError {
             Self::NotAllowed => "not_allowed",
             Self::ScreenNotAllowed => "screen_not_allowed",
             Self::NoText => "no_text_in_picture",
+            Self::NoLanguage => "no_picture_language",
             Self::Protected => "protected_field",
             Self::TimedOut => "app_not_answering",
             Self::Unsupported => "unsupported",

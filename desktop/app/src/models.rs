@@ -1,7 +1,7 @@
 //! The models on this computer: what the window shows of them, and the jobs that fetch them.
 
 use std::collections::HashMap;
-use std::io;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -12,6 +12,10 @@ use audie_model_store::{
 
 /// The model in the place of the retired ones.
 const REPLACEMENT: &str = "kokoro";
+
+/// The folder with an empty file for each model the person deleted. Nothing brings those back but the
+/// person: not the copies of an older version, nor the place they had taken of a retired one.
+const DELETED: &str = ".deleted";
 
 /// Called when what the window shows changed, with whether a model came or went.
 pub(crate) type OnChange = Arc<dyn Fn(bool) + Send + Sync>;
@@ -78,8 +82,7 @@ impl Models {
         );
         options.look_in = vec![old];
         // Until the model in their place is here, the retired ones tell that it is missing.
-        let is_replaced = options.root.join(REPLACEMENT).is_dir();
-        let is_missed = !is_replaced && RETIRED.iter().any(|id| options.root.join(id).is_dir());
+        let is_missed = is_missed(&options.root);
         if !is_missed {
             options.retired = RETIRED.map(str::to_owned).to_vec();
         }
@@ -96,7 +99,7 @@ impl Models {
             shown,
         };
         // The voice that left the app was the only one of many people, and reading would stop working.
-        // Each start tries again, until it is here.
+        // Each start tries again, until it is here or the person does not want it.
         if is_missed && let Err(error) = models.download(REPLACEMENT) {
             tracing::error!(
                 code = error.code,
@@ -161,21 +164,34 @@ impl Models {
     }
 
     pub(crate) fn cancel(&self, id: &str) {
-        // Whoever does not want it is not asked again at the next start.
-        if id == REPLACEMENT {
-            forget_retired(&self.root);
-        }
+        self.note_deleted(id);
         self.store.cancel(id);
     }
 
     /// The engine that has the model loaded must let go of it first.
     pub(crate) fn remove(&self, id: &str) -> Result<(), AppError> {
+        // First, so that an end in the middle does not bring it back.
+        self.note_deleted(id);
         self.store.remove(id).map_err(|error| store_error(&error))
+    }
+
+    fn note_deleted(&self, id: &str) {
+        if self.store.state(id).is_err() {
+            return;
+        }
+        let folder = self.root.join(DELETED);
+        let noted = fs::create_dir_all(&folder).and_then(|()| fs::write(folder.join(id), ""));
+        if let Err(error) = noted {
+            tracing::warn!(%error, id, "a deleted model may come back at the next start");
+        }
     }
 
     /// Brings in the models audie 0.4 had already downloaded, without the internet.
     pub(crate) fn adopt_old(&self) {
         for model in self.store.catalog().models() {
+            if is_deleted(&self.root, &model.id) {
+                continue;
+            }
             match self.store.adopt(&model.id) {
                 Ok(()) => tracing::info!(id = model.id, "a model came from the older version"),
                 Err(StoreError::NotInstalled) => {}
@@ -201,16 +217,15 @@ impl Models {
     }
 }
 
-/// Without the retired models nothing tells that the one in their place is missing.
-fn forget_retired(root: &Path) {
-    for id in RETIRED {
-        match std::fs::remove_dir_all(root.join(id)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                tracing::warn!(%error, id, "a retired model stayed on the disk");
-            }
-            _ => {}
-        }
-    }
+/// Whether the model in the place of the retired ones has yet to come.
+fn is_missed(root: &Path) -> bool {
+    !root.join(REPLACEMENT).is_dir()
+        && !is_deleted(root, REPLACEMENT)
+        && RETIRED.iter().any(|id| root.join(id).is_dir())
+}
+
+fn is_deleted(root: &Path, id: &str) -> bool {
+    root.join(DELETED).join(id).is_file()
 }
 
 fn store_error(error: &StoreError) -> AppError {
@@ -240,17 +255,39 @@ mod tests {
         assert_eq!(percent(3, 3), 99);
     }
 
+    fn models(root: &Path) -> Models {
+        Models::open(root.join("new"), root.join("old"), Arc::new(|_| ())).unwrap()
+    }
+
     #[test]
-    fn only_the_retired_models_go_when_the_person_gives_up_the_new_one() {
-        let root = std::env::temp_dir().join(format!("audie-retired-{}", std::process::id()));
-        for id in RETIRED.into_iter().chain(["other"]) {
-            std::fs::create_dir_all(root.join(id)).unwrap();
+    fn a_model_the_person_deleted_or_cancelled_does_not_come_back_by_itself() {
+        let gives_up: [fn(&Models); 2] = [
+            |models| models.remove(REPLACEMENT).unwrap(),
+            |models| models.cancel(REPLACEMENT),
+        ];
+        for (at, give_up) in gives_up.into_iter().enumerate() {
+            let folder = format!("audie-deleted-{}-{at}", std::process::id());
+            let folder = std::env::temp_dir().join(folder);
+            let root = folder.join("new");
+            let first = models(&folder);
+            // As in the session that brought the replacement.
+            let retired = RETIRED.map(|id| root.join(id));
+            for folder in &retired {
+                fs::create_dir_all(folder).unwrap();
+            }
+            assert!(is_missed(&root), "a download that failed is tried again");
+            give_up(&first);
+            assert!(!is_missed(&root));
+
+            let next = models(&folder);
+            assert!(retired.iter().all(|folder| !folder.exists()));
+            next.adopt_old();
+            let tried = lock(&next.shown.states);
+            assert!(!tried.contains_key(REPLACEMENT));
+            assert!(!tried.is_empty(), "the others still come");
+            drop(tried);
+            fs::remove_dir_all(&folder).unwrap();
         }
-        forget_retired(&root);
-        forget_retired(&root);
-        assert!(RETIRED.iter().all(|id| !root.join(id).exists()));
-        assert!(root.join("other").is_dir());
-        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

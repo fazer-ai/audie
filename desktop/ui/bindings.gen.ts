@@ -61,6 +61,9 @@ export const commands = {
 	intelKeep: (options?: InvokeOptions) => __TAURI_INVOKE<void>("intel_keep", undefined, options),
 	/** Opens the page with the right version, and closes the app for it to be replaced. */
 	intelChange: (options?: InvokeOptions) => __TAURI_INVOKE<null>("intel_change", undefined, options),
+	/** Returns when what [`text_preview`] started ends, or is stopped. */
+	previewEnd: (options?: InvokeOptions) => __TAURI_INVOKE<null>("preview_end", undefined, options),
+	previewStop: (options?: InvokeOptions) => __TAURI_INVOKE<void>("preview_stop", undefined, options),
 	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsDocument_Serialize>("settings_get", undefined, options),
 	/** Answers `settings_changed` when somebody else saved first. The window fetches and asks again. */
 	settingsSave: (document: SettingsDocument_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SettingsDocument_Serialize>("settings_save", { document }, options),
@@ -70,7 +73,10 @@ export const commands = {
 	shortcutsSuspend: (suspended: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("shortcuts_suspend", { suspended }, options),
 	soundPreview: (options?: InvokeOptions) => __TAURI_INVOKE<void>("sound_preview", undefined, options),
 	statusGet: (options?: InvokeOptions) => __TAURI_INVOKE<AppStatus_Serialize>("status_get", undefined, options),
-	/** Says `text` with the voice of its language, for the person to hear how a word comes out. */
+	/**
+	 * Says `text` with the voice of its language, for the person to hear how it comes out. Returns when
+	 * it starts to sound.
+	 */
 	textPreview: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("text_preview", { text }, options),
 	trigger: (action: Trigger, options?: InvokeOptions) => __TAURI_INVOKE<void>("trigger", { action }, options),
 	/** How it went is in [`update_state`]. */
@@ -373,8 +379,12 @@ export type FeedbackFailure = {
 export type FeedbackKind = "problem" | "suggestion";
 
 export type FeedbackOutcome = "sent" | 
-/**  Kept on this computer, to go when there is a connection. */
-"waiting";
+/**  Kept on this computer, as the ones below, to go when there is a connection. */
+"offline" | 
+/**  Too many came from here in a short time. */
+"tooMany" | 
+/**  The server is down, or is not taking any now. */
+"notTaken";
 
 /**  What the person wrote. No `Debug`, so it cannot be logged. */
 export type Feedback_Deserialize = {

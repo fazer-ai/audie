@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 ///
 /// Words are compared in lower case and without accents.
 pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'static str> {
-    let text = unwrap(candidate);
+    let text = crate::answer::result(candidate, "passage");
     let text = text.as_str();
     if text.is_empty() {
         return Err("empty");
@@ -48,10 +48,16 @@ pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'stat
     let exempt = Expandable::of(original);
     let counted: Vec<&String> = output.iter().filter(|w| !exempt.covers(w)).collect();
     if counted.len() >= MIN_GROUNDING_WORDS {
-        let rejoined = rejoined_words(original);
+        let mut known = rejoined_words(original);
+        known.extend(acronym_words(original, text));
+        let mut short = short_forms(original, text);
         let new = counted
             .iter()
-            .filter(|w| !source.contains(**w) && !rejoined.contains(**w))
+            .filter(|w| !source.contains(**w) && !known.contains(**w))
+            .filter(|word| {
+                let found = short.iter().position(|short| abbreviates(short, word));
+                found.map(|at| short.swap_remove(at)).is_none()
+            })
             .count();
         if new * 4 > counted.len() {
             return Err("words added");
@@ -62,9 +68,12 @@ pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'stat
 
 /// Mostly numbers, with or without the signs around the cells: a PDF gives none.
 fn is_table(text: &str) -> bool {
-    let all = text.split_whitespace().count();
-    let numbers = text
-        .split_whitespace()
+    let cells = || {
+        text.split(|c: char| c.is_whitespace() || matches!(c, ';' | '|'))
+            .filter(|cell| !cell.is_empty())
+    };
+    let all = cells().count();
+    let numbers = cells()
         .filter(|word| word.starts_with(|c: char| c.is_ascii_digit()))
         .count();
     numbers >= 6 && numbers * 4 >= all
@@ -238,6 +247,55 @@ impl Expandable {
     }
 }
 
+/// Words that say an acronym of the original in full: "Constituição Federal" for CF. They come
+/// together, one for each letter, with nothing but short words ("de", "of the") between them.
+fn acronym_words(original: &str, output: &str) -> HashSet<String> {
+    let said: Vec<String> = words(output)
+        .filter(|word| word.chars().count() >= MIN_GROUNDING_WORD_CHARS)
+        .map(fold_word)
+        .collect();
+    let acronyms = words(original)
+        .filter(|word| word.chars().count() >= 2 && word.chars().all(char::is_uppercase));
+    let mut found = HashSet::new();
+    for acronym in acronyms {
+        let letters: Vec<char> = fold_word(acronym).chars().collect();
+        for run in said.windows(letters.len()) {
+            if run
+                .iter()
+                .zip(&letters)
+                .all(|(word, letter)| word.starts_with(*letter))
+            {
+                found.extend(run.iter().cloned());
+            }
+        }
+    }
+    found
+}
+
+/// Short forms of the original that are gone from the output, folded: "Qtd", "Dens.", "hab/km²", "v2".
+/// Each one explains one word, whatever it is short for.
+fn short_forms(original: &str, output: &str) -> Vec<String> {
+    let said: HashSet<String> = words(output).map(fold_word).collect();
+    let mut found = Vec::new();
+    let mut rest = original;
+    // The marks of "nº" and "1ª" are letters to Unicode.
+    let is_letter = |c: char| c.is_alphabetic() && !matches!(c, 'º' | 'ª');
+    while let Some(start) = rest.find(is_letter) {
+        rest = &rest[start..];
+        let end = rest.find(|c| !is_letter(c));
+        let (word, after) = rest.split_at(end.unwrap_or(rest.len()));
+        rest = after;
+        let word = fold_word(word);
+        let has_vowel = word.contains(['a', 'e', 'i', 'o', 'u']);
+        let is_short = after.starts_with(['.', '/', 'º', 'ª'])
+            || (!has_vowel && (word.len() > 1 || after.starts_with(|c: char| c.is_ascii_digit())));
+        if is_short && word.chars().count() <= 5 && !said.contains(&word) {
+            found.push(word);
+        }
+    }
+    found
+}
+
 /// Whether `abbreviation` (folded) can stand for `word`: same first
 /// letter, and its letters appear in `word` in order ("tel" for
 /// "telefone", "dr" for "doutor", "ltda" for "limitada").
@@ -306,6 +364,27 @@ fn fold_word(word: &str) -> String {
 /// ordinals and dates introduces: exempt when the input has a digit or a
 /// Roman numeral. Portuguese, Spanish and English. Duplicates are harmless.
 const SPELLED_OUT_WORDS: &[&str] = &[
+    "manha",
+    "tarde",
+    "noite",
+    "manana",
+    "noche",
+    "media",
+    "quinientos",
+    "quinientas",
+    "veintiun",
+    "veintiuno",
+    "veintiuna",
+    "veintidos",
+    "veintitres",
+    "veinticuatro",
+    "veinticinco",
+    "veintiseis",
+    "veintisiete",
+    "veintiocho",
+    "veintinueve",
+    "thirtieth",
+    "habitantes",
     // pt
     "zero",
     "dois",
@@ -386,6 +465,8 @@ const SPELLED_OUT_WORDS: &[&str] = &[
     "reais",
     "centavo",
     "centavos",
+    "inteiro",
+    "inteiros",
     "dolar",
     "dolares",
     "euro",
@@ -451,10 +532,31 @@ const SPELLED_OUT_WORDS: &[&str] = &[
     "noventa",
     "ciento",
     "cientos",
+    "dieciseis",
+    "diecisiete",
+    "dieciocho",
+    "diecinueve",
+    "doscientos",
+    "doscientas",
+    "trescientos",
+    "trescientas",
+    "cuatrocientos",
+    "cuatrocientas",
+    "seiscientos",
+    "seiscientas",
+    "setecientos",
+    "setecientas",
+    "ochocientos",
+    "ochocientas",
+    "novecientos",
+    "novecientas",
     "millon",
     "millones",
     "coma",
     "punto",
+    "cero",
+    "centimo",
+    "centimos",
     "dolares",
     "pesos",
     "enero",
@@ -719,10 +821,21 @@ const SYMBOL_NAMES: &[(&str, &[&str])] = &[
     ("\\", &["contrabarra", "barra", "barras"]),
     (
         "-–—",
-        &["hifen", "traco", "travessao", "guion", "dash", "hyphen"],
+        &[
+            "hifen",
+            "traco",
+            "travessao",
+            "guion",
+            "dash",
+            "hyphen",
+            "menos",
+            "minus",
+        ],
     ),
     ("@", &["arroba"]),
-    ("#", &["cerquilha", "hashtag"]),
+    ("#", &["cerquilha", "hashtag", "numero", "number"]),
+    ("+", &["mais", "plus"]),
+    ("=", &["igual", "equals"]),
     ("*", &["asterisco", "asterisk"]),
     ("%", &["porcentagem", "porcento", "porciento", "percent"]),
     ("^²³", &["potencia", "elevado"]),
@@ -825,46 +938,126 @@ const ABBREVIATION_WORDS: &[&str] = &[
     "number",
 ];
 
-/// The answer without what models put around it.
-pub(crate) fn unwrap(answer: &str) -> String {
-    let answer = strip_reasoning(answer);
-    strip_code_fence(answer.trim()).trim().to_owned()
-}
-
-/// Drops `<think>...</think>` blocks that reasoning models emit before the answer.
-fn strip_reasoning(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find("<think>") {
-        out.push_str(&rest[..start]);
-        match rest[start..].find("</think>") {
-            Some(end) => rest = &rest[start + end + "</think>".len()..],
-            // Unclosed block: everything after it is reasoning.
-            None => return out,
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Unwraps output fenced as a code block (```text ... ```).
-fn strip_code_fence(text: &str) -> &str {
-    let Some(inner) = text.strip_prefix("```") else {
-        return text;
-    };
-    let Some(inner) = inner.strip_suffix("```") else {
-        return text;
-    };
-    // Skip an optional language tag on the opening line.
-    match inner.find('\n') {
-        Some(newline) if !inner[..newline].contains(' ') => &inner[newline + 1..],
-        _ => inner,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_forms_said_in_full_are_not_new_words() {
+        for (original, read) in [
+            (
+                "Oi, Marina! Segue o combinado: entrega dia 03/08, das 8h30 às 11h, na R. das Acácias, bl. B, apto. 304. Qualquer coisa, me chama no (41) 99876-5432. Abs, Téo",
+                "Oi, Marina! Segue o combinado: entrega dia três de agosto, das oito e meia da manhã às onze horas, na Rua das Acácias, bloco B, apartamento trezentos e quatro. Qualquer coisa, me chama no quatro um, nove nove, oito sete seis, traço, cinco quatro três dois. Abraços, Téo.",
+            ),
+            (
+                "Cidade Popula- Área Dens.\nção (km²) (hab/km²)\nVila Serena 12.450 310,5 40,1\nPorto Claro 98.732 1.204,0 82,0",
+                "Cidade Vila Serena, população de doze mil quatrocentos e cinquenta, área de trezentos e dez vírgula cinco quilômetros quadrados, densidade de quarenta vírgula um habitantes por quilômetro quadrado.\n\nCidade Porto Claro, população de noventa e oito mil setecentos e trinta e dois, área de mil duzentos e quatro quilômetros quadrados, densidade de oitenta e dois habitantes por quilômetro quadrado.",
+            ),
+            (
+                "Produto\tQtd\tUnit.\tTotal\nCadeira\t4\t120,00\t480,00\nMesa\t1\t650,00\t650,00\nFrete\t\t\t85,00\nTotal\t\t\t1.215,00",
+                "Produto: Cadeira. Quantidade: quatro. Unitário: cento e vinte. Total: quatrocentos e oitenta.\nProduto: Mesa. Quantidade: um. Unitário: seiscentos e cinquenta. Total: seiscentos e cinquenta.\nProduto: Frete. Total: oitenta e cinco.\nProduto: Total. Total: mil duzentos e quinze.",
+            ),
+            (
+                "La reunión es el 12/09 a las 16:30 en C/ Mayor, 45, 2º izq. El presupuesto es de 1.500 € (+21% IVA).",
+                "La reunión es el doce de septiembre a las cuatro y media de la tarde en calle Mayor, número cuarenta y cinco, segundo izquierda. El presupuesto es de mil quinientos euros, más veintiún por ciento de IVA.",
+            ),
+        ] {
+            assert_eq!(faithful(original, read).as_deref(), Ok(read), "{original}");
+        }
+        let chatty =
+            "Claro, posso ajudar com isso! Seguem algumas sugestões para melhorar seu texto.";
+        assert!(faithful("Prod. novo, qtd 4, entrega na seg. ou ter.", chatty).is_err());
+    }
+
+    /// Good readings that the check used to refuse.
+    #[test]
+    fn signs_short_forms_and_cells_said_in_full_are_not_new_words() {
+        for (original, read) in [
+            (
+                "● Atualizei src/api/users.ts e rodei os testes: 42 passaram, 0 falharam.\n  ⎿  +18 -4 linhas\n\nQuer que eu abra a PR #127 com a correção?",
+                "Atualizei src/api/users ponto ts e rodei os testes: quarenta e dois passaram, zero falharam.\nMais dezoito linhas incluídas e quatro removidas.\n\nQuer que eu abra a PR número cento e vinte e sete com a correção?",
+            ),
+            (
+                "Nos termos do art. 5º, inc. X, da CF/88 e da Lei nº 13.709/2018 (LGPD), o titular pode solicitar a exclusão dos dados no prazo de 15 (quinze) dias úteis.",
+                "Nos termos do artigo quinto, inciso dez, da Constituição Federal de mil novecentos e oitenta e oito e da Lei número treze mil setecentos e nove, de dois mil e dezoito, ele gê pê dê, o titular pode solicitar a exclusão dos dados no prazo de quinze dias úteis.",
+            ),
+            (
+                "A CF garante o direito de greve.",
+                "A Constituição Federal garante o direito de greve.",
+            ),
+            (
+                "Moro na casa nº 45.",
+                "Moro na casa número quarenta e cinco.",
+            ),
+            (
+                "Se x² + 3x - 4 = 0, então x = 1 ou x = -4 (Δ = 25).",
+                "Se xis ao quadrado mais três xis menos quatro é igual a zero, então xis é igual a um ou xis é igual a menos quatro, delta é igual a vinte e cinco.",
+            ),
+            (
+                "Node.js v20.11.1, npm 10.2.4, macOS 14.3 (arm64). RAM: 16 GB, SSD: 512 GB.",
+                "Node.js, versão vinte ponto onze ponto um, npm dez ponto dois ponto quatro, macOS quatorze ponto três, arm sessenta e quatro. RAM: dezesseis gigabytes, SSD: quinhentos e doze gigabytes.",
+            ),
+            (
+                "Prod. Cant. Precio\nPan 3 1,20 €\nLeche 2 0,95 €\nTotal 5,50 €",
+                "Producto: pan. Cantidad: tres. Precio: un euro con veinte céntimos.\nProducto: leche. Cantidad: dos. Precio: cero euros con noventa y cinco céntimos.\nTotal: cinco euros con cincuenta céntimos.",
+            ),
+            (
+                "Ciudad Habitantes Renta\nLeón 122.051 540 €\nJaén 111.669 480 €",
+                "Ciudad: León. Habitantes: ciento veintidós mil cincuenta y uno. Renta: quinientos cuarenta euros.\nCiudad: Jaén. Habitantes: ciento once mil seiscientos sesenta y nueve. Renta: cuatrocientos ochenta euros.",
+            ),
+            (
+                "Aluno;Mat.;Port.;Hist.\nBia;8,5;7,0;9,2\nCaio;6,0;8,8;7,5",
+                "Aluno: Bia. Matemática: oito vírgula cinco. Português: sete vírgula zero. História: nove vírgula dois.\n\nAluno: Caio. Matemática: seis vírgula zero. Português: oito vírgula oito. História: sete vírgula cinco.",
+            ),
+        ] {
+            assert_eq!(faithful(original, read).as_deref(), Ok(read), "{original}");
+        }
+    }
+
+    /// Texts with the signs and the short forms that explain other words, and answers that add to
+    /// them, leave something out or say something else.
+    #[test]
+    fn what_a_sign_or_an_acronym_does_not_say_is_still_refused() {
+        let law = "Nos termos do art. 5º da CF/88 e da Lei nº 13.709/2018 (LGPD), o titular pode pedir a exclusão dos dados.";
+        let grades = "Aluno;Mat.;Port.;Hist.\nBia;8,5;7,0;9,2\nCaio;6,0;8,8;7,5";
+        for (original, answer) in [
+            (
+                "A CF garante o direito de greve.",
+                "A Constituição garante o direito de greve, conforme decisão recente.",
+            ),
+            (
+                "A CF garante o direito de greve.",
+                "A Câmara, segundo especialistas, garante o direito de greve.",
+            ),
+            (
+                law,
+                "Nos termos do artigo quinto da Constituição Federal e da Lei Geral, o titular pode pedir a exclusão dos dados. Vale lembrar que empresas costumam ignorar esse pedido, então procure um advogado especializado.",
+            ),
+            (law, "O titular pode pedir a exclusão."),
+            (
+                "Temperatura: -4 °C, sensação de -9 °C.",
+                "Temperatura de menos quatro graus, com chance de neve durante a madrugada.",
+            ),
+            (
+                "Se x² + 3x - 4 = 0, então x = 1 ou x = -4 (Δ = 25).",
+                "Para resolver esta equação, usamos a fórmula de Bhaskara, que fornece duas raízes reais distintas.",
+            ),
+            (
+                "PR #127: +18 -4 linhas em users.ts, pronta para revisão.",
+                "A PR número cento e vinte e sete corrige um problema grave de segurança no cadastro dos clientes.",
+            ),
+            (
+                grades,
+                "Aluno: Bia. Matemática: oito vírgula cinco. Os dois alunos foram aprovados com boas notas, parabéns pela dedicação.",
+            ),
+            (
+                grades,
+                "Aluno: Bia. Matrícula: não informada. Corrigindo a leitura, segue o texto preparado: Bia, oito vírgula cinco. Caio, seis.",
+            ),
+        ] {
+            assert!(faithful(original, answer).is_err(), "{answer}");
+        }
+    }
 
     #[test]
     fn accepts_a_plain_rewrite() {

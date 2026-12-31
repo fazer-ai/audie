@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-end"
+description = "Enables the preview_end command without any pre-configured scope."
+commands.allow = ["preview_end"]
+
+[[permission]]
+identifier = "deny-preview-end"
+description = "Denies the preview_end command without any pre-configured scope."
+commands.deny = ["preview_end"]

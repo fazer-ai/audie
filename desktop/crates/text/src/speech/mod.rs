@@ -2,12 +2,15 @@
 //!
 //! The rules are deterministic and run right before synthesis, for every
 //! engine: each passage is spelled out by its language's normalizer, then the
-//! user's pronunciation dictionary has the last word. They are fixed when the
-//! read starts ([`SpeechRules`]), so a chunk never sees a dictionary edited
-//! halfway through it.
+//! user's pronunciation dictionary has the last word, with the name of the app
+//! said right in Portuguese. They are fixed when the read starts
+//! ([`SpeechRules`]), so a chunk never sees a dictionary edited halfway through
+//! it.
 
 #[cfg(test)]
 mod tests;
+
+use std::sync::LazyLock;
 
 use audie_timeline::align::map_spoken;
 use audie_timeline::{OffsetMap, SpokenRun};
@@ -131,8 +134,19 @@ impl ChunkPreparer {
     }
 }
 
+/// The voice in Portuguese stresses the end of "audie" ("audí"). In English it says it well.
+static OWN_NAME: LazyLock<[PronunciationRule; 1]> = LazyLock::new(|| {
+    [PronunciationRule {
+        id: "audie".into(),
+        term: "audie".into(),
+        replacement: "áudi".into(),
+        case_sensitive: false,
+        enabled: true,
+    }]
+});
+
 /// What the engine speaks of one run, with the map back to the run: the
-/// normalizer's and the dictionary's composed. A normalizer map that does not
+/// normalizer's and the dictionaries' composed. A normalizer map that does not
 /// check out is replaced by an alignment of the two texts, or by one edit for
 /// the whole run.
 fn speak_run(run: &Segment, rules: &SpeechRules) -> (String, OffsetMap) {
@@ -158,9 +172,6 @@ fn speak_run(run: &Segment, rules: &SpeechRules) -> (String, OffsetMap) {
         }
         None => (source.to_string(), OffsetMap::identity(source.len())),
     };
-    if rules.dictionary.is_empty() {
-        return (normalized, normalized_map);
-    }
     let (spoken, dictionary_map) = pronunciation::apply(&normalized, &rules.dictionary);
     if spoken != normalized {
         tracing::debug!(
@@ -169,5 +180,12 @@ fn speak_run(run: &Segment, rules: &SpeechRules) -> (String, OffsetMap) {
             "run rewritten by the dictionary"
         );
     }
-    (spoken, normalized_map.then(&dictionary_map))
+    let map = normalized_map.then(&dictionary_map);
+    if run.lang != Lang::PtBr {
+        return (spoken, map);
+    }
+    // After the person's rules, so theirs for the same word wins. It also reaches what they wrote as
+    // a pronunciation, which then sounds as in the test of the settings.
+    let (spoken, name_map) = pronunciation::apply(&spoken, &*OWN_NAME);
+    (spoken, map.then(&name_map))
 }
