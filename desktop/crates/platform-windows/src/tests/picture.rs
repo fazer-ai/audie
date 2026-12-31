@@ -32,6 +32,7 @@ fn english_with_a_borrowed_word_is_english() {
         "walked back to the office in the rain.",
     ]);
     assert!(!is_misread("en-GB", &read));
+    assert!(!is_misread("en-US", &lines(&["Meet me at the café"])));
     assert!(!is_misread("en-US", &[]));
 }
 

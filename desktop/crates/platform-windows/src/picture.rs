@@ -52,5 +52,6 @@ pub(crate) fn is_misread(tag: &str, lines: &[Line]) -> bool {
     let accented = words()
         .filter(|word| word.chars().any(|c| c.is_alphabetic() && !c.is_ascii()))
         .count();
-    is_english && accented * 100 > words().count() * ACCENTED_IN_ENGLISH
+    // One is not enough to tell: "Meet me at the café".
+    is_english && accented > 1 && accented * 100 > words().count() * ACCENTED_IN_ENGLISH
 }
