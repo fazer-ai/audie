@@ -6,12 +6,15 @@ use audie_platform::{self as platform, Permissions as _};
 use tauri::{AppHandle, Manager as _};
 
 use crate::language::own_language;
+use crate::permissions::PermissionKind;
 use crate::state::AppState;
 use crate::{commands, permissions, store, system, windows};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Use {
     Reading,
+    /// Reading a part of the screen.
+    ReadingScreen,
     Dictation,
 }
 
@@ -29,8 +32,11 @@ pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
         ask_microphone(app);
         return true;
     }
-    if activity != Activity::Idle || !is_missing(&state, wanted) {
+    if activity != Activity::Idle {
         return false;
+    }
+    if !is_missing(&state, wanted) {
+        return wanted == Use::ReadingScreen && ask_screen(app, &state);
     }
     permissions::refresh(app);
     let saved = state.settings().update(|settings| {
@@ -42,6 +48,17 @@ pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
     }
     commands::announce(app, Topic::Settings);
     windows::open_settings(app);
+    true
+}
+
+/// Only this use needs to see the screen, so it is asked for at the first one. Says whether it had to.
+fn ask_screen(app: &AppHandle, state: &AppState) -> bool {
+    if !is_refused(permissions::access(state.system().permissions().screen())) {
+        return false;
+    }
+    if let Err(error) = permissions::ask(app, PermissionKind::Screen) {
+        state.core().reporter().notice("speech_failed", error);
+    }
     true
 }
 
@@ -81,7 +98,7 @@ fn next(now: Onboarding, wanted: Use) -> Onboarding {
     }
     Onboarding {
         step: OnboardingStep::Downloads,
-        reading: wanted == Use::Reading,
+        reading: wanted != Use::Dictation,
         dictation: wanted == Use::Dictation,
     }
 }
@@ -92,6 +109,7 @@ fn is_missing(state: &AppState, wanted: Use) -> bool {
     let access = |access| cfg!(not(target_os = "linux")) && is_refused(permissions::access(access));
     match wanted {
         Use::Reading => state.voices().installed().is_empty() || access(system.accessibility()),
+        Use::ReadingScreen => state.voices().installed().is_empty(),
         Use::Dictation => {
             !has_model(state) || access(system.microphone()) || access(system.accessibility())
         }

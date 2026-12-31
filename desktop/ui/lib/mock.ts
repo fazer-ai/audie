@@ -50,6 +50,7 @@ export function installMock(
       reading: {
         shortcut: "option+shift+s",
         pauseShortcut: null,
+        screenShortcut: null,
         voices: {},
         speed: 100,
         highlight: { enabled: true, style: "marker", color: "yellow" },
@@ -96,6 +97,7 @@ export function installMock(
     permissions: {
       accessibility: store.fromStore ? "notNeeded" : "notAsked",
       microphone: store.microphone ?? "full",
+      screen: store.fromStore ? "notNeeded" : "denied",
       shortcuts: "notNeeded",
       support: "notNeeded",
     },
@@ -224,6 +226,7 @@ export function installMock(
             version: "0.0.0",
             platform: store.fromStore ? "windows" : "macos",
             highlightProblem,
+            canReadScreen: !store.fromStore,
             canHoldShortcut: true,
             intelOnApple,
             fromStore: store.fromStore ?? false,

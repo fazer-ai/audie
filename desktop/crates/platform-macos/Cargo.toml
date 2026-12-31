@@ -46,6 +46,7 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
     "CGEventSource",
     "CGEventTypes",
     "CGRemoteOperation",
+    "CGWindow",
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSArray",
@@ -54,6 +55,17 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSEnumerator",
     "NSString",
     "NSURL",
+    "NSDictionary",
+    "NSError",
+    "NSLocale",
+] }
+objc2-vision = { version = "0.3.2", default-features = false, features = [
+    "VNObservation",
+    "VNRecognizeTextRequest",
+    "VNRequest",
+    "VNRequestHandler",
+    "VNTypes",
+    "objc2-core-foundation",
 ] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

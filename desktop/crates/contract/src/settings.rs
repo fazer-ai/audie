@@ -151,6 +151,8 @@ pub enum Theme {
 pub struct ReadingSettings {
     pub shortcut: String,
     pub pause_shortcut: Option<String>,
+    /// Reads a part of the screen.
+    pub screen_shortcut: Option<String>,
     /// The voice for each language, by the language without its region (`pt`). A language that is
     /// missing uses the app's own choice for it.
     pub voices: std::collections::BTreeMap<String, String>,
@@ -172,6 +174,7 @@ impl Default for ReadingSettings {
         Self {
             shortcut: default_shortcut("option+shift+s", "ctrl+shift+s"),
             pause_shortcut: None,
+            screen_shortcut: None,
             voices: std::collections::BTreeMap::new(),
             speed: 100,
             highlight: Highlight::default(),

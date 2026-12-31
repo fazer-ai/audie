@@ -139,6 +139,8 @@ export type Activation = "holdOrToggle" | "pushToTalk" | "toggle";
 export type Activity = { kind: "idle" } | 
 /**  `ready` once the microphone is open, `locked` once the key can be let go. */
 { kind: "recording"; ready: boolean; locked: boolean } | { kind: "transcribing" } | { kind: "inserting" } | 
+/**  The person is choosing a part of the screen to be read. */
+{ kind: "choosing" } | 
 /**  `speaking` once there is sound. */
 { kind: "reading"; speaking: boolean; paused: boolean };
 
@@ -155,6 +157,8 @@ export type AppInfo_Deserialize = {
 	platform: string,
 	/**  Why the word being read cannot be marked over other apps here, when it cannot. */
 	highlightProblem?: string | null,
+	/**  Whether a part of the screen can be read here. */
+	canReadScreen: boolean,
 	/**  Whether the system tells when the keys of a shortcut are let go. */
 	canHoldShortcut: boolean,
 	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
@@ -168,6 +172,8 @@ export type AppInfo_Serialize = {
 	platform: string,
 	/**  Why the word being read cannot be marked over other apps here, when it cannot. */
 	highlightProblem: string | null,
+	/**  Whether a part of the screen can be read here. */
+	canReadScreen: boolean,
 	/**  Whether the system tells when the keys of a shortcut are let go. */
 	canHoldShortcut: boolean,
 	/**  The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on. */
@@ -635,11 +641,13 @@ export type Page =
 /**  The settings of Windows where the person says what opens with it. */
 "startup";
 
-export type PermissionKind = "accessibility" | "microphone" | "shortcuts" | "support";
+export type PermissionKind = "accessibility" | "microphone" | "screen" | "shortcuts" | "support";
 
 export type Permissions = {
 	accessibility: Access,
 	microphone: Access,
+	/**  Seeing the screen, to read what is written in a part of it. */
+	screen: Access,
 	/**  Shortcuts that work in the other apps, which GNOME gives only when the person agrees. */
 	shortcuts: Access,
 	/**
@@ -697,6 +705,8 @@ export type ReadingSettings = ReadingSettings_Serialize | ReadingSettings_Deseri
 export type ReadingSettings_Deserialize = {
 	shortcut?: string,
 	pauseShortcut?: string | null,
+	/**  Reads a part of the screen. */
+	screenShortcut?: string | null,
 	/**
 	 *  The voice for each language, by the language without its region (`pt`). A language that is
 	 *  missing uses the app's own choice for it.
@@ -718,6 +728,8 @@ export type ReadingSettings_Deserialize = {
 export type ReadingSettings_Serialize = {
 	shortcut: string,
 	pauseShortcut: string | null,
+	/**  Reads a part of the screen. */
+	screenShortcut: string | null,
 	/**
 	 *  The voice for each language, by the language without its region (`pt`). A language that is
 	 *  missing uses the app's own choice for it.
@@ -851,7 +863,7 @@ export type Topic = "settings" | "status" | "models" | "voices" | "devices" | "h
 "files" | "update";
 
 /**  What a button, the tray or the command line can ask for. */
-export type Trigger = "dictate" | "read" | "pause" | "cancel";
+export type Trigger = "dictate" | "read" | "readScreen" | "pause" | "cancel";
 
 /**  What is known about a newer version of the app. */
 export type UpdateState = UpdateState_Serialize | UpdateState_Deserialize;

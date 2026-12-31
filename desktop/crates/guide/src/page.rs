@@ -12,6 +12,7 @@ pub enum Kind {
     /// Accessibility before that: one switch in a list.
     Accessibility,
     Microphone,
+    Screen,
 }
 
 /// A sentence of the guide. The app has the words, in the language of the person.
@@ -19,6 +20,7 @@ pub enum Kind {
 pub enum Line {
     AccessibilityTitle,
     MicrophoneTitle,
+    ScreenTitle,
     Add,
     Pick,
     WholeMac,
@@ -35,14 +37,16 @@ pub enum Line {
     Done,
     DoneSome,
     DoneMicrophone,
+    DoneScreen,
     Cancel,
     Close,
 }
 
 impl Line {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::AccessibilityTitle,
         Self::MicrophoneTitle,
+        Self::ScreenTitle,
         Self::Add,
         Self::Pick,
         Self::WholeMac,
@@ -59,6 +63,7 @@ impl Line {
         Self::Done,
         Self::DoneSome,
         Self::DoneMicrophone,
+        Self::DoneScreen,
         Self::Cancel,
         Self::Close,
     ];
@@ -69,6 +74,7 @@ impl Line {
         match self {
             Self::AccessibilityTitle => "accessibilityTitle",
             Self::MicrophoneTitle => "microphoneTitle",
+            Self::ScreenTitle => "screenTitle",
             Self::Add => "add",
             Self::Pick => "pick",
             Self::WholeMac => "wholeMac",
@@ -85,6 +91,7 @@ impl Line {
             Self::Done => "done",
             Self::DoneSome => "doneSome",
             Self::DoneMicrophone => "doneMicrophone",
+            Self::DoneScreen => "doneScreen",
             Self::Cancel => "cancel",
             Self::Close => "close",
         }
@@ -151,12 +158,14 @@ impl Guide {
         let (steps, now, note) = self.steps();
         let title = match self.kind {
             Kind::Microphone => Line::MicrophoneTitle,
+            Kind::Screen => Line::ScreenTitle,
             Kind::Accessibility | Kind::AccessibilityByApp => Line::AccessibilityTitle,
         };
         match self.given {
             Some(access) => {
                 let line = match (self.kind, access) {
                     (Kind::Microphone, _) => Line::DoneMicrophone,
+                    (Kind::Screen, _) => Line::DoneScreen,
                     (_, Access::Limited) => Line::DoneSome,
                     _ => Line::Done,
                 };
@@ -181,7 +190,7 @@ impl Guide {
     fn steps(&self) -> (Vec<Line>, usize, Option<(Line, Tone)>) {
         let stop = self.trail.stop;
         match self.kind {
-            Kind::Microphone => (vec![Line::SwitchOn, Line::Reopen], 0, None),
+            Kind::Microphone | Kind::Screen => (vec![Line::SwitchOn, Line::Reopen], 0, None),
             Kind::Accessibility => (vec![Line::SwitchOn], 0, Some((Line::Promise, Tone::Plain))),
             Kind::AccessibilityByApp if self.trail.is_listed => {
                 let wrong = matches!(stop, Stop::Picker | Stop::Reach | Stop::WholeMac);

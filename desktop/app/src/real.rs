@@ -138,6 +138,7 @@ fn the_first_sound_comes_soon() {
         let start = move |reporter| {
             let parts = ReadingParts {
                 selection: Box::new(Selected),
+                screen: Box::new(audie_platform::NoScreenReader),
                 synthesizer: Box::new(engine),
                 player: Player::new(Arc::new(Kept::default())),
                 highlighter: Box::new(NoHighlight),
@@ -300,6 +301,7 @@ fn read(history: &Arc<History>, options: ReadingOptions) -> (String, HistoryTrac
     let start = move |reporter| {
         let parts = ReadingParts {
             selection: Box::new(Selected),
+            screen: Box::new(audie_platform::NoScreenReader),
             synthesizer: Box::new(voice()),
             player: Player::new(Arc::new(Kept::default())),
             highlighter: Box::new(NoHighlight),

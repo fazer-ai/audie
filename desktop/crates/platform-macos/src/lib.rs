@@ -13,6 +13,7 @@ mod host;
 mod insertion;
 mod keys;
 mod permissions;
+mod screen;
 mod selection;
 mod sys;
 #[cfg(test)]
@@ -28,6 +29,7 @@ use audie_user_text::UserText;
 
 use clipboard::Clipboard;
 pub use permissions::MacPermissions;
+pub use screen::MacScreenReader;
 use sys::Mac;
 
 /// The person asked the system for less movement.

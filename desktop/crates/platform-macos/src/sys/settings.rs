@@ -13,6 +13,7 @@ pub(crate) fn open(permission: Permission) -> Result<(), PlatformError> {
     let pane = match permission {
         Permission::Accessibility => "Privacy_Accessibility",
         Permission::Microphone => "Privacy_Microphone",
+        Permission::Screen => "Privacy_ScreenCapture",
     };
     let address = format!("x-apple.systempreferences:com.apple.preference.security?{pane}");
     let opened = NSURL::URLWithString(&NSString::from_str(&address))

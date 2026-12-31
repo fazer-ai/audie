@@ -11,6 +11,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, Shortcut, ShortcutSta
 
 use crate::onboarding::{self, Use};
 use crate::state::AppState;
+use crate::system;
 
 #[cfg(target_os = "linux")]
 mod gnome;
@@ -71,6 +72,7 @@ fn press(app: &AppHandle, state: &AppState, does: Does, pressed: bool) {
     let action = does.action();
     let wanted = match action {
         Action::Read => Some(Use::Reading),
+        Action::ReadScreen => Some(Use::ReadingScreen),
         Action::Dictate => Some(Use::Dictation),
         Action::Pause | Action::Cancel => None,
     };
@@ -155,6 +157,12 @@ fn wanted(app: &AppHandle) -> Vec<(String, Does)> {
     let mut wanted = vec![(settings.reading.shortcut, Does::Act(Action::Read))];
     let pause = settings.reading.pause_shortcut;
     wanted.extend(pause.map(|keys| (keys, Does::Act(Action::Pause))));
+    let screen = settings.reading.screen_shortcut;
+    wanted.extend(
+        screen
+            .filter(|_| system::READS_SCREEN)
+            .map(|keys| (keys, Does::Act(Action::ReadScreen))),
+    );
     wanted.push((settings.dictation.shortcut, Does::Act(Action::Dictate)));
     let tidy = settings.dictation.tidy.shortcut;
     wanted.extend(tidy.map(|keys| (keys, Does::DictateTidy)));

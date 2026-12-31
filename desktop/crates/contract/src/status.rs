@@ -27,6 +27,8 @@ pub enum Activity {
     },
     Transcribing,
     Inserting,
+    /// The person is choosing a part of the screen to be read.
+    Choosing,
     /// `speaking` once there is sound.
     Reading {
         speaking: bool,
@@ -66,6 +68,8 @@ pub enum Access {
 pub struct Permissions {
     pub accessibility: Access,
     pub microphone: Access,
+    /// Seeing the screen, to read what is written in a part of it.
+    pub screen: Access,
     /// Shortcuts that work in the other apps, which GNOME gives only when the person agrees.
     pub shortcuts: Access,
     /// The other apps saying what is in them, which Ubuntu leaves off: where a word is, and that a
@@ -80,6 +84,7 @@ pub struct Permissions {
 pub enum Trigger {
     Dictate,
     Read,
+    ReadScreen,
     Pause,
     Cancel,
 }
@@ -109,6 +114,8 @@ pub struct AppInfo {
     pub platform: String,
     /// Why the word being read cannot be marked over other apps here, when it cannot.
     pub highlight_problem: Option<String>,
+    /// Whether a part of the screen can be read here.
+    pub can_read_screen: bool,
     /// Whether the system tells when the keys of a shortcut are let go.
     pub can_hold_shortcut: bool,
     /// The version for Intel is on a Mac with an Apple chip, and the person has not chosen to go on.

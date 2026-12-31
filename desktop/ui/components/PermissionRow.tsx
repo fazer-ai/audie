@@ -85,6 +85,13 @@ function usePermissionText(): Record<
                 )
             : t("desktop.setup.microphoneHint", "To hear what you dictate."),
     },
+    screen: {
+      label: t("desktop.setup.screen", "Screen Recording"),
+      hint: t(
+        "desktop.setup.screenHint",
+        "macOS asks for this permission so audie can read text on your screen. audie doesn’t record video. The image stays on your Mac and is deleted as soon as audie finds the text.",
+      ),
+    },
     shortcuts: {
       label: t("desktop.setup.shortcuts", "Shortcuts"),
       hint: t(

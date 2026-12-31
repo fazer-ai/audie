@@ -30,6 +30,7 @@ fn shortcut() -> impl Strategy<Value = Shortcut> {
     prop_oneof![
         5 => Just(Shortcut::Dictate),
         3 => Just(Shortcut::Read),
+        2 => Just(Shortcut::ReadScreen),
         1 => Just(Shortcut::Pause),
         1 => Just(Shortcut::Cancel),
     ]
@@ -44,6 +45,7 @@ fn result() -> impl Strategy<Value = fn(RunId) -> Event> {
         Event::TranscriptFailed,
         Event::TextInserted,
         Event::InsertFailed,
+        Event::ScreenChosen,
         Event::SpeechStarted,
         Event::SpeechFinished,
         Event::SpeechFailed,
@@ -216,7 +218,7 @@ impl World {
 
     fn run_reading(&mut self, effect: ReadingEffect) -> Result<(), TestCaseError> {
         match effect {
-            ReadingEffect::StartReading(run) => {
+            ReadingEffect::StartReading(run) | ReadingEffect::StartReadingScreen(run) => {
                 prop_assert_eq!(self.speech.replace(run), None);
                 self.new_run(run)?;
             }
@@ -240,9 +242,10 @@ impl World {
             Status::Idle | Status::Closed | Status::Inserting { .. } => (None, None, None),
             Status::Recording { run, .. } => (Some(run), None, None),
             Status::Transcribing { run, .. } => (None, Some(run), None),
-            Status::PreparingReading(run) | Status::Reading(run) | Status::ReadingPaused(run) => {
-                (None, None, Some(run))
-            }
+            Status::ChoosingOnScreen(run)
+            | Status::PreparingReading(run)
+            | Status::Reading(run)
+            | Status::ReadingPaused(run) => (None, None, Some(run)),
         };
         prop_assert_eq!(self.microphone, microphone);
         prop_assert_eq!(self.transcription, transcription);

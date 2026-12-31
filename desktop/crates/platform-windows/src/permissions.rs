@@ -47,7 +47,7 @@ impl Permissions for WindowsPermissions {
     fn open_settings(&self, permission: Permission) -> Result<(), PlatformError> {
         match permission {
             Permission::Microphone => settings::open_microphone(),
-            Permission::Accessibility => Err(PlatformError::Unsupported),
+            Permission::Accessibility | Permission::Screen => Err(PlatformError::Unsupported),
         }
     }
 }

@@ -10,9 +10,15 @@ use audie_contract::Access;
 use audie_inplace::{HighlightOptions, InPlaceHighlight};
 pub(crate) use audie_inplace_linux::{Highlight as Marks, capability};
 use audie_overlay::{BarWindow, PointerEvent};
-use audie_platform::{Permission, Permissions, PlatformError, SelectionReader, TextInserter};
+use audie_platform::{
+    NoScreenReader, Permission, Permissions, PlatformError, ScreenReader, SelectionReader,
+    TextInserter,
+};
 use audie_platform_linux::{Consent, ConsentStore, LinuxBar, LinuxPlatform};
 use tauri::{AppHandle, Manager as _};
+
+/// Whether a part of the screen can be read.
+pub(crate) const READS_SCREEN: bool = false;
 
 pub(crate) struct System(LinuxPlatform);
 
@@ -31,6 +37,11 @@ impl System {
 
     pub(crate) fn selection_reader(&self) -> Box<dyn SelectionReader> {
         Box::new(self.0.selection_reader())
+    }
+
+    #[allow(clippy::unused_self, reason = "the same call on every system")]
+    pub(crate) fn screen_reader(&self) -> Box<dyn ScreenReader> {
+        Box::new(NoScreenReader)
     }
 
     pub(crate) fn text_inserter(&self) -> Box<dyn TextInserter> {

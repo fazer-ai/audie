@@ -29,6 +29,7 @@ enum Key {
 pub(crate) struct Keys {
     dictate: Key,
     read: Key,
+    read_screen: Key,
     pause: Key,
 }
 
@@ -74,6 +75,7 @@ impl Keys {
         match shortcut {
             Shortcut::Dictate => Some(&mut self.dictate),
             Shortcut::Read => Some(&mut self.read),
+            Shortcut::ReadScreen => Some(&mut self.read_screen),
             Shortcut::Pause => Some(&mut self.pause),
             Shortcut::Cancel => None,
         }

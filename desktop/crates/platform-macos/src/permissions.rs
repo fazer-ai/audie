@@ -2,7 +2,8 @@ use audie_platform::{Access, Permission, Permissions, PlatformError};
 
 use crate::access::{self, Step};
 use crate::host::Trust as _;
-use crate::sys::{Mac, microphone, settings, trust};
+use crate::screen::MacScreenReader;
+use crate::sys::{Mac, microphone, screen, settings, trust};
 
 /// The answers of macOS. They change while the app runs, so nothing is remembered.
 ///
@@ -28,10 +29,27 @@ impl Permissions for MacPermissions {
         microphone::access()
     }
 
+    /// macOS does not tell "never asked" from "refused".
+    fn screen(&self) -> Access {
+        if screen::is_allowed() {
+            Access::Full
+        } else {
+            Access::Denied
+        }
+    }
+
     /// From macOS 27.3 on there is no question for accessibility, so this opens the settings.
     fn request(&self, permission: Permission) {
         match permission {
             Permission::Microphone => microphone::ask(),
+            // The question comes only once. After that, this just keeps the app in the list.
+            Permission::Screen => {
+                screen::ask();
+                MacScreenReader::warm_up();
+                if let Err(error) = settings::open(permission) {
+                    tracing::warn!(%error, "the settings did not open");
+                }
+            }
             Permission::Accessibility => {
                 for step in access::steps_to_ask(&Mac) {
                     match step {

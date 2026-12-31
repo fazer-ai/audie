@@ -9,11 +9,12 @@ use tauri::{AppHandle, Manager as _, Wry};
 use crate::native_text::{NativeText, Text};
 use crate::onboarding::{self, Use};
 use crate::state::AppState;
-use crate::{updates, windows};
+use crate::{system, updates, windows};
 
 const TRAY: &str = "main";
 const OPEN: &str = "open";
 const READ: &str = "read";
+const READ_SCREEN: &str = "read-screen";
 const PAUSE: &str = "pause";
 const COPY: &str = "copy";
 const UPDATE: &str = "update";
@@ -78,6 +79,9 @@ fn menu(app: &AppHandle, activity: Activity) -> tauri::Result<Menu<Wry>> {
         |id: &str, text: Text| MenuItem::with_id(app, id, texts.get(text), true, None::<&str>);
     let menu = Menu::new(app)?;
     menu.append(&item(READ, read)?)?;
+    if system::READS_SCREEN && activity == Activity::Idle {
+        menu.append(&item(READ_SCREEN, Text::ReadScreen)?)?;
+    }
     if let Some(pause) = pause {
         menu.append(&item(PAUSE, pause)?)?;
     }
@@ -105,6 +109,8 @@ fn on_click(app: &AppHandle, event: MenuEvent) {
         OPEN | UPDATE => windows::open_settings(app),
         READ if onboarding::takes_over(app, Use::Reading) => {}
         READ => core.trigger(Trigger::Read),
+        READ_SCREEN if onboarding::takes_over(app, Use::ReadingScreen) => {}
+        READ_SCREEN => core.trigger(Trigger::ReadScreen),
         PAUSE => core.trigger(Trigger::Pause),
         COPY => app.state::<AppState>().over_apps().copy_dictated(app),
         QUIT => app.exit(0),

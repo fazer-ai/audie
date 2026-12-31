@@ -29,6 +29,8 @@ pub enum Status {
         /// Another recording starts after this one.
         queued: bool,
     },
+    /// The person is choosing the part of the screen to read.
+    ChoosingOnScreen(RunId),
     /// Asked for, with no sound yet.
     PreparingReading(RunId),
     Reading(RunId),

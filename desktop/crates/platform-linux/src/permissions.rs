@@ -48,7 +48,7 @@ impl Permissions for LinuxPermissions {
     /// GNOME has no screen for the permission of typing: it is given in the question.
     fn open_settings(&self, permission: Permission) -> Result<(), PlatformError> {
         match permission {
-            Permission::Accessibility => Err(PlatformError::Unsupported),
+            Permission::Accessibility | Permission::Screen => Err(PlatformError::Unsupported),
             Permission::Microphone => open_sound_settings(),
         }
     }

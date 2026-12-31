@@ -1,6 +1,6 @@
 # Architecture
 
-fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, with the word being spoken marked over the text of the app it came from), on macOS, Windows and Ubuntu.
+fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, with the word being spoken marked over the text of the app it came from, or what is written in a part of the screen, on macOS), on macOS, Windows and Ubuntu.
 
 ## Rules
 
@@ -46,7 +46,7 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 | `overlay` | the small bar over the other apps: what it shows and how it is drawn |
 | `overlay-macos` | the window of the bar on macOS |
 | `guide` | the small window beside the settings of macOS that says the next step of a permission. What it decides is neutral |
-| `platform` | what the app asks of the system: the selection, typing text, permissions |
+| `platform` | what the app asks of the system: the selection, the text in a part of the screen, typing text, permissions |
 | `session` | the state machine of the shortcuts: hold or toggle, dictating, transcribing, reading, cancel |
 
 A crate that talks to the system lives apart, behind the traits above, and is the only place where `unsafe` is allowed.
