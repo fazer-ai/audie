@@ -306,7 +306,7 @@ mod tests {
                 ("pt".to_owned(), "kokoro/pm_alex".to_owned())
             ]
         );
-        assert_eq!(reading.speed, 150);
+        assert_eq!(reading.speed, 105);
     }
 
     #[test]
