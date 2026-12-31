@@ -109,8 +109,7 @@ export function installMock(
       "es",
       "fr",
     ]),
-    model("canora", "voices", "Canora Portuguese", ["pt"]),
-    model("kokoro", "voices", "Kokoro", ["en"]),
+    model("kokoro", "voices", "Kokoro-82M", ["pt", "en"]),
   ];
   let history: HistoryEntry[] = Array.from({ length: 45 }, (_, index) => ({
     id: String(index),
@@ -413,11 +412,8 @@ function model(
     sizeMb: kind === "transcription" ? 1650 : 320,
     license: "Apache-2.0",
     credit: `${name}, by its authors.`,
-    recommended: id !== "kokoro",
-    state:
-      id === "kokoro"
-        ? { kind: "installed" }
-        : { kind: "available", error: null },
+    recommended: true,
+    state: { kind: "available", error: null },
   };
 }
 

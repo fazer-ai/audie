@@ -9,7 +9,7 @@
 //!
 //! `a_file_becomes_text` also wants `AUDIE_FILES`: files of any size, one path in each line.
 //!
-//! `AUDIE_MODELS` has `canora-portuguese` and `parakeet-ultra`. The key goes through the keychain of
+//! `AUDIE_MODELS` has `kokoro` and `parakeet-ultra`. The key goes through the keychain of
 //! the system, under a name of its own, and is taken away in the end.
 
 #![allow(clippy::print_stdout, reason = "a person reads what it says")]
@@ -74,8 +74,7 @@ fn load(config: Value) -> Load<Value> {
 fn voice() -> RemoteSynthesizer {
     let espeak = PathBuf::from(variable("AUDIE_ESPEAK"));
     let config = json!({
-        "kind": "Canora",
-        "folder": PathBuf::from(variable("AUDIE_MODELS")).join("canora-portuguese"),
+        "folder": PathBuf::from(variable("AUDIE_MODELS")).join("kokoro"),
         "espeak": { "program": espeak.join("espeak-ng"), "data": espeak.join("espeak-ng-data") },
     });
     let setup = worker("--speech-worker=tts", Patience::SYNTHESIS);
@@ -87,77 +86,68 @@ fn voice() -> RemoteSynthesizer {
 #[ignore = "needs a built app and the models"]
 fn the_first_sound_comes_soon() {
     let espeak = PathBuf::from(variable("AUDIE_ESPEAK"));
-    for (kind, folder, voice) in [
-        ("Canora", "canora-portuguese", "pf_beatriz"),
-        ("Kokoro", "kokoro", "pf_dora"),
+    let config = json!({
+        "folder": PathBuf::from(variable("AUDIE_MODELS")).join("kokoro"),
+        "espeak": { "program": espeak.join("espeak-ng"), "data": espeak.join("espeak-ng-data") },
+    });
+    let setup = worker("--speech-worker=tts", Patience::SYNTHESIS);
+    let start = Instant::now();
+    let mut engine = RemoteSynthesizer::load(setup, &load(config), &Cancel::new()).unwrap();
+    println!("loaded in {} ms", start.elapsed().as_millis());
+    for text in [
+        "A reunião com o cliente",
+        "A reunião com o cliente ficou marcada",
+        "A reunião com o cliente ficou marcada para sexta-feira às dez",
+        "A reunião com o cliente ficou marcada para sexta-feira às dez horas da manhã.",
     ] {
-        let config = json!({
-            "kind": kind,
-            "folder": PathBuf::from(variable("AUDIE_MODELS")).join(folder),
-            "espeak": { "program": espeak.join("espeak-ng"), "data": espeak.join("espeak-ng-data") },
-        });
-        let setup = worker("--speech-worker=tts", Patience::SYNTHESIS);
+        let request = audie_speech::TtsRequest {
+            text: UserText::new(text),
+            voice: "pf_dora".to_owned(),
+            language: None,
+            speed: Speed::NORMAL,
+        };
+        let mut taken: Vec<_> = (0..5)
+            .map(|_| {
+                use audie_speech::Synthesizer as _;
+                let start = Instant::now();
+                let mut pcm = Vec::new();
+                let mut sink = Sound(&mut pcm);
+                engine
+                    .synthesize(&request, &mut sink, &Cancel::new())
+                    .unwrap();
+                start.elapsed().as_millis()
+            })
+            .collect();
+        taken.sort_unstable();
+        println!("{} characters in {taken:?} ms", text.chars().count());
+    }
+    let (publish, statuses) = channel::<AppStatus>();
+    let options = ReadingOptions {
+        voices: vec![(Lang::PtBr, "pf_dora".to_owned())],
+        ..options()
+    };
+    let start = move |reporter| {
+        let parts = ReadingParts {
+            selection: Box::new(Selected),
+            synthesizer: Box::new(engine),
+            player: Player::new(Arc::new(Kept::default())),
+            highlighter: Box::new(NoHighlight),
+            options: Box::new(move || options.clone()),
+            on_read: Box::new(|_| None),
+        };
+        Ok((NoDictation, ReadingPipeline::start(parts, reporter)?))
+    };
+    let publish = Box::new(move |status: &AppStatus| drop(publish.send(status.clone())));
+    let app = Coordinator::start(publish, start).unwrap();
+    for _ in 0..4 {
         let start = Instant::now();
-        let mut engine = RemoteSynthesizer::load(setup, &load(config), &Cancel::new()).unwrap();
-        println!("{kind}: loaded in {} ms", start.elapsed().as_millis());
-        for text in [
-            "A reunião com o cliente",
-            "A reunião com o cliente ficou marcada",
-            "A reunião com o cliente ficou marcada para sexta-feira às dez",
-            "A reunião com o cliente ficou marcada para sexta-feira às dez horas da manhã.",
-        ] {
-            let request = audie_speech::TtsRequest {
-                text: UserText::new(text),
-                voice: voice.to_owned(),
-                language: None,
-                speed: Speed::NORMAL,
-            };
-            let mut taken: Vec<_> = (0..5)
-                .map(|_| {
-                    use audie_speech::Synthesizer as _;
-                    let start = Instant::now();
-                    let mut pcm = Vec::new();
-                    let mut sink = Sound(&mut pcm);
-                    engine
-                        .synthesize(&request, &mut sink, &Cancel::new())
-                        .unwrap();
-                    start.elapsed().as_millis()
-                })
-                .collect();
-            taken.sort_unstable();
-            println!(
-                "{kind}: {} characters in {taken:?} ms",
-                text.chars().count()
-            );
-        }
-        let (publish, statuses) = channel::<AppStatus>();
-        let options = ReadingOptions {
-            voices: vec![(Lang::PtBr, voice.to_owned())],
-            ..options()
-        };
-        let start = move |reporter| {
-            let parts = ReadingParts {
-                selection: Box::new(Selected),
-                synthesizer: Box::new(engine),
-                player: Player::new(Arc::new(Kept::default())),
-                highlighter: Box::new(NoHighlight),
-                options: Box::new(move || options.clone()),
-                on_read: Box::new(|_| None),
-            };
-            Ok((NoDictation, ReadingPipeline::start(parts, reporter)?))
-        };
-        let publish = Box::new(move |status: &AppStatus| drop(publish.send(status.clone())));
-        let app = Coordinator::start(publish, start).unwrap();
-        for _ in 0..4 {
-            let start = Instant::now();
-            app.handle().trigger(Trigger::Read);
-            wait(&statuses, |s| {
-                matches!(s.activity, Activity::Reading { speaking: true, .. })
-            });
-            println!("{kind}: first sound in {} ms", start.elapsed().as_millis());
-            app.handle().trigger(Trigger::Read);
-            wait(&statuses, |s| s.activity == Activity::Idle);
-        }
+        app.handle().trigger(Trigger::Read);
+        wait(&statuses, |s| {
+            matches!(s.activity, Activity::Reading { speaking: true, .. })
+        });
+        println!("first sound in {} ms", start.elapsed().as_millis());
+        app.handle().trigger(Trigger::Read);
+        wait(&statuses, |s| s.activity == Activity::Idle);
     }
 }
 
@@ -328,7 +318,7 @@ fn read(history: &Arc<History>, options: ReadingOptions) -> (String, HistoryTrac
 
 fn options() -> ReadingOptions {
     ReadingOptions {
-        voices: vec![(Lang::PtBr, "pf_beatriz".to_owned())],
+        voices: vec![(Lang::PtBr, "pf_dora".to_owned())],
         speed: Speed::NORMAL,
         normalize: true,
         ..ReadingOptions::default()
@@ -500,7 +490,7 @@ fn speak(voice: &mut RemoteSynthesizer, pcm: &mut Vec<f32>) {
     use audie_speech::Synthesizer as _;
     let request = audie_speech::TtsRequest {
         text: UserText::new(SAID),
-        voice: "pf_beatriz".to_owned(),
+        voice: "pf_dora".to_owned(),
         language: None,
         speed: Speed::NORMAL,
     };

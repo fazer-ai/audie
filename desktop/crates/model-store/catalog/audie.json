@@ -22,57 +22,12 @@
       ]
     },
     {
-      "id": "canora-portuguese",
-      "kind": "reading",
-      "name": "Canora Portuguese",
-      "source": "https://huggingface.co/empiriolabsai/canora-portuguese",
-      "languages": ["pt-BR"],
-      "recommendedFor": ["pt"],
-      "licence": {
-        "id": "Apache-2.0",
-        "url": "https://www.apache.org/licenses/LICENSE-2.0",
-        "credit": "Canora Portuguese by EmpirioLabs.ai LLC, a modified version of Kokoro-82M by hexgrad."
-      },
-      "files": [
-        {
-          "name": "model.onnx",
-          "url": "https://huggingface.co/empiriolabsai/canora-portuguese/resolve/31b9c7c904c196c84c530df7d3211e64dc8cd4b4/onnx/model.onnx",
-          "size": 325500111,
-          "sha256": "b0c55f6b4125b551159bc13b6d27a31750f670392dacf0c7e829b1a7b304d1c7"
-        },
-        {
-          "name": "config.json",
-          "url": "https://huggingface.co/empiriolabsai/canora-portuguese/resolve/31b9c7c904c196c84c530df7d3211e64dc8cd4b4/config.json",
-          "size": 2542,
-          "sha256": "e4da95d48ae0f937adeda8dd99a804941913327e6d7607a7a15de11abb69a120"
-        },
-        {
-          "name": "pf_beatriz.voice",
-          "url": "https://huggingface.co/empiriolabsai/canora-portuguese/resolve/31b9c7c904c196c84c530df7d3211e64dc8cd4b4/voices/beatriz.bin",
-          "size": 522240,
-          "sha256": "2de1d337b1c2083ce6f2968f25899b87e2f3befd7c13046d47b4b1fd23c6e783"
-        },
-        {
-          "name": "pm_rafael.voice",
-          "url": "https://huggingface.co/empiriolabsai/canora-portuguese/resolve/31b9c7c904c196c84c530df7d3211e64dc8cd4b4/voices/rafael.bin",
-          "size": 522240,
-          "sha256": "124e865dee641d8887094fe7ecc1c043e0ee8b38341290a3bb12329902a61a23"
-        },
-        {
-          "name": "voices-v1.0.bin",
-          "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin",
-          "size": 28214398,
-          "sha256": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
-        }
-      ]
-    },
-    {
       "id": "kokoro",
       "kind": "reading",
       "name": "Kokoro-82M",
       "source": "https://huggingface.co/hexgrad/Kokoro-82M",
       "languages": ["en-US", "en-GB", "es", "fr", "hi", "it", "ja", "pt-BR", "zh-Hans"],
-      "recommendedFor": ["en", "es", "fr", "hi", "it", "ja", "zh"],
+      "recommendedFor": ["en", "es", "fr", "hi", "it", "ja", "pt", "zh"],
       "licence": {
         "id": "Apache-2.0",
         "url": "https://www.apache.org/licenses/LICENSE-2.0",

@@ -1,6 +1,6 @@
 //! The real models and the real espeak-ng. Nothing is played: the sound goes to WAV files.
 //!
-//! `AUDIE_TTS_FILES` is a folder with `kokoro` and `canora` (the files of each `Model`), `espeak-ng`
+//! `AUDIE_TTS_FILES` is a folder with `kokoro` (the files of the model), `espeak-ng`
 //! (the program and its `espeak-ng-data`) and `wav`, where the sound is written:
 //!
 //! ```sh
@@ -18,7 +18,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use audie_speech::{Cancel, Flow, SpeechError, Speed, Synthesizer, TtsRequest, TtsSink, WordMark};
-use audie_tts_onnx::{Espeak, Language, Model, OnnxRuntime, OnnxSynthesizer, Phonemizer};
+use audie_tts_onnx::{Espeak, Language, OnnxRuntime, OnnxSynthesizer, Phonemizer};
 use audie_user_text::UserText;
 
 const PORTUGUESE: &str = "Olá! O 'MEC' e a ONU publicaram 2.026 páginas, et cetera, em 25/12. \
@@ -38,14 +38,10 @@ fn espeak() -> Espeak {
     Espeak::new(&folder.join("espeak-ng"), &folder.join("espeak-ng-data")).unwrap()
 }
 
-fn load(model: Model) -> OnnxSynthesizer {
-    let folder = match model {
-        Model::Kokoro => "kokoro",
-        Model::Canora => "canora",
-    };
+fn load() -> OnnxSynthesizer {
     let threads = std::thread::available_parallelism().unwrap().get().min(8);
-    let folder = files().join(folder);
-    OnnxSynthesizer::load(&RUNTIME, model, &folder, Box::new(espeak()), threads).unwrap()
+    let folder = files().join("kokoro");
+    OnnxSynthesizer::load(&RUNTIME, &folder, Box::new(espeak()), threads).unwrap()
 }
 
 fn request(text: &str, voice: &str, speed: u16) -> TtsRequest {
@@ -134,10 +130,10 @@ fn check_words(text: &str, kept: &Kept) {
     assert!(!unmarked.contains(char::is_alphanumeric), "{unmarked}");
 }
 
-fn speak_at_every_speed(model: Model, voice: &str, text: &str) {
+fn speak_at_every_speed(voice: &str, text: &str) {
     let started = Instant::now();
-    let mut engine = load(model);
-    println!("{model:?} loaded in {:.1?}", started.elapsed());
+    let mut engine = load();
+    println!("loaded in {:.1?}", started.elapsed());
     let mut normal = None;
     for speed in [100, 50, 75, 150, 200, 300, 400, 450] {
         let mut kept = Kept::new();
@@ -150,7 +146,7 @@ fn speak_at_every_speed(model: Model, voice: &str, text: &str) {
             kept.first_sound.unwrap(),
             kept.words.len()
         );
-        kept.write(&files().join(format!("wav/{model:?}-{voice}-{speed}.wav")));
+        kept.write(&files().join(format!("wav/{voice}-{speed}.wav")));
         if speed == 100 {
             for word in &kept.words {
                 let at = |sample: u64| sample as f32 / 24_000.0;
@@ -167,24 +163,18 @@ fn speak_at_every_speed(model: Model, voice: &str, text: &str) {
 
 #[test]
 #[ignore = "needs the models: see the top of this file"]
-fn canora_reads_portuguese() {
-    speak_at_every_speed(Model::Canora, "pf_beatriz", PORTUGUESE);
-}
-
-#[test]
-#[ignore = "needs the models: see the top of this file"]
 fn kokoro_reads_english_and_portuguese() {
-    speak_at_every_speed(Model::Kokoro, "af_heart", ENGLISH);
-    speak_at_every_speed(Model::Kokoro, "pf_dora", PORTUGUESE);
+    speak_at_every_speed("af_heart", ENGLISH);
+    speak_at_every_speed("pf_dora", PORTUGUESE);
 }
 
 #[test]
 #[ignore = "needs the models: see the top of this file"]
 fn a_long_text_is_one_sound() {
-    let mut engine = load(Model::Canora);
+    let mut engine = load();
     let text = [PORTUGUESE; 8].join(" ");
     let mut kept = Kept::new();
-    let long = request(&text, "pm_rafael", 125);
+    let long = request(&text, "pm_alex", 125);
     engine.synthesize(&long, &mut kept, &Cancel::new()).unwrap();
     kept.write(&files().join("wav/long.wav"));
     check_words(&text, &kept);
@@ -193,7 +183,7 @@ fn a_long_text_is_one_sound() {
 #[test]
 #[ignore = "needs the models: see the top of this file"]
 fn a_cancel_stops_the_network_in_the_middle() {
-    let mut engine = load(Model::Kokoro);
+    let mut engine = load();
     let text = [ENGLISH; 4].join(" ");
     let started = Instant::now();
     let whole = request(&text, "af_heart", 100);

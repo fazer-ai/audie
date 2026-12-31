@@ -24,10 +24,6 @@ impl Part {
             Self::Marks(_) => None,
         }
     }
-
-    pub(super) fn is_quote_or_bracket(&self) -> bool {
-        matches!(self, Self::Marks(marks) if marks.chars().all(is_quote_or_bracket))
-    }
 }
 
 pub(super) fn joined(units: &[Unit]) -> String {

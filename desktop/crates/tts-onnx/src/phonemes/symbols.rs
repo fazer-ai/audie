@@ -1,6 +1,6 @@
 //! From the International Phonetic Alphabet of espeak-ng to the symbols Kokoro-82M was trained on.
-//! The tables are misaki's (`EspeakFallback` for English, `EspeakG2P` for the others). What is left
-//! outside the vocabulary (the ties, `-`, the pauses `_`) is not spoken, so nothing here drops it.
+//! Only English needs it. The tables are misaki's (`EspeakFallback`). What is left outside the
+//! vocabulary (the ties, `-`, the pauses `_`) is not spoken, so nothing here drops it.
 
 /// In this order, since a pair has to go before its letters.
 const ENGLISH: &[(&str, &str)] = &[
@@ -38,22 +38,6 @@ const AMERICAN: &[(&str, &str)] = &[
 
 const ENGLISH_LAST: &[(&str, &str)] = &[("o", "ɔ"), ("ɾ", "T"), ("ʔ", "t")];
 
-const TIED: &[(&str, &str)] = &[
-    ("a^ɪ", "I"),
-    ("a^ʊ", "W"),
-    ("d^z", "ʣ"),
-    ("d^ʒ", "ʤ"),
-    ("e^ɪ", "A"),
-    ("o^ʊ", "O"),
-    ("s^s", "S"),
-    ("t^s", "ʦ"),
-    ("t^ʃ", "ʧ"),
-    ("ɔ^ɪ", "Y"),
-    ("ə^ʊ", "Q"),
-    // The ASCII letter for the phonetic one.
-    ("g", "ɡ"),
-];
-
 /// English for Kokoro-82M. The lines of one answer are one line with spaces between them.
 pub(super) fn english(ipa: &str, british: bool) -> String {
     let lines: Vec<&str> = ipa
@@ -64,11 +48,6 @@ pub(super) fn english(ipa: &str, british: bool) -> String {
     let ipa = replaced(without_language_flags(&lines.join(" ")), ENGLISH);
     let accent = if british { BRITISH } else { AMERICAN };
     replaced(replaced(syllabic_to_schwa(&ipa), accent), ENGLISH_LAST)
-}
-
-/// Any other language, for a model that expects misaki's symbols.
-pub(super) fn tied(ipa: &str) -> String {
-    replaced(without_language_flags(ipa), TIED)
 }
 
 fn replaced(ipa: String, table: &[(&str, &str)]) -> String {
@@ -169,19 +148,6 @@ mod tests {
             "fˈɜːst sˈɛkənd"
         );
         assert_eq!(spoken(&english("ɐ_ kˈæt", false)), "ə kˈæt");
-    }
-
-    #[test]
-    fn tied_letters_become_the_symbols_of_the_model() {
-        for (ipa, symbols) in [
-            ("sˈe^ɪ pˈa^ɪ mˈa^ʊ eɾˈɔ^ɪ", "sˈA pˈI mˈW eɾˈY"),
-            ("t^ʃˈiæ d^ʒˈiæ", "ʧˈiæ ʤˈiæ"),
-            ("nˈɐ^̃ʊ^̃", "nˈɐ̃ʊ̃"),
-            ("(e^n)mˈi^ːt^ʃɪŋ(p^t-b^r)", "mˈiːʧɪŋ"),
-            ("gˈato-ɡato", "ɡˈatoɡato"),
-        ] {
-            assert_eq!(spoken(&tied(ipa)), symbols, "{ipa}");
-        }
     }
 
     #[test]

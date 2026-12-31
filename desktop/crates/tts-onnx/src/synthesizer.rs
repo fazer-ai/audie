@@ -6,42 +6,41 @@ use audie_speech::{
 };
 
 use crate::Language;
-use crate::model::Model;
 use crate::network::{Kokoro, Network, OnnxRuntime};
-use crate::phonemes::{Phonemes, Style, phonemize};
+use crate::phonemes::{Phonemes, phonemize};
 use crate::phonemizer::Phonemizer;
 use crate::rendering::{self, Joiner, RATE, WordTimes};
 use crate::voices::Voices;
 use audie_stretch::Stretch;
 
-/// Speaks with a [`Model`].
+/// The network of Kokoro-82M v1.0 in half precision.
+const NETWORK: &str = "kokoro-v1.0.fp16.onnx";
+
+/// Speaks with Kokoro-82M.
 ///
 /// The words of a passage reach the sink before its sound, since a sink may hold the caller for as
 /// long as the sound plays.
 pub struct OnnxSynthesizer {
     network: Box<dyn Network>,
     voices: Voices,
-    style: Style,
     phonemizer: Box<dyn Phonemizer>,
 }
 
 impl OnnxSynthesizer {
-    /// Loads `model` from its folder, which takes from a second to several. `threads` is how many
+    /// Loads the model from its folder, which takes from a second to several. `threads` is how many
     /// of the CPU the network may use.
     pub fn load(
         runtime: &OnnxRuntime,
-        model: Model,
         folder: &Path,
         phonemizer: Box<dyn Phonemizer>,
         threads: usize,
     ) -> Result<Self, SpeechError> {
         // The voices first: they are quick to find missing.
-        let voices = Voices::open(model, folder)?;
-        let network = Kokoro::load(runtime, &folder.join(model.network_file()), threads)?;
+        let voices = Voices::open(folder)?;
+        let network = Kokoro::load(runtime, &folder.join(NETWORK), threads)?;
         Ok(Self {
             network: Box::new(network),
             voices,
-            style: model.style(),
             phonemizer,
         })
     }
@@ -66,8 +65,7 @@ impl Synthesizer for OnnxSynthesizer {
         let language = Language::for_request(request.language.as_deref(), of_voice)?;
         let mut stretch = Stretch::new(request.speed, RATE)?;
         let text = request.text.expose();
-        let Phonemes { tokens, words } =
-            phonemize(text, language, self.style, self.phonemizer.as_mut())?;
+        let Phonemes { tokens, words } = phonemize(text, language, self.phonemizer.as_mut())?;
 
         let mut joiner = Joiner::default();
         let mut times = WordTimes::default();

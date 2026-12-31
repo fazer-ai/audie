@@ -68,16 +68,16 @@ test("everything on the list starts to download on the way to the next step", as
   await press("Back");
   await screen.findByRole("progressbar", { name: "Parakeet Ultra" });
   // The voice too, on a computer that already has the voices of the system.
-  await screen.findByRole("progressbar", { name: "Canora Portuguese" });
+  await screen.findByRole("progressbar", { name: "Kokoro-82M" });
   await screen.findByRole("button", { name: "Continue" });
 });
 
 test("the voice on its way shows in the page that listens to a text", async () => {
   open("tryReading");
   await title("Listen to a text");
-  expect(screen.queryByText("Canora Portuguese")).toBeNull();
-  await commands.modelDownload("canora");
-  await screen.findByRole("progressbar", { name: "Canora Portuguese" });
+  expect(screen.queryByText("Kokoro-82M")).toBeNull();
+  await commands.modelDownload("kokoro");
+  await screen.findByRole("progressbar", { name: "Kokoro-82M" });
 });
 
 test("a voice that arrives on the page gets ready for the first reading", async () => {

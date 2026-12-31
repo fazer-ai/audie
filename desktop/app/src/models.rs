@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use audie_contract::{AppError, Model, ModelKind, ModelState};
 use audie_model_store::{
-    DICTATION, HttpOptions, ModelStore, READING, StoreError, StoreOptions, audie_catalog,
+    DICTATION, HttpOptions, ModelStore, READING, RETIRED, StoreError, StoreOptions, audie_catalog,
 };
 
 /// Called when what the window shows changed, with whether a model came or went.
@@ -71,6 +71,7 @@ impl Models {
             HttpOptions::new(concat!("audie/", env!("CARGO_PKG_VERSION"))),
         );
         options.look_in = vec![old];
+        options.retired = RETIRED.map(str::to_owned).to_vec();
         let observer = Arc::clone(&shown);
         let store = ModelStore::open(
             catalog,
