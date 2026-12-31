@@ -196,6 +196,23 @@ pub(super) const CASES: &[(&str, &str)] = &[
     ("Parcela 03/12", "Parcela zero três/doze"),
     ("Em 3/4 dos casos", "Em três/quatro dos casos"),
     ("Em 10/12 dos casos", "Em dez/doze dos casos"),
+    (
+        "Dia 10/05 das 9h às 18h",
+        "Dia dez de maio das nove horas às dezoito horas",
+    ),
+    (
+        "Dia 10/05 da próxima semana",
+        "Dia dez de maio da próxima semana",
+    ),
+    ("Parcela: 03/12", "Parcela: zero três/doze"),
+    ("Data: 10/12", "Data: dez de dezembro"),
+    ("Aula 01/12", "Aula zero um/doze"),
+    (
+        "Dias 10/11 e 12/11",
+        "Dias dez de novembro e doze de novembro",
+    ),
+    ("De 10/12 a 20/12", "De dez de dezembro a vinte de dezembro"),
+    ("Notas 7/10 e 8/10", "Notas sete/dez e oito/dez"),
     ("12 ago 2026", "doze de agosto de dois mil e vinte e seis"),
     (
         "12 de ago. de 2026",
