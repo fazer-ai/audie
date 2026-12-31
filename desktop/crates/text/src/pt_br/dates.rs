@@ -56,14 +56,63 @@ fn day_words(day: u64, month: u64, year: u64) -> Option<String> {
     Some(format!("{day_words} de {month_name}"))
 }
 
-/// The words of a date with no year ("10/05", "dia 1/5"), `None` for what may as well be a fraction,
-/// a score or a proportion ("3/4", "nota 7/10", "50/30/20").
-fn short_date_words(before: &str, day: &str, month: &str, after: &str) -> Option<String> {
-    // What counts or measures, even with a zero in front ("parcela 03/12").
-    const COUNTS: [&str; 11] = [
-        "nota", "notas", "placar", "parcela", "parcelas", "página", "pág.", "questão", "item",
-        "lote", "tamanho",
-    ];
+/// What counts, measures or numbers, even with a zero in front ("parcela 03/12").
+const COUNTS: [&str; 44] = [
+    "aula",
+    "aulas",
+    "ata",
+    "capítulo",
+    "capítulos",
+    "documento",
+    "edital",
+    "episódio",
+    "episódios",
+    "etapa",
+    "etapas",
+    "exercício",
+    "fase",
+    "folha",
+    "folhas",
+    "item",
+    "itens",
+    "lote",
+    "lotes",
+    "mensalidade",
+    "módulo",
+    "módulos",
+    "nota",
+    "notas",
+    "número",
+    "pág",
+    "página",
+    "páginas",
+    "parcela",
+    "parcelas",
+    "parte",
+    "partes",
+    "passo",
+    "placar",
+    "prestação",
+    "prestações",
+    "processo",
+    "questão",
+    "questões",
+    "rodada",
+    "slide",
+    "slides",
+    "tamanho",
+    "versão",
+];
+
+/// The words of the date with no year at `start..end` of `text` ("10/05", "dia 1/5"), `None` for what may
+/// as well be a fraction, a score or a proportion ("3/4", "nota 7/10", "50/30/20").
+fn short_date_words(text: &str, start: usize, end: usize) -> Option<String> {
+    // The one before in a list or in a period, which says what this one is.
+    static JOINED: LazyLock<Regex> =
+        LazyLock::new(|| re(r"\b(\d{1,2}/\d{1,2})(?:\s*,|\s+(?:e|a|até))\s+$"));
+    static UNTIL: LazyLock<Regex> = LazyLock::new(|| re(r"^\s+(?:a|até)\s+\d{1,2}/\d{2}\b"));
+    let (before, after) = (text.get(..start)?, text.get(end..)?);
+    let (day, month) = text.get(start..end)?.split_once('/')?;
     let is_apart = !before.ends_with(|c: char| is_word_char(c) || "/-.,_+=".contains(c));
     let mut ahead = after.chars();
     let goes_on = match ahead.next() {
@@ -71,22 +120,41 @@ fn short_date_words(before: &str, day: &str, month: &str, after: &str) -> Option
         Some(c) if "-.,".contains(c) => ahead.next().is_some_and(is_word_char),
         _ => false,
     };
-    let of_a_whole = ["do", "da", "dos", "das"]
-        .iter()
-        .any(|word| after.split_whitespace().next() == Some(word));
-    if !is_apart || goes_on || of_a_whole {
+    if !is_apart || goes_on {
         return None;
     }
-    let word = before.split_whitespace().next_back().unwrap_or("");
-    let word = word.trim_start_matches(['(', '"', '“']).to_lowercase();
-    let is_date = match word.as_str() {
-        "dia" | "dias" | "data" => true,
-        word if COUNTS.contains(&word) => false,
-        "em" | "até" | "desde" if month.len() == 2 => true,
-        _ => month.len() == 2 && (day.starts_with('0') || month.starts_with('0')),
-    };
     // Any leap year: 29/02 is a day.
     let words = day_words(day.parse().ok()?, month.parse().ok()?, 2024)?;
+    let word = before
+        .split_whitespace()
+        .next_back()
+        .unwrap_or("")
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
+    if ["dia", "dias", "data", "datas"].contains(&word.as_str()) {
+        return Some(words);
+    }
+    let mut next = after.split_whitespace();
+    let of_a_whole = match next.next() {
+        // "10/05 das 9h às 18h"
+        Some("das") => !next
+            .next()
+            .is_some_and(|word| word.starts_with(|c: char| c.is_ascii_digit())),
+        Some(word) => ["do", "da", "dos"].contains(&word),
+        None => false,
+    };
+    if of_a_whole || COUNTS.contains(&word.as_str()) {
+        return None;
+    }
+    let first = JOINED.captures(before).and_then(|c| c.get(1));
+    let is_date = match word.as_str() {
+        "em" | "até" | "desde" if first.is_none() && month.len() == 2 => true,
+        "de" if month.len() == 2 && UNTIL.is_match(after) => true,
+        _ => {
+            first.is_some_and(|first| short_date_words(text, first.start(), first.end()).is_some())
+                || month.len() == 2 && (day.starts_with('0') || month.starts_with('0'))
+        }
+    };
     is_date.then_some(words)
 }
 
@@ -173,7 +241,7 @@ pub(super) fn dates(ctx: &mut Context, text: &str) -> String {
     });
     let text = replace_caps(ctx, &text, &SHORT, |_, text, c| {
         let whole = c.get(0)?;
-        short_date_words(&text[..whole.start()], &c[1], &c[2], &text[whole.end()..])
+        short_date_words(text, whole.start(), whole.end())
     });
     let text = replace_caps(ctx, &text, &ISO, |ctx, _, c| {
         date_words(c[3].parse().ok()?, c[2].parse().ok()?, c[1].parse().ok()?)
