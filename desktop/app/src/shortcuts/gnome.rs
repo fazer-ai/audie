@@ -203,6 +203,7 @@ impl Worker {
             PortalShortcuts::bind(&self.app.config().identifier, shortcuts, move |event| {
                 let action = match event.action {
                     audie_platform_linux::Action::Read => Does::Act(Action::Read),
+                    audie_platform_linux::Action::ReadScreen => Does::Act(Action::ReadScreen),
                     audie_platform_linux::Action::Dictate => Does::Act(Action::Dictate),
                     audie_platform_linux::Action::DictateTidy => Does::DictateTidy,
                     audie_platform_linux::Action::Pause => Does::Act(Action::Pause),
