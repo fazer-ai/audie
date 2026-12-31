@@ -9,8 +9,8 @@ use audie_contract::{Activity, AppError, AppStatus, Trigger};
 use audie_platform::{PlatformError, Selection, SelectionReader};
 use audie_session::RunId;
 use audie_speech::{
-    Cancel, Flow, Runs, SpeechError, Speed, Synthesizer, SynthesizerInfo, TtsRequest, TtsSink,
-    WordMark, WordTiming,
+    Cancel, Flow, Recent, Runs, SpeechError, Speed, Synthesizer, SynthesizerInfo, TtsRequest,
+    TtsSink, WordMark, WordTiming,
 };
 use audie_text::language::Lang;
 use audie_timeline::{ChunkTimeline, HistoryTimeline, ReadingProgress};
@@ -118,6 +118,24 @@ impl Synthesizer for FakeVoice {
                 return Err(SpeechError::Cancelled);
             }
         }
+        Ok(())
+    }
+}
+
+/// Gives the same text again without the voice, as the app does, and tells when all is made.
+struct Remembers<S>(Recent, S, Sender<()>);
+impl<S: Synthesizer> Synthesizer for Remembers<S> {
+    fn info(&self) -> SynthesizerInfo {
+        self.1.info()
+    }
+    fn synthesize(
+        &mut self,
+        request: &TtsRequest,
+        sink: &mut dyn TtsSink,
+        cancel: &Cancel,
+    ) -> Result<(), SpeechError> {
+        self.0.synthesize(&mut self.1, request, sink, cancel)?;
+        self.2.send(()).expect("it is awaited");
         Ok(())
     }
 }
@@ -385,6 +403,41 @@ fn a_selection_is_spoken_and_each_word_is_marked_in_the_text_the_person_sees() {
     assert_eq!(read.text.expose(), "Pago R$ 20 hoje.");
     assert_eq!(read.language, Lang::PtBr);
     assert_eq!(read.voice.as_deref(), Some("ana"));
+}
+
+#[test]
+fn a_text_stopped_halfway_is_made_once_and_marked_again() {
+    const TEXT: &str = "O time gostou muito da frase que ele viu na aula de hoje.";
+    let (tell, made) = channel();
+    let app = App::start(
+        Ok(TEXT),
+        vec![(Lang::PtBr, "ana".to_owned())],
+        None,
+        |spoken| {
+            let voice = FakeVoice {
+                spoken,
+                fails: None,
+            };
+            Box::new(Remembers(Recent::default(), voice, tell))
+        },
+    );
+    app.handle.trigger(Trigger::Read);
+    app.wait(is_reading);
+    made.recv_timeout(PATIENCE).expect("it is made at once");
+    app.handle.trigger(Trigger::Read);
+    app.wait(is_idle);
+    app.wait_seen(&Seen::End);
+    let heard = app.seen.lock().expect("no panic").clone();
+    assert!(!words(&heard).contains(&"hoje."), "{heard:?}");
+    app.seen.lock().expect("no panic").clear();
+
+    app.handle.trigger(Trigger::Read);
+    app.wait(is_reading);
+    app.wait(is_idle);
+    let text: Vec<_> = TEXT.split(' ').collect();
+    assert_follows(&app.wait_seen(&Seen::End), &text);
+    let asked: Vec<_> = app.spoken.try_iter().map(|(_, text)| text).collect();
+    assert_eq!(asked, [TEXT]);
 }
 
 #[test]
