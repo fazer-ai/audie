@@ -42,17 +42,19 @@ test("the copy of the Store has nothing to update itself with", async () => {
   installMock("finished", null, null, false, "closed", { fromStore: true });
   await open("About");
   await screen.findByText("The Microsoft Store updates audie.");
-  expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
   expect(
-    screen.queryByRole("switch", { name: "Look for new versions" }),
+    screen.queryByRole("button", { name: "Check for updates" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("switch", { name: "Check for updates daily" }),
   ).toBeNull();
 });
 
 test("the other copies still look for new versions", async () => {
   installMock("finished", null, null, false, "closed");
   await open("About");
-  await screen.findByRole("button", { name: "Check now" });
-  screen.getByRole("switch", { name: "Look for new versions" });
+  await screen.findByRole("button", { name: "Check for updates" });
+  screen.getByRole("switch", { name: "Check for updates daily" });
   expect(screen.queryByText("The Microsoft Store updates audie.")).toBeNull();
 });
 
@@ -60,20 +62,26 @@ test("turned off in Windows, opening at login has no switch until the person und
   const windows = { fromStore: true, loginBlocked: true };
   installMock("finished", null, null, false, "closed", windows);
   await open("General");
-  await screen.findByRole("button", { name: "Open settings" });
-  expect(screen.queryByRole("switch", { name: "Open at login" })).toBeNull();
+  await screen.findByRole("button", { name: "Open Windows settings" });
+  expect(
+    screen.queryByRole("switch", {
+      name: "Open at startup",
+    }),
+  ).toBeNull();
 
   windows.loginBlocked = false;
   fireEvent.focus(window);
-  await screen.findByRole("switch", { name: "Open at login" });
+  await screen.findByRole("switch", {
+    name: "Open at startup",
+  });
 });
 
 test("the copy of the Store says that the microphone is off only after a No", async () => {
   for (const [microphone, hint] of [
-    ["notAsked", "To hear what you dictate."],
+    ["notAsked", "Lets audie hear what you dictate."],
     [
       "denied",
-      "To hear what you dictate. It is off: turn it on for audie in the settings of Windows.",
+      "Microphone access is off. Allow audie to use it in Windows settings.",
     ],
   ] as const) {
     const store = { fromStore: true, microphone };

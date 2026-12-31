@@ -6,73 +6,82 @@ export function noticeText({ code }: Notice): string {
   const { t } = i18n;
   switch (code) {
     case "dictation_off":
-      return t("desktop.notices.dictationOff", "Dictation is turned off.");
+      return t(
+        "desktop.notices.dictationOff",
+        "Dictation is off. Turn it on to use the shortcut.",
+      );
     case "reading_while_dictating":
       return t(
         "desktop.notices.readingWhileDictating",
-        "Finish the dictation before reading a text.",
+        "Finish dictating before listening to the text.",
       );
     case "recording_failed":
       return t(
         "desktop.notices.recordingFailed",
-        "Could not record what you said.",
+        "Couldn't record your dictation. Try again.",
       );
     case "nothing_heard":
-      return t("desktop.notices.nothingHeard", "No speech was heard.");
+      return t(
+        "desktop.notices.nothingHeard",
+        "No speech detected in the recording.",
+      );
     case "transcription_failed":
       return t(
         "desktop.notices.transcriptionFailed",
-        "Could not turn what you said into text. If the history keeps sounds, the recording is there.",
+        "Transcription failed. If you save audio, the recording is in your history.",
       );
     case "insert_failed":
       return t(
         "desktop.notices.insertFailed",
-        "Could not type the text. It is in the history.",
+        "audie couldn't type in this app. Your text is in your history.",
       );
     case "read_as_is":
       return t(
         "desktop.notices.readAsIs",
-        "The text is being read without the AI.",
+        "AI failed. audie is reading the original text.",
       );
     case "typed_as_is":
       return t(
         "desktop.notices.typedAsIs",
-        "The text was typed without the AI.",
+        "AI failed. audie typed your dictation without edits.",
       );
     case "speech_failed":
-      return t("desktop.notices.speechFailed", "Could not read the text.");
+      return t(
+        "desktop.notices.speechFailed",
+        "Couldn't read the text aloud. Try again.",
+      );
     case "microphone_lost":
       return t(
         "desktop.notices.microphoneLost",
-        "The microphone was disconnected. What was heard until then was typed.",
+        "Your microphone disconnected. audie typed what it heard up to that point.",
       );
     case "recording_full":
       return t(
         "desktop.notices.recordingFull",
-        "The recording reached 30 minutes and ended there. What was heard was typed.",
+        "Dictation reached the 30-minute limit. audie typed what you said.",
       );
     case "microphone_silent":
       return t(
         "desktop.notices.microphoneSilent",
-        "No sound is coming from the microphone. See if it is muted.",
+        "No sound from your microphone. Check if it's muted.",
       );
     case "microphone_not_allowed":
       return t(
         "desktop.notices.microphoneNotAllowed",
-        "The system no longer lets audie use the microphone.",
+        "audie lost microphone access. Allow access again.",
       );
     case "shortcuts_lost":
       return t(
         "desktop.notices.shortcutsLost",
-        "The system no longer lets audie work in other apps.",
+        "audie lost permission to work in other apps. Allow access again.",
       );
     case "speaker_lost":
       return t(
         "desktop.notices.speakerLost",
-        "The sound output was disconnected, and the reading is paused.",
+        "Reading paused. Your speaker or headphones disconnected.",
       );
     default:
       console.error("a notice with no text", code);
-      return t("desktop.errors.unknown", "Something went wrong.");
+      return t("desktop.errors.unknown", "Something went wrong. Try again.");
   }
 }

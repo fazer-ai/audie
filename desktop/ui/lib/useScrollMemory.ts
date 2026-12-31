@@ -1,22 +1,33 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
 const GIVE_UP_AFTER = 1500;
+const ABOVE_PART = 24;
 
-// Going back to a page puts it where it was. A new one opens at its top. `page` is a number of its own
-// for each visit.
+// Going back to a page puts it where it was. A new one opens at its top, or at the element with the id
+// `part`. `page` is a number of its own for each visit.
 export function useScrollMemory(
   page: number,
   scroller: RefObject<HTMLElement | null>,
+  part?: string,
 ) {
   const places = useRef(new Map<number, number>());
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    const target = places.current.get(page) ?? 0;
+    const place = places.current.get(page);
+    const isAtPart = place === undefined && part !== undefined;
+    const target = () => {
+      const found = isAtPart ? document.getElementById(part) : null;
+      if (!found) return place ?? 0;
+      const top = found.getBoundingClientRect().top + element.scrollTop;
+      return top - element.getBoundingClientRect().top - ABOVE_PART;
+    };
     // What the page shows arrives after it opens, and only then is it tall enough.
     const settle = () => {
-      element.scrollTop = target;
-      if (Math.abs(element.scrollTop - target) <= 1) stop();
+      const top = target();
+      element.scrollTop = top;
+      // What is above a part can still grow and push it down.
+      if (!isAtPart && Math.abs(element.scrollTop - top) <= 1) stop();
     };
     const growing = new ResizeObserver(settle);
     const timer = setTimeout(() => stop(), GIVE_UP_AFTER);
@@ -37,5 +48,5 @@ export function useScrollMemory(
       element.removeEventListener("pointerdown", stop);
       element.removeEventListener("scroll", remember);
     };
-  }, [page, scroller]);
+  }, [page, scroller, part]);
 }

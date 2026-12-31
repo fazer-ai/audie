@@ -198,3 +198,11 @@ fn lists_the_models() {
     assert_eq!(models, ["b", "a"]);
     assert!(asked.recv().unwrap().head.starts_with("GET /v1/models "));
 }
+
+#[test]
+fn a_server_that_lists_its_models_to_anyone_is_asked_about_the_key() {
+    let check = |address| key_check(&Address::parse(address).unwrap());
+    assert_eq!(check("https://openrouter.ai/api/v1"), Some("key"));
+    assert_eq!(check("https://api.openai.com/v1"), None);
+    assert_eq!(check("http://127.0.0.1:1234/v1"), None);
+}

@@ -49,4 +49,5 @@ pub const COMMANDS: &[&str] = &[
     "voice_preview",
     "voice_warm_up",
     "voices_list",
+    "waitlist_join",
 ];

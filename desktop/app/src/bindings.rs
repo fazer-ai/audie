@@ -23,6 +23,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
             commands::feedback_context,
             commands::feedback_note,
             commands::feedback_send,
+            commands::waitlist_join,
             commands::files_add,
             commands::files_cancel,
             commands::files_list,

@@ -28,22 +28,13 @@ export function TryDictationStep({ steps }: { steps: Steps }) {
   return (
     <Page
       steps={steps}
-      title={t("desktop.onboarding.tryDictation", "Dictate a sentence")}
-      description={t(
-        "desktop.onboarding.tryDictationHint",
-        "The text goes where the cursor is, in any app. Try it here first.",
-      )}
-      hint={
-        text
-          ? undefined
-          : t("desktop.onboarding.tryOptional", "You can also try it later")
-      }
+      title={t("desktop.onboarding.tryDictation", "Try dictating")}
     >
       <Instructions
         isDone={text !== ""}
         success={t(
           "desktop.onboarding.dictationWorked",
-          "That's it. It works the same way in the other apps.",
+          "It worked. Do the same in any app.",
         )}
         steps={[
           {
@@ -51,25 +42,34 @@ export function TryDictationStep({ steps }: { steps: Steps }) {
             content: (
               <>
                 {isHeld
-                  ? t("desktop.onboarding.hold", "Hold")
+                  ? t("desktop.onboarding.hold", "Hold down")
                   : t("desktop.onboarding.press", "Press")}
                 <Shortcut keys={dictation.shortcut} />
-                {t("desktop.onboarding.speak", "and read this aloud")}
+                {t(
+                  "desktop.onboarding.speak",
+                  "and read the sentence below aloud.",
+                )}
               </>
             ),
           },
           {
             key: "end",
             content: isHeld
-              ? t("desktop.onboarding.letGo", "Let go")
-              : t("desktop.onboarding.pressAgain", "Press it again"),
+              ? t(
+                  "desktop.onboarding.letGo",
+                  "Release the keys when you're done.",
+                )
+              : t(
+                  "desktop.onboarding.pressAgain",
+                  "Press again when you're done.",
+                ),
           },
         ]}
       />
       <blockquote className="border-accent-solid text-text-primary border-l-2 pl-4 text-base leading-relaxed text-balance">
         {t(
           "desktop.onboarding.sentence",
-          "I'll stop by tomorrow at nine, and I'll bring the coffee.",
+          "I'm stopping by the store. Do you need anything?",
         )}
       </blockquote>
       <textarea
@@ -78,21 +78,23 @@ export function TryDictationStep({ steps }: { steps: Steps }) {
         rows={2}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        aria-label={t("desktop.onboarding.field", "Where the text appears")}
+        aria-label={t("desktop.onboarding.field", "Dictated text")}
         placeholder={t(
           "desktop.onboarding.placeholder",
-          "Your words appear here",
+          "What you say appears here.",
         )}
         className={cn(TEXT_BOX, "placeholder:text-text-muted resize-none")}
       />
-      <SettingsSection title={t("desktop.onboarding.adjust", "Make it yours")}>
+      <SettingsSection
+        title={t("desktop.onboarding.adjust", "You can change this later")}
+      >
         {model && (
           <ModelRow
             model={model}
-            title={t("desktop.onboarding.speechModel", "Speech model")}
+            title={t("desktop.onboarding.speechModel", "Speech recognition")}
           />
         )}
-        <SettingsRow label={t("desktop.onboarding.shortcut", "Your shortcut")}>
+        <SettingsRow label={t("desktop.onboarding.shortcut", "Shortcut")}>
           <ShortcutField
             keys={dictation.shortcut}
             onChange={(shortcut) =>

@@ -90,15 +90,15 @@ export function HistoryScreen() {
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("desktop.history.search", "Search the text")}
-          aria-label={t("desktop.history.search", "Search the text")}
+          placeholder={t("desktop.history.search", "Search text")}
+          aria-label={t("desktop.history.search", "Search text")}
           containerClassName="min-w-48 flex-1"
         />
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
             {" "}
             <SegmentedControl<HistoryKind | "all">
-              aria-label={t("desktop.history.kind", "What to show")}
+              aria-label={t("desktop.history.kind", "Type")}
               value={kind}
               onChange={setKind}
               options={[
@@ -138,15 +138,15 @@ export function HistoryScreen() {
         (isFiltered ? (
           <EmptyState
             icon={Search}
-            title={t("desktop.history.notFound", "Nothing found")}
+            title={t("desktop.history.notFound", "No results")}
           />
         ) : (
           <EmptyState
             icon={HistoryIcon}
-            title={t("desktop.history.empty", "Nothing here yet")}
+            title={t("desktop.history.empty", "No history yet")}
             description={t(
               "desktop.history.emptyHint",
-              "What you read and dictate shows up here, and stays on this computer.",
+              "Text you listen to or dictate will appear here.",
             )}
           />
         ))}
@@ -158,7 +158,7 @@ export function HistoryScreen() {
             </p>
             <Button variant="ghost" size="sm" onClick={() => clearing.open()}>
               <Trash2 aria-hidden="true" />
-              {t("desktop.history.clear", "Delete everything")}
+              {t("desktop.history.clear", "Delete history")}
             </Button>
           </div>
           <ul className="border-border divide-border @container divide-y rounded-lg border">
@@ -179,7 +179,7 @@ export function HistoryScreen() {
               className="self-center"
               onClick={() => void load(loadMore)}
             >
-              {t("desktop.history.more", "Show older")}
+              {t("desktop.history.more", "Show older items")}
             </Button>
           )}
         </>
@@ -187,15 +187,15 @@ export function HistoryScreen() {
       <Modal
         modal={clearing}
         size="sm"
-        title={t("desktop.history.clearTitle", "Delete the history?")}
+        title={t("desktop.history.clearTitle", "Delete all history?")}
         description={t(
           "desktop.history.clearBody",
-          "Every text and recording goes away, favorites included. This cannot be undone.",
+          "All text and audio will be deleted, including favorites. You can't undo this.",
         )}
         footer={({ requestClose }) => (
           <>
             <Button variant="secondary" onClick={requestClose}>
-              {t("desktop.history.keep", "Keep")}
+              {t("desktop.history.keep", "Keep history")}
             </Button>
             <Button
               variant="danger"
@@ -204,7 +204,7 @@ export function HistoryScreen() {
                 if (await run(() => commands.historyClear())) clearing.close();
               }}
             >
-              {t("desktop.history.clear", "Delete everything")}
+              {t("desktop.history.clear", "Delete history")}
             </Button>
           </>
         )}
@@ -228,7 +228,7 @@ function Entry({
   const [heard, setHeard] = useState<string | null>(null);
   const { showToast } = useToast();
   const [Icon, kind] = entry.file
-    ? [FileAudio, t("desktop.history.file", "File")]
+    ? [FileAudio, t("desktop.history.file", "Transcribed file")]
     : entry.kind === "reading"
       ? [AudioLines, t("desktop.history.reading", "Reading")]
       : [Mic, t("desktop.history.dictation", "Dictation")];
@@ -254,7 +254,10 @@ function Entry({
         {!isOpen && heard === null && (
           <p className="text-text-primary line-clamp-3 text-sm wrap-anywhere whitespace-pre-line">
             {entry.text ||
-              t("desktop.history.noText", "It did not become text.")}
+              t(
+                "desktop.history.noText",
+                "Recording saved without a transcript.",
+              )}
             {entry.truncated && "…"}
           </p>
         )}
@@ -285,8 +288,8 @@ function Entry({
               }
             >
               {heard === null
-                ? t("desktop.history.showHeard", "See as it was heard")
-                : t("desktop.history.showFinal", "See the final text")}
+                ? t("desktop.history.showHeard", "Show original dictation")
+                : t("desktop.history.showFinal", "Show typed text")}
             </button>
           )}
         </div>

@@ -28,7 +28,7 @@ export function NoticeBar() {
       </div>
       {report && notice.error && isWorthReporting(notice.error) && (
         <Button variant="secondary" size="sm" onClick={report}>
-          {t("desktop.feedback.report", "Report")}
+          {t("desktop.feedback.report", "Report error")}
         </Button>
       )}
       <Button

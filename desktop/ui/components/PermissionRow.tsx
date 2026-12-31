@@ -47,22 +47,22 @@ function usePermissionText(): Record<
       // Ubuntu asks for each thing by its own name.
       label:
         info.platform === "linux"
-          ? t("desktop.setup.typing", "Typing in the other apps")
+          ? t("desktop.setup.typing", "Typing in other apps")
           : t("desktop.setup.accessibility", "Accessibility"),
       hint:
         info.platform === "linux"
           ? t(
               "desktop.setup.typingHint",
-              "To type what you dictate. Ubuntu calls it remote interaction: turn its switch on, and then share.",
+              "In Ubuntu, turn on “Remote interaction” and click Share.",
             )
           : permissions.accessibility === "limited"
             ? t(
                 "desktop.setup.accessibilityLimited",
-                "Allowed only in some apps. In the others, audie cannot read the selection nor type.",
+                "audie can only read and type in apps you've allowed.",
               )
             : t(
                 "desktop.setup.accessibilityHint",
-                "To read the selected text and to type what you dictate. The settings open with each step beside them.",
+                "Lets audie read selected text and type what you dictate.",
               ),
     },
     microphone: {
@@ -71,32 +71,35 @@ function usePermissionText(): Record<
         info.platform === "windows" && !info.fromStore
           ? t(
               "desktop.setup.microphoneWindows",
-              "To hear what you dictate. In the settings, turn on microphone access, also for desktop apps.",
+              "In Windows settings, turn on microphone access for your device and desktop apps.",
             )
           : permissions.microphone === "denied"
             ? info.fromStore
               ? t(
                   "desktop.setup.microphoneStore",
-                  "To hear what you dictate. It is off: turn it on for audie in the settings of Windows.",
+                  "Microphone access is off. Allow audie to use it in Windows settings.",
                 )
               : t(
                   "desktop.setup.microphoneDenied",
-                  "To hear what you dictate. It is off: the settings open with the step beside them.",
+                  "Microphone access is off. Click the button and follow the steps.",
                 )
-            : t("desktop.setup.microphoneHint", "To hear what you dictate."),
+            : t(
+                "desktop.setup.microphoneHint",
+                "Lets audie hear what you dictate.",
+              ),
     },
     shortcuts: {
       label: t("desktop.setup.shortcuts", "Shortcuts"),
       hint: t(
         "desktop.setup.shortcutsHint",
-        "So that they work while you are in another app.",
+        "Lets you use shortcuts in other apps.",
       ),
     },
     support: {
-      label: t("desktop.setup.support", "Accessibility of Ubuntu"),
+      label: t("desktop.setup.support", "Ubuntu accessibility"),
       hint: t(
         "desktop.setup.supportHint",
-        "To mark the word being read and to stay out of password fields. Open again the apps that are already open.",
+        "Highlights words and skips password fields. Reopen any apps already open.",
       ),
     },
   };

@@ -15,10 +15,25 @@ use audie_user_text::UserText;
 
 pub use address::Address;
 pub use client::{Service, models};
-pub use dictation::PRESETS;
 
-/// How a text is prepared to be read, until the person writes something else.
-pub const FOR_READING: &str = include_str!("reading.txt");
+/// What the app asks for by itself, in a language of the app.
+#[derive(Debug, Clone, Copy)]
+pub struct Texts {
+    /// How a text is prepared to be read, until the person writes something else.
+    pub reading: &'static str,
+    /// What can be done to a dictation, by the id the settings keep.
+    pub dictation: [(&'static str, &'static str); 4],
+}
+
+pub const ENGLISH: Texts = Texts {
+    reading: include_str!("reading.txt"),
+    dictation: dictation::ENGLISH,
+};
+
+pub const PORTUGUESE: Texts = Texts {
+    reading: include_str!("reading_pt.txt"),
+    dictation: dictation::PORTUGUESE,
+};
 
 /// How long a model thinks before it answers, for the ones that do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -22,7 +22,7 @@ export function LanguageMenu({ withSystem = false }: { withSystem?: boolean }) {
   const valueId = useId();
   const shown = LANGUAGES.find(({ value }) => value === i18n.language);
   const followsSystem = withSystem && settings.language === "system";
-  const system = t("desktop.general.languageSystem", "Same as the computer");
+  const system = t("desktop.general.languageSystem", "System language");
   const options = [
     ...(withSystem ? [{ value: "system" as const, label: system }] : []),
     ...LANGUAGES,
@@ -37,7 +37,7 @@ export function LanguageMenu({ withSystem = false }: { withSystem?: boolean }) {
         >
           <Languages aria-hidden="true" />
           <span id={labelId} hidden>
-            {t("desktop.general.language", "Language of the app")}
+            {t("desktop.general.language", "App language")}
           </span>
           <span id={valueId}>
             {followsSystem ? `${system} (${shown?.label})` : shown?.label}

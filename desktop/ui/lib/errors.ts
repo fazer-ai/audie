@@ -16,244 +16,259 @@ export function errorText({ code, params }: AppError): string {
     case "settings_changed":
       return t(
         "desktop.errors.settingsChanged",
-        "The settings changed at the same time. Try again.",
+        "Nothing was saved because this setting changed in two places at once. Try again.",
       );
     case "settings_invalid":
-      return t("desktop.errors.settingsInvalid", "This value is not accepted.");
+      return t(
+        "desktop.errors.settingsInvalid",
+        "Invalid value. Choose another one.",
+      );
     case "settings_not_saved":
       return t(
         "desktop.errors.settingsNotSaved",
-        "Could not save the settings. Check if the disk is full.",
+        "Couldn't save settings. Check your disk space.",
       );
     case "nothing_selected":
     case "no_selection":
       return t(
         "desktop.errors.noSelection",
-        "No text is selected, or the app does not let audie see it.",
+        "No text is selected, or the app won't let audie read the selection.",
       );
     case "not_allowed":
       return t(
         "desktop.errors.notAllowed",
-        "The system has not allowed audie to do this.",
+        "audie needs permission. Allow access in your system settings.",
       );
     case "protected_field":
       return t(
         "desktop.errors.protectedField",
-        "This is a password field, and audie stays out of it.",
+        "audie never reads or types in password fields.",
       );
     case "model_missing":
       return t(
         "desktop.errors.modelMissing",
-        "The model is not on this computer. Download it in the settings.",
+        "The voice or speech recognition is missing. Download it in settings.",
       );
     case "update_check_failed":
       return t(
         "desktop.errors.updateCheckFailed",
-        "Could not look for a new version. Check your connection.",
+        "Couldn't check for updates. Check your internet connection.",
       );
     case "update_failed":
       return t(
         "desktop.errors.updateFailed",
-        "The new version was not installed. Yours still works.",
+        "The update failed. You can keep using the current version.",
       );
     case "model_damaged":
       return t(
         "desktop.errors.modelDamaged",
-        "A file of this model is damaged. Download it again.",
+        "A file is damaged. Download it again.",
       );
     case "unsupported_language":
       return t(
         "desktop.errors.noVoice",
-        "There is no voice for the language of this text.",
+        "No voice installed for this language. Download one in settings.",
       );
     case "processor_too_old":
       return t(
         "desktop.errors.processorTooOld",
-        "The processor of this computer is too old for dictation.",
+        "This processor is too old for Dictation.",
       );
     case "intel_on_apple":
       return t(
         "desktop.errors.intelOnApple",
-        "Dictation needs the version of audie for Apple chips.",
+        "To dictate on this Mac, download the Apple silicon version of audie.",
       );
     case "model_not_loaded":
     case "engine_failed":
     case "engine_stopped":
       return t(
         "desktop.errors.engineFailed",
-        "The model stopped working. Try again.",
+        "The voice or Dictation stopped working. Try again.",
       );
     case "unknown_voice":
       return t(
         "desktop.errors.unknownVoice",
-        "The chosen voice is no longer on this computer. Choose another one.",
+        "This voice is no longer installed. Choose another one.",
       );
     case "app_not_answering":
       return t(
         "desktop.errors.appNotAnswering",
-        "The app with the text did not answer. Try again.",
+        "The app with your text didn't respond. Try again.",
       );
     case "no_audio_device":
-      return t("desktop.errors.noDevice", "No sound device was found.");
+      return t(
+        "desktop.errors.noDevice",
+        "No speaker, headphones or microphone found. Check the connection.",
+      );
     case "audio_device_busy":
       return t(
         "desktop.errors.deviceBusy",
-        "Another app is using the sound device.",
+        "Another app is using the audio device. Close it and try again.",
       );
     case "audio_device_not_answering":
     case "audio_failed":
       return t(
         "desktop.errors.audioFailed",
-        "The sound system did not answer. Try again.",
+        "Your computer's audio didn't respond. Try again.",
       );
     case "microphone_denied":
     case "microphone_not_asked":
       return t(
         "desktop.errors.microphoneDenied",
-        "The system has not allowed audie to use the microphone.",
+        "Microphone access denied. Allow access in your system settings.",
       );
     case "microphone_lost":
     case "microphone_stalled":
     case "microphone_no_sound":
       return t(
         "desktop.errors.microphoneSilent",
-        "The microphone sent no sound. Check if it is connected and not muted.",
+        "No sound from your microphone. Check that it's connected and isn't muted.",
       );
     case "recording_failed":
     case "recording_lost":
     case "transcript_lost":
       return t(
         "desktop.errors.recordingLost",
-        "The recording was lost. Try again.",
+        "The recording was lost. Dictate again.",
       );
     case "disk_full":
       return t(
         "desktop.errors.diskFull",
-        "There is not enough space on the disk.",
+        "Your disk is full. Free up space and try again.",
       );
     case "disk_failed":
-      return t("desktop.errors.diskFailed", "Could not write to the disk.");
+      return t(
+        "desktop.errors.diskFailed",
+        "Couldn't save to disk. Try again.",
+      );
     case "download_connection":
     case "download_stalled":
       return t(
         "desktop.errors.downloadStopped",
-        "The download stopped. Check the internet and try again.",
+        "Download interrupted. Check your internet connection and try again.",
       );
     case "download_refused":
     case "download_wrong_content":
       return t(
         "desktop.errors.downloadRefused",
-        "The server did not send the model. Try again later.",
+        "The server didn't send the file. Try again later.",
       );
     case "model_busy":
       return t(
         "desktop.errors.modelBusy",
-        "This model is in use. Try again in a moment.",
+        "The voice or Dictation is in use. Wait a moment and try again.",
       );
     case "history_failed":
     case "history_damaged":
-      return t("desktop.errors.historyFailed", "Could not open the history.");
+      return t(
+        "desktop.errors.historyFailed",
+        "Couldn't open your history. Try again.",
+      );
     case "assistant_not_set_up":
       return t(
         "desktop.errors.assistantNotSetUp",
-        "The AI is not set up. Choose a service and a model in the settings.",
+        "AI isn't set up. Under Advanced, choose a service and a model.",
       );
     case "assistant_bad_address":
       return t(
         "desktop.errors.assistantBadAddress",
-        "This address does not work. It should look like https://api.example.com/v1.",
+        "Invalid address. Use the format https://api.example.com/v1.",
       );
     case "assistant_key_in_the_open":
       return t(
         "desktop.errors.assistantKeyInTheOpen",
-        "audie does not send a key to an address without https.",
+        "To protect your key, use an address that starts with https://.",
       );
     case "assistant_unreachable":
       return t(
         "desktop.errors.assistantUnreachable",
-        "The AI service did not answer. Check the connection and the address.",
+        "The service didn't respond. Check your internet connection and the service address.",
       );
     case "assistant_too_slow":
       return t(
         "desktop.errors.assistantTooSlow",
-        "The AI took too long to answer. A model on this computer takes longer the first time: try again.",
+        "AI took too long to respond. Try again.",
       );
     case "assistant_bad_key":
       return t(
         "desktop.errors.assistantBadKey",
-        "The AI service did not accept the key.",
+        "The service rejected your key. Check it or create a new one.",
       );
     case "assistant_no_such_model":
       return t(
         "desktop.errors.assistantNoSuchModel",
-        "The AI service does not have this model, or the address is another one.",
+        "Model not found. Check the model name and service address.",
       );
     case "assistant_no_credit":
       return t(
         "desktop.errors.assistantNoCredit",
-        "The AI account has no credit left, or has asked too much for now.",
+        "You're out of credit or sent too many requests. Check your balance or try later.",
       );
     case "assistant_refused":
       return t(
         "desktop.errors.assistantRefused",
-        "The AI service refused the request.",
+        "The service declined the request.",
       );
     case "assistant_strange_answer":
       return t(
         "desktop.errors.assistantStrangeAnswer",
-        "The AI answered something that is not the text. Try another model.",
+        "AI didn't return the revised text. Try another model.",
       );
     case "keychain_failed":
       return t(
         "desktop.errors.keychainFailed",
-        "The keychain of the system did not open, and the key is kept in it.",
+        "Couldn't open the password vault where your service key is stored.",
       );
     case "history_sound_gone":
       return t(
         "desktop.errors.historySoundGone",
-        "The sound of this one is no longer on this computer.",
+        "This audio was deleted from your computer.",
       );
     case "dictating":
       return t(
         "desktop.errors.dictating",
-        "Finish the dictation before listening to the history.",
+        "Finish dictating before playing audio from your history.",
       );
     case "file_unreadable":
       return t(
         "desktop.errors.fileUnreadable",
-        "The file could not be read. See if it is still there.",
+        "Couldn't open the file. It may have been moved or deleted.",
       );
     case "file_unsupported":
       return t(
         "desktop.errors.fileUnsupported",
-        "audie cannot open this kind of file.",
+        "Unsupported file format. Choose another format.",
       );
     case "file_no_sound":
-      return t("desktop.errors.fileNoSound", "This file has no sound.");
+      return t(
+        "desktop.errors.fileNoSound",
+        "This file has no audio. Choose another one.",
+      );
     case "file_cut_short":
       return t(
         "desktop.errors.fileCutShort",
-        "The file is incomplete or damaged. The text in the history goes only as far as it could be read.",
+        "The file is incomplete or damaged. The partial transcript is in your history.",
       );
     case "file_no_speech":
-      return t(
-        "desktop.errors.fileNoSpeech",
-        "No speech was heard in this file.",
-      );
+      return t("desktop.errors.fileNoSpeech", "No speech found in the file.");
     case "feedback_refused":
       return t(
         "desktop.errors.feedbackRefused",
-        "The message was not accepted. Update audie and try again.",
+        "Message rejected. Update audie and try again.",
       );
     case "offline":
-      return t("desktop.errors.offline", "There is no internet connection.");
+      return t(
+        "desktop.errors.offline",
+        "You're offline. Check your connection and try again.",
+      );
     case "unsupported":
       return t(
         "desktop.errors.unsupported",
-        "This does not work on this system yet.",
+        "This feature isn't available on your system yet.",
       );
     default:
       console.error("an error with no text", code, params);
-      return t("desktop.errors.unknown", "Something went wrong.");
+      return t("desktop.errors.unknown", "Something went wrong. Try again.");
   }
 }

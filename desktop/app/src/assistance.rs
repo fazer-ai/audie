@@ -3,16 +3,19 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use audie_assistant::{Address, Assistant, AssistantError, FOR_READING, PRESETS, Service, models};
+use audie_assistant::{
+    Address, Assistant, AssistantError, ENGLISH, PORTUGUESE, Service, Texts, models,
+};
 use audie_contract::{
-    AppError, AssistantKey, AssistantSettings, AssistantTexts, AssistantUse, Effort, Preset,
-    Settings, Tidy,
+    AppError, AssistantKey, AssistantSettings, AssistantTexts, AssistantUse, Effort, Language,
+    Preset, Settings, Tidy,
 };
 use audie_core::{NotRewritten, Rewrite};
 use audie_speech::Cancel;
 use audie_user_text::UserText;
 
 use crate::keys::Keys;
+use crate::native_text::is_portuguese;
 
 pub(crate) struct Assistance {
     assistant: Assistant,
@@ -82,16 +85,16 @@ impl Assistance {
         if let (AssistantUse::Reading, Some(model)) = (wanted, &settings.assistant.reading_model) {
             service.model.clone_from(model);
         }
+        let texts = texts_in(settings.language);
         let answer = match wanted {
             AssistantUse::Reading => {
-                let own = settings.reading.rewrite.instructions.as_deref();
-                let own = own.filter(|own| !own.trim().is_empty());
-                let instructions = own.unwrap_or(FOR_READING);
+                let saved = settings.reading.rewrite.instructions.as_deref();
+                let instructions = for_reading(saved, texts);
                 self.assistant
                     .for_reading(&service, instructions, text, cancel)
             }
             AssistantUse::Dictation => {
-                let instructions = instructions(&settings.dictation.tidy);
+                let instructions = for_dictation(&settings.dictation.tidy, texts);
                 self.assistant
                     .for_dictation(&service, instructions, text, cancel)
             }
@@ -134,7 +137,7 @@ impl Assistance {
             return AssistantKey::Missing;
         };
         match self.keys.get(&address) {
-            Ok(Some(_)) => AssistantKey::Saved,
+            Ok(Some(key)) => AssistantKey::Saved { end: end_of(&key) },
             Ok(None) => AssistantKey::Missing,
             Err(_) => AssistantKey::Unavailable,
         }
@@ -149,10 +152,16 @@ impl Assistance {
     }
 }
 
-pub(crate) fn texts() -> AssistantTexts {
+pub(crate) fn texts(language: Language) -> AssistantTexts {
+    let texts = texts_in(language);
     AssistantTexts {
-        reading: FOR_READING.trim().to_owned(),
-        dictation: PRESETS
+        reading: texts.reading.trim().to_owned(),
+        every_reading: EVERY
+            .iter()
+            .map(|texts| texts.reading.trim().to_owned())
+            .collect(),
+        dictation: texts
+            .dictation
             .iter()
             .map(|(id, instructions)| Preset {
                 id: (*id).to_owned(),
@@ -162,14 +171,35 @@ pub(crate) fn texts() -> AssistantTexts {
     }
 }
 
+const EVERY: [Texts; 2] = [ENGLISH, PORTUGUESE];
+
+fn texts_in(language: Language) -> Texts {
+    if is_portuguese(language) {
+        PORTUGUESE
+    } else {
+        ENGLISH
+    }
+}
+
+/// What the person wrote, or the one of the app. One of the app that was saved, in any language, is
+/// not something the person wrote.
+fn for_reading(saved: Option<&str>, texts: Texts) -> &str {
+    saved
+        .filter(|saved| {
+            let saved = saved.trim();
+            !saved.is_empty() && EVERY.iter().all(|texts| texts.reading.trim() != saved)
+        })
+        .unwrap_or(texts.reading)
+}
+
 /// What the person chose, or the first one when it is gone.
-fn instructions(tidy: &Tidy) -> &str {
+fn for_dictation(tidy: &Tidy, texts: Texts) -> &str {
     let own = tidy.prompts.iter().find(|prompt| prompt.id == tidy.prompt);
     if let Some(own) = own {
         return &own.instructions;
     }
-    let preset = PRESETS.iter().find(|(id, _)| *id == tidy.prompt);
-    preset.unwrap_or(&PRESETS[0]).1
+    let preset = texts.dictation.iter().find(|(id, _)| *id == tidy.prompt);
+    preset.unwrap_or(&texts.dictation[0]).1
 }
 
 fn address(settings: &AssistantSettings) -> Result<Address, AssistantError> {
@@ -177,6 +207,12 @@ fn address(settings: &AssistantSettings) -> Result<Address, AssistantError> {
         return Err(AssistantError::NotSetUp);
     }
     Address::parse(&settings.address)
+}
+
+/// Four characters are what the services themselves show. A short key would be given away.
+fn end_of(key: &str) -> Option<String> {
+    let characters: Vec<char> = key.chars().collect();
+    (characters.len() >= 20).then(|| characters[characters.len() - 4..].iter().collect())
 }
 
 enum Failure {
@@ -222,11 +258,38 @@ mod tests {
             }],
             ..Tidy::default()
         };
-        assert_eq!(instructions(&tidy), "Escreva em verso.");
+        assert_eq!(for_dictation(&tidy, PORTUGUESE), "Escreva em verso.");
         tidy.prompts.clear();
-        assert_eq!(instructions(&tidy), PRESETS[0].1);
+        assert_eq!(for_dictation(&tidy, ENGLISH), ENGLISH.dictation[0].1);
         // The default of the settings is one that exists.
-        assert_eq!(Tidy::default().prompt, PRESETS[0].0);
+        assert_eq!(Tidy::default().prompt, ENGLISH.dictation[0].0);
+    }
+
+    #[test]
+    fn only_the_end_of_a_long_key_is_shown() {
+        assert_eq!(end_of("sk-0123456789abcdefWXYZ").as_deref(), Some("WXYZ"));
+        assert_eq!(end_of("short-key"), None);
+    }
+
+    #[test]
+    fn what_the_app_asks_for_follows_its_language_and_what_the_person_wrote_does_not() {
+        for (language, texts, other) in [
+            (Language::English, ENGLISH, PORTUGUESE),
+            (Language::Portuguese, PORTUGUESE, ENGLISH),
+        ] {
+            let asked = texts_in(language);
+            assert_eq!(for_reading(None, asked), texts.reading);
+            assert_eq!(for_reading(Some(" "), asked), texts.reading);
+            // Saved while the app was in the other language.
+            assert_eq!(
+                for_reading(Some(other.reading.trim()), asked),
+                texts.reading
+            );
+            assert_eq!(for_reading(Some("Leia devagar."), asked), "Leia devagar.");
+            assert_eq!(for_dictation(&Tidy::default(), asked), texts.dictation[0].1);
+        }
+        let ids = |texts: Texts| texts.dictation.map(|(id, _)| id);
+        assert_eq!(ids(ENGLISH), ids(PORTUGUESE));
     }
 
     #[test]

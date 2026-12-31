@@ -45,12 +45,12 @@ const press = async (name: string) =>
   fireEvent.click(await screen.findByRole("button", { name }));
 const title = (name: string) =>
   screen.findByRole("heading", { level: 1, name });
-const WARNING = "This Mac needs another version of audie";
+const WARNING = "Wrong version for this Mac";
 
 test("the right version comes before the first steps, and the button leads to it", async () => {
   const asked = open("welcome");
   await title(WARNING);
-  await press("Download the right version");
+  await press("Download correct version");
   await waitFor(() => expect(asked).toContain("intel_change"));
   expect(asked).not.toContain("intel_keep");
 });
@@ -58,18 +58,18 @@ test("the right version comes before the first steps, and the button leads to it
 test("who goes on finds the app where it was, and Rust knows it", async () => {
   const asked = open("finished");
   await title(WARNING);
-  await press("Continue anyway");
+  await press("Keep this version");
   await title("Reading");
   expect(asked).toContain("intel_keep");
 });
 
 test("nobody else sees the warning", async () => {
   open("welcome", false);
-  await title("What do you want to do with audie?");
+  await title("What do you want to do?");
 });
 
 test("dictation asks for the right version instead of blaming the processor", () => {
   const error = { code: "intel_on_apple", params: {} };
-  expect(errorText(error)).toContain("version of audie for Apple chips");
+  expect(errorText(error)).toContain("Apple silicon version of audie");
   expect(isWorthReporting(error)).toBe(false);
 });

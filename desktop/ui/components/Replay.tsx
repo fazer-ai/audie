@@ -71,7 +71,7 @@ export function Replay({
           )}
         </Button>
         <Range
-          aria-label={t("desktop.history.position", "Position")}
+          aria-label={t("desktop.history.position", "Audio position")}
           aria-valuetext={clock(at)}
           min={0}
           max={track.duration}
@@ -174,7 +174,10 @@ function Spoken({
       </div>
       {track.words.length > 0 && (
         <p className="text-text-muted text-xs">
-          {t("desktop.history.chooseWord", "Click a word to listen from it.")}
+          {t(
+            "desktop.history.chooseWord",
+            "Click a word to listen from there.",
+          )}
         </p>
       )}
     </>

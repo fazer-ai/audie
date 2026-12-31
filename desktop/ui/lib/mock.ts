@@ -12,6 +12,7 @@ import {
   type HistoryPlayback,
   type HistoryQuery_Deserialize as HistoryQuery,
   type HistoryTrack,
+  type Language,
   type Model_Serialize as Model,
   type ModelState_Serialize as ModelState,
   type Notice_Serialize as Notice,
@@ -58,8 +59,8 @@ export function installMock(
         rewrite: { enabled: false, instructions: null },
         dictionary: [
           {
-            term: "SQL",
-            replacement: "síquel",
+            term: "WhatsApp",
+            replacement: "uátsápi",
             caseSensitive: true,
             enabled: true,
           },
@@ -74,7 +75,12 @@ export function installMock(
         microphone: null,
         fillers: "sounds",
         words: ["fazer.ai"],
-        tidy: { always: false, shortcut: null, prompt: "clean", prompts: [] },
+        tidy: {
+          always: false,
+          shortcut: "option+shift+space",
+          prompt: "clean",
+          prompts: [],
+        },
         send: "nothing",
         sounds: "off",
         keepHistory: true,
@@ -182,7 +188,7 @@ export function installMock(
     }
     isTranscribing = false;
   };
-  let hasKey = false;
+  let key = "";
   let playback: { id: string; from: number; since: number | null } | null =
     null;
   const playbackNow = (): HistoryPlayback | null => {
@@ -282,18 +288,36 @@ export function installMock(
           changed("history");
           return null;
         case "assistant_texts":
-          return TEXTS;
+          return texts((args as { language: Language }).language);
         case "assistant_key":
-          return hasKey ? "saved" : "missing";
+          return key ? { kind: "saved", end: "x7Qa" } : { kind: "missing" };
         case "assistant_set_key":
-          hasKey = (args as { key: string }).key !== "";
+          key = (args as { key: string }).key;
           return null;
         case "assistant_models":
-          return ["gpt-6.1-terra", "gpt-6-luna", "gpt-5.4-mini", "whisper-1"];
+          return new Promise((resolve, reject) =>
+            setTimeout(
+              () =>
+                key === "wrong"
+                  ? reject({ code: "assistant_bad_key", params: {} })
+                  : resolve([
+                      "gpt-6.1-terra",
+                      "gpt-6-luna",
+                      "gpt-5.4-mini",
+                      "whisper-1",
+                    ]),
+              400,
+            ),
+          );
         case "assistant_try":
           return new Promise((resolve) =>
             setTimeout(
-              () => resolve(`${(args as { text: string }).text}.`),
+              () =>
+                resolve(
+                  (args as { wanted: string }).wanted === "reading"
+                    ? "Cereais e derivados.\n\nNúmero do alimento: um. Descrição do alimento: arroz integral cozido. Umidade: setenta vírgula um por cento. Energia: cento e vinte e quatro quilocalorias, quinhentos e dezessete quilojoules. Proteína: dois vírgula seis gramas.\n\nNúmero do alimento: dois. Descrição do alimento: arroz integral cru. Umidade: doze vírgula dois por cento. Energia: trezentas e sessenta quilocalorias, mil quinhentos e cinco quilojoules. Proteína: sete vírgula três gramas.\n\nNúmero do alimento: três. Descrição do alimento: arroz tipo um cozido. Umidade: sessenta e nove vírgula um por cento. Energia: cento e vinte e oito quilocalorias, quinhentos e trinta e sete quilojoules. Proteína: dois vírgula cinco gramas."
+                    : "Oi, Ana. Você pode entregar as cadeiras na sexta de manhã? Vou estar em casa até as 11h.",
+                ),
               400,
             ),
           );
@@ -306,6 +330,7 @@ export function installMock(
         case "feedback_context":
           return FEEDBACK;
         case "feedback_send":
+        case "waitlist_join":
           return "sent";
         case "history_text":
           return history.find((entry) => entry.id === id)?.text ?? null;
@@ -354,15 +379,39 @@ export function installMock(
   );
 }
 
-const TEXTS: AssistantTexts = {
-  reading: "Rewrite the text the way a person would read it aloud.",
-  dictation: [
-    { id: "clean", instructions: "Fix the spelling and the punctuation." },
-    { id: "formal", instructions: "Rewrite it as a professional message." },
-    { id: "summary", instructions: "Turn it into short topics." },
-    { id: "english", instructions: "Translate it into natural English." },
-  ],
-};
+const READING = "Rewrite the text the way a person would read it aloud.";
+const READING_PT = "Reescreva o texto como uma pessoa leria em voz alta.";
+
+const isPortuguese = (language: Language) =>
+  language === "pt-BR" ||
+  (language === "system" && navigator.language.startsWith("pt"));
+
+const texts = (language: Language): AssistantTexts => ({
+  reading: isPortuguese(language) ? READING_PT : READING,
+  everyReading: [READING, READING_PT],
+  dictation: isPortuguese(language)
+    ? [
+        { id: "clean", instructions: "Corrija a ortografia e a pontuação." },
+        {
+          id: "formal",
+          instructions: "Reescreva como mensagem profissional.",
+        },
+        { id: "summary", instructions: "Organize em tópicos curtos." },
+        { id: "english", instructions: "Traduza para um inglês natural." },
+      ]
+    : [
+        {
+          id: "clean",
+          instructions: "Fix the spelling and the punctuation.",
+        },
+        {
+          id: "formal",
+          instructions: "Rewrite it as a professional message.",
+        },
+        { id: "summary", instructions: "Turn it into short topics." },
+        { id: "english", instructions: "Translate it into natural English." },
+      ],
+});
 
 const FEEDBACK: FeedbackContext = {
   version: "0.0.0",

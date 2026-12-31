@@ -222,7 +222,8 @@ fn camel_case(code: &str) -> String {
     })
 }
 
-fn is_portuguese(language: Language) -> bool {
+/// Whether the app is in Portuguese. It is in English otherwise.
+pub(crate) fn is_portuguese(language: Language) -> bool {
     match language {
         Language::Portuguese => true,
         Language::English => false,

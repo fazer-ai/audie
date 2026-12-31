@@ -57,7 +57,7 @@ export function Dictionary({
       title={t("desktop.dictionary.title", "Pronunciation")}
       description={t(
         "desktop.dictionary.hint",
-        "When the voice says a word wrong, write here how it sounds.",
+        "If the voice gets “quay” wrong, teach it to say “key”.",
       )}
     >
       <form
@@ -66,7 +66,7 @@ export function Dictionary({
       >
         <label htmlFor={termId} className="flex-1 text-sm">
           <span className="text-text-primary mb-1 block">
-            {t("desktop.dictionary.term", "Word")}
+            {t("desktop.dictionary.term", "Word as written")}
           </span>
           <Input
             id={termId}
@@ -77,7 +77,7 @@ export function Dictionary({
         </label>
         <label htmlFor={replacementId} className="flex-1 text-sm">
           <span className="text-text-primary mb-1 block">
-            {t("desktop.dictionary.replacement", "Say it as")}
+            {t("desktop.dictionary.replacement", "How it should sound")}
           </span>
           <Input
             id={replacementId}
@@ -130,11 +130,8 @@ export function Dictionary({
               variant="ghost"
               size="sm"
               aria-pressed={entry.caseSensitive}
-              title={t("desktop.dictionary.case", "Only with these capitals")}
-              aria-label={t(
-                "desktop.dictionary.case",
-                "Only with these capitals",
-              )}
+              title={t("desktop.dictionary.case", "Match case")}
+              aria-label={t("desktop.dictionary.case", "Match case")}
               className={cn({
                 "bg-accent-soft text-accent": entry.caseSensitive,
               })}
@@ -180,9 +177,13 @@ export function Dictionary({
               <Trash2 aria-hidden="true" />
             </Button>
             <Switch
-              aria-label={t("desktop.dictionary.use", "Use {{word}}", {
-                word: entry.term,
-              })}
+              aria-label={t(
+                "desktop.dictionary.use",
+                "Enable pronunciation for {{word}}",
+                {
+                  word: entry.term,
+                },
+              )}
               checked={entry.enabled}
               onCheckedChange={(enabled) => change(entry, { enabled })}
             />

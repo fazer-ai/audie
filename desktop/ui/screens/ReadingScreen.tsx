@@ -11,9 +11,6 @@ import {
   type HighlightColor,
   type HighlightStyle,
 } from "@/desktop/bindings.gen";
-import { BeforeReading } from "@/desktop/components/BeforeReading";
-import { DeviceSelect } from "@/desktop/components/DeviceSelect";
-import { Dictionary } from "@/desktop/components/Dictionary";
 import { ModelRow } from "@/desktop/components/ModelRow";
 import { Setup } from "@/desktop/components/Setup";
 import { ShortcutField } from "@/desktop/components/ShortcutField";
@@ -33,7 +30,6 @@ export function ReadingScreen() {
   const { reading } = settings;
   const voices = useLive("voices", commands.voicesList);
   const models = useLive("models", commands.modelsList) ?? [];
-  const devices = useLive("devices", commands.devicesList);
   const speedId = useId();
   const highlightId = useId();
   const styleId = useId();
@@ -52,7 +48,7 @@ export function ReadingScreen() {
         title={t("desktop.reading.title", "Read aloud")}
         description={t(
           "desktop.reading.hint",
-          "Select a text in any app and press the shortcut. Press it again to stop.",
+          "Select text and press the shortcut. Press again to stop.",
         )}
       >
         <SettingsRow label={t("desktop.reading.shortcut", "Shortcut")}>
@@ -61,9 +57,7 @@ export function ReadingScreen() {
             onChange={(shortcut) => void edit({ shortcut })}
           />
         </SettingsRow>
-        <SettingsRow
-          label={t("desktop.reading.pause", "Shortcut to pause and go on")}
-        >
+        <SettingsRow label={t("desktop.reading.pause", "Pause and resume")}>
           <ShortcutField
             keys={reading.pauseShortcut}
             onChange={(pauseShortcut) => void edit({ pauseShortcut })}
@@ -75,7 +69,7 @@ export function ReadingScreen() {
           label={t("desktop.reading.speed", "Speed")}
           description={t(
             "desktop.reading.speedHint",
-            "At 1x, about {{wpm}} words per minute (WPM).",
+            "WPM means words per minute.",
             { wpm: WPM_AT_NORMAL_SPEED },
           )}
           stacked
@@ -86,14 +80,6 @@ export function ReadingScreen() {
             onChange={(speed) => edit({ speed })}
           />
         </SettingsRow>
-        {devices && (
-          <DeviceSelect
-            label={t("desktop.reading.output", "Where it plays")}
-            devices={devices.outputs}
-            value={reading.outputDevice}
-            onChange={(outputDevice) => void edit({ outputDevice })}
-          />
-        )}
       </SettingsSection>
       <Voices
         voices={voices ?? []}
@@ -102,10 +88,10 @@ export function ReadingScreen() {
       />
       {models.some((model) => model.kind === "voices") && (
         <SettingsSection
-          title={t("desktop.voices.more", "More voices")}
+          title={t("desktop.voices.more", "More natural voices")}
           description={t(
             "desktop.voices.moreHint",
-            "They sound more natural and run on this computer.",
+            "Download once and use offline.",
           )}
         >
           {models
@@ -115,32 +101,23 @@ export function ReadingScreen() {
             ))}
         </SettingsSection>
       )}
-      <BeforeReading />
-      <Dictionary
-        entries={reading.dictionary}
-        onChange={(dictionary) => void edit({ dictionary })}
-      />
       <SettingsSection
-        title={t("desktop.reading.highlight", "Highlight")}
-        description={t(
-          "desktop.reading.highlightHint",
-          "Marks each word over the text of the app it came from, as it is spoken.",
-        )}
+        title={t("desktop.reading.highlight", "Word highlighting")}
       >
         <SettingsRow
           labelId={highlightId}
-          label={t("desktop.reading.highlightOn", "Mark the spoken word")}
+          label={t("desktop.reading.highlightOn", "Highlight each word")}
           description={
             !info.highlightProblem
               ? undefined
               : barWorks(info)
                 ? t(
                     "desktop.reading.highlightNotHere",
-                    "This computer does not let audie draw over the other apps. The text shows up in the bar.",
+                    "Words can't be highlighted in other apps. Follow the text in the audie bar.",
                   )
                 : t(
                     "desktop.reading.highlightNorBar",
-                    "This version of Ubuntu does not let audie draw over the other apps yet. Reading works without it.",
+                    "This version of Ubuntu can't highlight words in other apps. Reading still works.",
                   )
           }
         >
@@ -174,7 +151,7 @@ export function ReadingScreen() {
               }
             >
               <option value="marker">
-                {t("desktop.reading.marker", "Marker")}
+                {t("desktop.reading.marker", "Highlighter")}
               </option>
               <option value="underline">
                 {t("desktop.reading.underline", "Underline")}

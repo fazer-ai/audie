@@ -42,7 +42,7 @@ export function FileDrop() {
     >
       <div className="border-accent-solid text-text-primary flex h-full flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed text-lg font-medium">
         <FileAudio className="size-8" />
-        {t("desktop.files.drop", "Drop to turn into text")}
+        {t("desktop.files.drop", "Drop here to transcribe")}
       </div>
     </div>
   );

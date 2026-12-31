@@ -18,11 +18,7 @@ export function Setup({ uses, model }: { uses: Uses; model?: Model }) {
   if (missing.length === 0 && !model) return null;
   return (
     <SettingsSection
-      title={t("desktop.setup.title", "What is missing")}
-      description={t(
-        "desktop.setup.hint",
-        "audie needs this before it can work.",
-      )}
+      title={t("desktop.setup.title", "What's left")}
       footer={
         <Button
           variant="ghost"
@@ -34,7 +30,7 @@ export function Setup({ uses, model }: { uses: Uses; model?: Model }) {
             }))
           }
         >
-          {t("desktop.setup.steps", "Show me step by step")}
+          {t("desktop.setup.steps", "View instructions")}
         </Button>
       }
     >
