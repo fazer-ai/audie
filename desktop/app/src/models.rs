@@ -9,6 +9,9 @@ use audie_model_store::{
     DICTATION, HttpOptions, ModelStore, READING, RETIRED, StoreError, StoreOptions, audie_catalog,
 };
 
+/// The model in the place of the retired ones.
+const REPLACEMENT: &str = "kokoro";
+
 /// Called when what the window shows changed, with whether a model came or went.
 pub(crate) type OnChange = Arc<dyn Fn(bool) + Send + Sync>;
 
@@ -71,7 +74,12 @@ impl Models {
             HttpOptions::new(concat!("audie/", env!("CARGO_PKG_VERSION"))),
         );
         options.look_in = vec![old];
-        options.retired = RETIRED.map(str::to_owned).to_vec();
+        // Until the model in their place is here, the retired ones tell that it is missing.
+        let is_replaced = options.root.join(REPLACEMENT).is_dir();
+        let is_missed = !is_replaced && RETIRED.iter().any(|id| options.root.join(id).is_dir());
+        if !is_missed {
+            options.retired = RETIRED.map(str::to_owned).to_vec();
+        }
         let observer = Arc::clone(&shown);
         let store = ModelStore::open(
             catalog,
@@ -79,10 +87,19 @@ impl Models {
             Box::new(move |id, state| observer.update(id, observer.state(id, state))),
         )
         .map_err(|error| store_error(&error))?;
-        Ok(Self {
+        let models = Self {
             store: Arc::new(store),
             shown,
-        })
+        };
+        // The voice that left the app was the only one of many people, and reading would stop working.
+        // Each start tries again, until it is here.
+        if is_missed && let Err(error) = models.download(REPLACEMENT) {
+            tracing::error!(
+                code = error.code,
+                "the voice in the place of a retired one is not on its way"
+            );
+        }
+        Ok(models)
     }
 
     /// `language` is the person's, which decides what is recommended.
