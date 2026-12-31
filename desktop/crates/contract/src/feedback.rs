@@ -46,6 +46,10 @@ pub struct FeedbackFailure {
 #[serde(rename_all = "camelCase")]
 pub enum FeedbackOutcome {
     Sent,
-    /// Kept on this computer, to go when there is a connection.
-    Waiting,
+    /// Kept on this computer, as the ones below, to go when there is a connection.
+    Offline,
+    /// Too many came from here in a short time.
+    TooMany,
+    /// The server is down, or is not taking any now.
+    NotTaken,
 }

@@ -22,6 +22,7 @@ const THEIRS = new Set([
   "model_busy",
   "model_missing",
   "no_audio_device",
+  "no_picture_language",
   "no_selection",
   "no_text_in_picture",
   "not_allowed",

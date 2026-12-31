@@ -195,6 +195,23 @@ impl Synthesizer for GatedVoice {
     }
 }
 
+/// Fails where the other one stops.
+struct BreakingVoice(GatedVoice);
+impl Synthesizer for BreakingVoice {
+    fn info(&self) -> SynthesizerInfo {
+        self.0.info()
+    }
+    fn synthesize(
+        &mut self,
+        request: &TtsRequest,
+        sink: &mut dyn TtsSink,
+        cancel: &Cancel,
+    ) -> Result<(), SpeechError> {
+        drop(self.0.synthesize(request, sink, cancel));
+        Err(SpeechError::ModelMissing)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Seen {
     Begin(String),
@@ -597,10 +614,85 @@ fn a_voice_can_be_heard_without_a_reading_and_a_failure_comes_back() {
     assert_eq!(spoken, ("bia".to_owned(), "Olá, tudo bem?".to_owned()));
     assert!(is_idle(&app.handle.status()));
     assert!(app.read.try_recv().is_err(), "it is not history");
+    app.previewer.play("audie", Lang::PtBr, "bia").unwrap();
+    let spoken = app.spoken.try_recv().expect("it was spoken");
+    assert_eq!(spoken.1, "áudi", "as in a reading");
 
     let app = App::new(Ok("Um texto."), Some(SpeechError::ModelMissing));
     let heard = app.previewer.play("Olá", Lang::PtBr, "bia");
     assert_eq!(heard.expect_err("it fails").code, "model_missing");
+}
+
+/// Twenty seconds of it, twice as long as anyone here waits.
+fn long() -> String {
+    "um dois três quatro cinco. ".repeat(40)
+}
+
+#[test]
+fn what_is_said_to_be_heard_ends_by_itself() {
+    let app = App::new(Ok("Um texto."), None);
+    let start = Instant::now();
+    assert_eq!(
+        app.previewer.play("Um dois três", Lang::PtBr, "bia"),
+        Ok(())
+    );
+    assert_eq!(app.previewer.wait(), Ok(()));
+    // Three words of a tenth of a second.
+    assert!(start.elapsed() >= Duration::from_millis(250));
+    assert_eq!(app.previewer.wait(), Ok(()), "nothing sounds");
+}
+
+#[test]
+fn what_is_said_to_be_heard_can_be_stopped_and_gives_way_to_what_comes_next() {
+    let app = App::new(Ok("Um texto."), None);
+    let others: [&dyn Fn(); 3] = [
+        &|| app.previewer.stop(),
+        &|| assert_eq!(app.previewer.play("Olá", Lang::PtBr, "bia"), Ok(())),
+        &|| app.handle.trigger(Trigger::Read),
+    ];
+    for other in others {
+        assert_eq!(app.previewer.play(&long(), Lang::PtBr, "bia"), Ok(()));
+        let previewer = app.previewer.clone();
+        let (tell, ended) = channel();
+        let waiting = std::thread::spawn(move || tell.send(previewer.wait()));
+        // It is waiting for the end of the long one.
+        while app.previewer.heard.lock().expect("no panic").is_some() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(ended.try_recv().is_err(), "it still sounds");
+        other();
+        assert_eq!(ended.recv_timeout(PATIENCE), Ok(Ok(())));
+        drop(waiting.join().expect("no panic"));
+    }
+}
+
+#[test]
+fn a_reading_does_not_wait_for_the_rest_of_what_is_said_to_be_heard() {
+    let (gate, closed) = channel();
+    let voice = GatedVoice {
+        words: 5,
+        gate: closed,
+    };
+    let app = App::with_voice(Ok("Um texto."), voice);
+    assert_eq!(app.previewer.play(&long(), Lang::PtBr, "ana"), Ok(()));
+    app.handle.trigger(Trigger::Read);
+    // Stopped already, with the engine still at work.
+    assert_eq!(app.previewer.wait(), Ok(()));
+    drop(gate);
+}
+
+#[test]
+fn one_that_fails_after_it_started_says_why() {
+    let (gate, closed) = channel::<()>();
+    let voice = BreakingVoice(GatedVoice {
+        words: 5,
+        gate: closed,
+    });
+    let app = App::with_voice(Ok("Um texto."), voice);
+    assert_eq!(app.previewer.play(&long(), Lang::PtBr, "ana"), Ok(()));
+    drop(gate);
+    let ended = app.previewer.wait();
+    assert_eq!(ended.expect_err("it fails").code, "model_missing");
 }
 
 /// The highlight works out the word from these two, so they have to agree with the word.

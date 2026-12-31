@@ -42,6 +42,8 @@
     "allow-page-open",
     "allow-intel-keep",
     "allow-intel-change",
+    "allow-preview-end",
+    "allow-preview-stop",
     "allow-settings-get",
     "allow-settings-save",
     "allow-login-blocked",

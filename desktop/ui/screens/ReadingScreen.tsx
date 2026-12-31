@@ -27,7 +27,7 @@ import { barWorks } from "@/desktop/lib/needs";
 
 export function ReadingScreen() {
   const { t } = useTranslation();
-  const { info, settings, change } = useBackend();
+  const { info, settings, change, status } = useBackend();
   const { reading } = settings;
   const voices = useLive("voices", commands.voicesList);
   const models = useLive("models", commands.modelsList) ?? [];
@@ -84,10 +84,10 @@ export function ReadingScreen() {
       </SettingsSection>
       {info.canReadScreen && (
         <SettingsSection
-          title={t("desktop.reading.screenTitle", "Reading text on the screen")}
+          title={t("desktop.reading.screenTitle", "Text in images")}
           description={t(
             "desktop.reading.screenHint",
-            "In the audie menu, choose “Read part of the screen” and drag around the text.",
+            "For images, videos and text you can't select. In the audie menu, choose “Read text from an image” and drag around the text.",
           )}
         >
           <SettingsRow label={t("desktop.reading.screenShortcut", "Shortcut")}>
@@ -97,7 +97,9 @@ export function ReadingScreen() {
               onClear={() => void edit({ screenShortcut: null })}
             />
           </SettingsRow>
-          <PermissionRow kind="screen" />
+          {status.permissions.screen !== "notNeeded" && (
+            <PermissionRow kind="screen" />
+          )}
         </SettingsSection>
       )}
       <Voices

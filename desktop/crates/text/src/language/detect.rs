@@ -13,7 +13,7 @@ use super::{Lang, ReadLanguages, Segment};
 pub(super) const MIN_WORDS: usize = 3;
 /// The detector's confidence that makes a passage inside a sentence (a
 /// clause, a quote) of the other language.
-const MIN_CONFIDENCE: f64 = 0.8;
+pub(super) const MIN_CONFIDENCE: f64 = 0.8;
 /// The confidence that makes a whole sentence of a language: the more
 /// likely of the two. Measured on the corpus, a higher bar keeps more
 /// sentences in the language before them and errs more often.

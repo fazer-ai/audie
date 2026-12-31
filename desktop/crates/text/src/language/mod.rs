@@ -187,18 +187,35 @@ pub fn main_language(text: &str, candidates: &[Lang]) -> Option<Lang> {
     if languages.len() < 2 || words::word_count(text) < detect::MIN_WORDS {
         return Some(first);
     }
-    let sample = text
-        .char_indices()
-        .nth(DETECTION_CHARS)
-        .map_or(text, |(end, _)| &text[..end]);
     let found = lingua::LanguageDetectorBuilder::from_languages(&languages)
         .build()
-        .detect_language_of(sample);
+        .detect_language_of(sample(text));
     candidates
         .iter()
         .copied()
         .find(|candidate| Some(candidate.lingua()) == found)
         .or(Some(first))
+}
+
+/// The language `text` is surely in, of all the ones the app reads. None when it is short, or mixed,
+/// or could be in two of them.
+pub fn certain_language(text: &str) -> Option<Lang> {
+    let languages = Lang::ALL.map(Lang::lingua);
+    let sample = sample(text);
+    let (found, confidence) = lingua::LanguageDetectorBuilder::from_languages(&languages)
+        .build()
+        .compute_language_confidence_values(sample)
+        .into_iter()
+        .next()?;
+    Lang::ALL
+        .into_iter()
+        .find(|lang| lang.lingua() == found && confidence >= detect::MIN_CONFIDENCE)
+}
+
+fn sample(text: &str) -> &str {
+    text.char_indices()
+        .nth(DETECTION_CHARS)
+        .map_or(text, |(end, _)| &text[..end])
 }
 
 /// Enough of a text to know its language.

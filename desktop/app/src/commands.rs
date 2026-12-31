@@ -9,7 +9,7 @@ use audie_settings::SettingsError;
 use audie_text::language::Lang;
 use audie_user_text::UserText;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager as _, State};
 use tauri_specta::Event as _;
 
 use crate::language::own_language;
@@ -175,11 +175,27 @@ pub(crate) fn voice_warm_up(state: State<'_, AppState>, text: String) -> Result<
         .map_err(|error| AppError::new(error.code()))
 }
 
-/// Says `text` with the voice of its language, for the person to hear how a word comes out.
+/// Says `text` with the voice of its language, for the person to hear how it comes out. Returns when
+/// it starts to sound.
 #[tauri::command(async)]
 pub(crate) fn text_preview(state: State<'_, AppState>, text: String) -> Result<(), AppError> {
     let (language, voice) = state.voice_for(&text)?;
     state.previewer().play(&text, language, &voice)
+}
+
+/// Returns when what [`text_preview`] started ends, or is stopped.
+#[tauri::command]
+pub(crate) async fn preview_end(app: AppHandle) -> Result<(), AppError> {
+    let previewer = app.state::<AppState>().previewer().clone();
+    // A long text takes minutes, on a thread that has nothing else to do.
+    tauri::async_runtime::spawn_blocking(move || previewer.wait())
+        .await
+        .unwrap_or_else(|_| Err(AppError::new("engine_failed")))
+}
+
+#[tauri::command]
+pub(crate) fn preview_stop(state: State<'_, AppState>) {
+    state.previewer().stop();
 }
 
 #[tauri::command]

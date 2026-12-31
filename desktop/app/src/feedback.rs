@@ -8,7 +8,9 @@ use audie_contract::{
     AppError, AppStatus, Feedback, FeedbackContext, FeedbackFailure, FeedbackKind, FeedbackOutcome,
     Notice,
 };
-use audie_feedback::{Failures, FeedbackError, Kind, Outbox, Outcome, SignUp, Submission, System};
+use audie_feedback::{
+    Failures, FeedbackError, Kind, Outbox, Outcome, SignUp, Submission, System, Why,
+};
 use tauri::{AppHandle, Manager as _};
 
 use crate::state::AppState;
@@ -104,14 +106,21 @@ impl Feedbacks {
         email: String,
         locale: String,
     ) -> Result<FeedbackOutcome, AppError> {
-        outcome(self.waitlist.sign_up(&SignUp { email, locale }))
+        let sent = self.waitlist.sign_up(&SignUp { email, locale });
+        // The address is all the person wrote, so it is what the hub did not take.
+        if matches!(sent, Err(FeedbackError::Refused)) {
+            return Err(AppError::new("email_refused"));
+        }
+        outcome(sent)
     }
 }
 
 fn outcome(sent: Result<Outcome, FeedbackError>) -> Result<FeedbackOutcome, AppError> {
     match sent {
         Ok(Outcome::Sent) => Ok(FeedbackOutcome::Sent),
-        Ok(Outcome::Waiting) => Ok(FeedbackOutcome::Waiting),
+        Ok(Outcome::Waiting(Why::Offline)) => Ok(FeedbackOutcome::Offline),
+        Ok(Outcome::Waiting(Why::TooMany)) => Ok(FeedbackOutcome::TooMany),
+        Ok(Outcome::Waiting(Why::NotTaken)) => Ok(FeedbackOutcome::NotTaken),
         Err(error) => {
             tracing::error!(%error, "what the person sent was not taken");
             Err(AppError::new(error.code()))
@@ -139,9 +148,37 @@ pub(crate) fn start(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+
     use audie_contract::{AppError, AppStatus, Notice};
 
-    use super::Feedbacks;
+    use super::{Feedbacks, Outbox};
+
+    #[test]
+    fn an_address_the_hub_refuses_is_not_a_message_that_was_refused() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("a port").port();
+        let hub = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a request");
+            let mut request = Vec::new();
+            while !request.ends_with(b"}") {
+                let mut part = [0; 1024];
+                let read = stream.read(&mut part).expect("the request");
+                assert!(read > 0, "it was cut short");
+                request.extend_from_slice(&part[..read]);
+            }
+            let answer = b"HTTP/1.1 422 X\r\ncontent-length: 0\r\n\r\n";
+            stream.write_all(answer).expect("it is awaited");
+        });
+        let mut feedbacks = Feedbacks::new(folder.path());
+        let address = format!("http://localhost:{port}/");
+        feedbacks.waitlist = Outbox::new(folder.path().join("waitlist"), &address);
+        let answer = feedbacks.sign_up("ana@example.com".to_owned(), "pt-BR".to_owned());
+        assert_eq!(answer, Err(AppError::new("email_refused")));
+        hub.join().expect("no panic");
+    }
 
     #[test]
     fn a_notice_with_a_cause_is_kept_once_each_time_it_happens() {

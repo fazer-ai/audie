@@ -146,9 +146,12 @@ fn short_date_words(text: &str, start: usize, end: usize) -> Option<String> {
     if of_a_whole || COUNTS.contains(&word.as_str()) {
         return None;
     }
+    // "em 9/10 casos", but "em 09/10" is a date whatever follows.
+    let is_counting =
+        !day.starts_with('0') && !month.starts_with('0') && counts_what_follows(after);
     let first = JOINED.captures(before).and_then(|c| c.get(1));
     let is_date = match word.as_str() {
-        "em" | "até" | "desde" if first.is_none() && month.len() == 2 => true,
+        "em" | "até" | "desde" if first.is_none() && month.len() == 2 => !is_counting,
         "de" if month.len() == 2 && UNTIL.is_match(after) => true,
         _ => {
             first.is_some_and(|first| short_date_words(text, first.start(), first.end()).is_some())
@@ -156,6 +159,24 @@ fn short_date_words(text: &str, start: usize, end: usize) -> Option<String> {
         }
     };
     is_date.then_some(words)
+}
+
+/// Whether the text right after a fraction, or after the last one of a list, is a plural for it to
+/// count ("9/10 casos"). It goes by the final "s", so a verb ("fomos") and the words that often come
+/// after a date are left out.
+fn counts_what_follows(after: &str) -> bool {
+    static NEXT: LazyLock<Regex> =
+        LazyLock::new(|| re(r"^(?:(?:\s*,|\s+(?:e|ou|a|até))\s+\d{1,2}/\d{1,2})*\s+(\p{Ll}+s)\b"));
+    const OTHERS: [&str; 20] = [
+        "antes", "aos", "apenas", "após", "as", "às", "através", "depois", "elas", "eles", "mais",
+        "menos", "nas", "nos", "nós", "os", "pelas", "pelos", "todas", "todos",
+    ];
+    const VERBS: [&str; 6] = ["amos", "emos", "imos", "ímos", "fomos", "somos"];
+    let Some(next) = NEXT.captures(after).and_then(|c| c.get(1)) else {
+        return false;
+    };
+    let next = next.as_str();
+    !OTHERS.contains(&next) && !VERBS.iter().any(|ending| next.ends_with(ending))
 }
 
 /// The month a written name or abbreviation stands for: the full name

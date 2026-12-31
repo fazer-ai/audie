@@ -192,6 +192,7 @@
       "modelDamaged": "Um arquivo está danificado. Baixe de novo.",
       "modelMissing": "Falta baixar a voz ou o reconhecimento de fala. Baixe nas configurações.",
       "noDevice": "Nenhum alto-falante, fone ou microfone encontrado. Confira a conexão.",
+      "noPictureLanguage": "O Windows ainda não lê textos neste idioma. Adicione-o em Configurações, Hora e idioma.",
       "noSelection": "Nenhum texto selecionado ou o app não permite ler a seleção.",
       "notAllowed": "Falta uma permissão. Autorize o audie nas configurações do sistema.",
       "noTextInPicture": "Nenhum texto encontrado. Amplie o texto e tente de novo.",
@@ -200,7 +201,7 @@
       "processorTooOld": "O processador é antigo demais para o Ditado.",
       "protectedField": "O audie nunca lê nem digita em campos de senha.",
       "recordingLost": "A gravação se perdeu. Dite de novo.",
-      "screenNotAllowed": "Falta permissão para ler a tela. Veja as instruções em Leitura.",
+      "screenNotAllowed": "Falta permissão para ler texto de imagens. Veja as instruções em Leitura.",
       "settingsChanged": "Nada foi salvo porque a opção mudou em dois lugares ao mesmo tempo. Tente de novo.",
       "settingsInvalid": "Valor inválido. Escolha outro.",
       "settingsNotSaved": "Não foi possível salvar as configurações. Confira o espaço no disco.",
@@ -282,7 +283,7 @@
       "confirm": "Confirme o aviso e digite a senha do Mac.",
       "done": "O audie já pode ler e digitar em qualquer app.",
       "doneMicrophone": "Você já pode ditar.",
-      "doneScreen": "Pronto. O audie já pode ler o texto que aparece na tela.",
+      "doneScreen": "Pronto. O audie já pode ler texto de imagens.",
       "doneSome": "O audie já funciona nos apps escolhidos.",
       "eachApp": "Adicione cada app com o **+** e escolha **Sempre** ao lado dele.",
       "microphoneTitle": "Permitir acesso ao microfone",
@@ -291,7 +292,7 @@
       "pick": "Em Solicitações recentes, escolha **{{app}}**.",
       "promise": "O audie só lê o que você seleciona e só digita o que você dita. Tudo neste Mac.",
       "reopen": "Se o macOS pedir, escolha **Encerrar e Reabrir**.",
-      "screenTitle": "Deixe o audie ler a tela",
+      "screenTitle": "Deixe o audie ler texto de imagens",
       "switchOn": "Ative **{{app}}** na lista.",
       "wholeMac": "Para usar em todos os apps, clique em **Ignorar Proteções do Sistema**.",
       "widen": "Ative **Controlar Todo o Mac e Todos os Apps** ou use **+** e marque **Sempre**.",
@@ -455,9 +456,11 @@
       "join": "Me avise",
       "joined": "Pronto. Avisamos você por e-mail quando sair.",
       "modalText": "Deixe seu e-mail para receber um aviso quando o Pro sair.",
+      "notTaken": "O cadastro falhou. O audie guardou seu e-mail e vai tentar de novo.",
+      "offline": "Sem conexão agora. O audie guardou seu e-mail e vai tentar de novo.",
       "privacy": "Seu e-mail será usado só para esse aviso.",
       "title": "audie Pro em breve",
-      "waiting": "Sem conexão agora. O audie guardou seu e-mail e tenta de novo."
+      "tooMany": "Muitas tentativas. O audie guardou seu e-mail e vai tentar de novo."
     },
     "prompts": {
       "clean": "Corrigir sem trocar palavras",
@@ -484,9 +487,9 @@
       "marker": "Marca-texto",
       "output": "Saída de áudio",
       "pause": "Pausar e retomar",
-      "screenHint": "No menu do audie, escolha “Ler parte da tela” e arraste em volta do texto.",
+      "screenHint": "Para imagens, vídeos e textos que não dá para selecionar. No menu do audie, escolha “Ler texto de imagem” e arraste em volta do texto.",
       "screenShortcut": "Atalho",
-      "screenTitle": "Leitura de texto na tela",
+      "screenTitle": "Texto em imagens",
       "shortcut": "Atalho",
       "speed": "Velocidade",
       "speedHint": "WPM significa palavras por minuto.",
@@ -535,7 +538,7 @@
       "dictateTidy": "Ditar com IA",
       "pause": "Pausar ou retomar",
       "read": "Ler texto selecionado",
-      "readScreen": "Ler parte da tela em voz alta"
+      "readScreen": "Ler texto de imagem em voz alta"
     },
     "tidy": {
       "always": "Melhorar antes de digitar",
@@ -552,7 +555,7 @@
       "pause": "Pausar leitura",
       "quit": "Encerrar o audie",
       "read": "Ler texto selecionado",
-      "readScreen": "Ler parte da tela",
+      "readScreen": "Ler texto de imagem",
       "resume": "Retomar leitura",
       "stop": "Parar leitura",
       "update": "Nova versão disponível"

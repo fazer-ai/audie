@@ -192,6 +192,7 @@
       "modelDamaged": "A file is damaged. Download it again.",
       "modelMissing": "The voice or speech recognition is missing. Download it in settings.",
       "noDevice": "No speaker, headphones or microphone found. Check the connection.",
+      "noPictureLanguage": "Windows can't read text in this language yet. Add it in Settings, Time & language.",
       "noSelection": "No text is selected, or the app won't let audie read the selection.",
       "notAllowed": "audie needs permission. Allow access in your system settings.",
       "noTextInPicture": "No text found. Zoom in and try again.",
@@ -200,7 +201,7 @@
       "processorTooOld": "This processor is too old for Dictation.",
       "protectedField": "audie never reads or types in password fields.",
       "recordingLost": "The recording was lost. Dictate again.",
-      "screenNotAllowed": "audie needs permission to read the screen. See the steps in Reading.",
+      "screenNotAllowed": "audie needs permission to read text in images. See the steps in Reading.",
       "settingsChanged": "Nothing was saved because this setting changed in two places at once. Try again.",
       "settingsInvalid": "Invalid value. Choose another one.",
       "settingsNotSaved": "Couldn't save settings. Check your disk space.",
@@ -282,7 +283,7 @@
       "confirm": "Confirm the warning and enter your Mac password.",
       "done": "audie can now read and type in any app.",
       "doneMicrophone": "You can now dictate.",
-      "doneScreen": "All set. audie can now read text on your screen.",
+      "doneScreen": "All set. audie can now read text in images.",
       "doneSome": "audie now works in the apps you chose.",
       "eachApp": "Add each app with **+** and choose **Always** next to it.",
       "microphoneTitle": "Allow microphone access",
@@ -291,7 +292,7 @@
       "pick": "Under Recently Requested, choose **{{app}}**.",
       "promise": "audie only reads what you select and types what you dictate. All on this Mac.",
       "reopen": "If macOS asks, choose **Quit & Reopen**.",
-      "screenTitle": "Let audie read your screen",
+      "screenTitle": "Let audie read text in images",
       "switchOn": "Turn on **{{app}}** in the list.",
       "wholeMac": "For all apps, click **Override System Protections**.",
       "widen": "Enable **Control Your Entire Mac and All Apps** or use **+** then **Always**.",
@@ -454,9 +455,11 @@
       "join": "Notify me",
       "joined": "Done. We'll email you when Pro is out.",
       "modalText": "Enter your email to get notified when Pro launches.",
+      "notTaken": "Couldn't sign you up now. audie saved your email and will try again.",
+      "offline": "No connection now. audie saved your email and will try again.",
       "privacy": "Your email will only be used for this notification.",
       "title": "audie Pro coming soon",
-      "waiting": "No connection now. audie saved your email and will try again."
+      "tooMany": "Too many attempts. audie saved your email and will try again."
     },
     "prompts": {
       "clean": "Keep my wording",
@@ -483,9 +486,9 @@
       "marker": "Highlighter",
       "output": "Audio output",
       "pause": "Pause and resume",
-      "screenHint": "In the audie menu, choose “Read part of the screen” and drag around the text.",
+      "screenHint": "For images, videos and text you can't select. In the audie menu, choose “Read text from an image” and drag around the text.",
       "screenShortcut": "Shortcut",
-      "screenTitle": "Reading text on the screen",
+      "screenTitle": "Text in images",
       "shortcut": "Shortcut",
       "speed": "Speed",
       "speedHint": "WPM means words per minute.",
@@ -534,7 +537,7 @@
       "dictateTidy": "Dictate with AI",
       "pause": "Pause or resume",
       "read": "Read selected text",
-      "readScreen": "Read part of the screen aloud"
+      "readScreen": "Read text from an image aloud"
     },
     "tidy": {
       "always": "Improve before typing",
@@ -551,7 +554,7 @@
       "pause": "Pause reading",
       "quit": "Quit audie",
       "read": "Read selected text",
-      "readScreen": "Read part of the screen",
+      "readScreen": "Read text from an image",
       "resume": "Resume reading",
       "stop": "Stop reading",
       "update": "New version available"

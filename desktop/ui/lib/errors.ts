@@ -42,12 +42,17 @@ export function errorText({ code, params }: AppError): string {
     case "screen_not_allowed":
       return t(
         "desktop.errors.screenNotAllowed",
-        "audie needs permission to read the screen. See the steps in Reading.",
+        "audie needs permission to read text in images. See the steps in Reading.",
       );
     case "no_text_in_picture":
       return t(
         "desktop.errors.noTextInPicture",
         "No text found. Zoom in and try again.",
+      );
+    case "no_picture_language":
+      return t(
+        "desktop.errors.noPictureLanguage",
+        "Windows can't read text in this language yet. Add it in Settings, Time & language.",
       );
     case "protected_field":
       return t(

@@ -100,7 +100,7 @@ enum Place {
 
 enum Job {
     Read(RunId, Place, Arc<Control>),
-    Preview(Sample, Sender<Result<(), AppError>>),
+    Preview(Sample, Arc<Control>, Sender<Heard>),
 }
 
 /// A sentence to hear a voice with.
@@ -110,24 +110,89 @@ struct Sample {
     voice: String,
 }
 
+/// What happens to a sample.
+enum Heard {
+    Started,
+    /// Also when it was stopped. The first one is what counts.
+    Ended(Result<(), AppError>),
+}
+
 /// Lets a voice be heard before it is chosen. It speaks on the thread that reads, so it waits for a
 /// reading that is still being made, and a new reading silences it.
 #[derive(Clone)]
-pub struct Previewer(Sender<Job>);
+pub struct Previewer {
+    to_reader: Sender<Job>,
+    current: Arc<Mutex<Option<Hold>>>,
+    /// Of the one that sounds, for [`Self::wait`].
+    heard: Arc<Mutex<Option<Receiver<Heard>>>>,
+}
 
 impl Previewer {
-    /// Returns once the sentence is made, which is about when it starts to sound.
+    fn new(to_reader: Sender<Job>) -> Self {
+        Self {
+            to_reader,
+            current: Arc::default(),
+            heard: Arc::default(),
+        }
+    }
+
+    /// Says `text` instead of the one before. Returns when it starts to sound, or was stopped.
     pub fn play(&self, text: &str, language: Lang, voice: &str) -> Result<(), AppError> {
-        let (answer, result) = channel();
         let sample = Sample {
             text: UserText::new(text),
             language,
             voice: voice.to_owned(),
         };
-        send(&self.0, Job::Preview(sample, answer));
-        result
-            .recv()
-            .unwrap_or_else(|_| Err(AppError::new("engine_failed")))
+        let control = Arc::new(Control::default());
+        let (tell, heard) = channel();
+        let hold = Hold {
+            control: Arc::clone(&control),
+            tell: tell.clone(),
+        };
+        if let Some(before) = lock(&self.current).replace(hold) {
+            before.stop();
+        }
+        send(&self.to_reader, Job::Preview(sample, control, tell));
+        match heard.recv() {
+            Ok(Heard::Started) => {
+                *lock(&self.heard) = Some(heard);
+                Ok(())
+            }
+            Ok(Heard::Ended(result)) => result,
+            Err(_) => Err(AppError::new("engine_failed")),
+        }
+    }
+
+    /// Returns when the last sound of what [`Self::play`] started was heard, or when it is stopped.
+    pub fn wait(&self) -> Result<(), AppError> {
+        let Some(heard) = lock(&self.heard).take() else {
+            return Ok(());
+        };
+        let ended = heard.iter().find_map(|heard| match heard {
+            Heard::Started => None,
+            Heard::Ended(result) => Some(result),
+        });
+        ended.unwrap_or(Ok(()))
+    }
+
+    pub fn stop(&self) {
+        if let Some(current) = lock(&self.current).take() {
+            current.stop();
+        }
+    }
+}
+
+/// Of a sample, to stop it.
+struct Hold {
+    control: Arc<Control>,
+    tell: Sender<Heard>,
+}
+
+impl Hold {
+    fn stop(self) {
+        self.control.stop();
+        // Whoever waits hears of it now: the engine can take long to notice.
+        drop(self.tell.send(Heard::Ended(Ok(()))));
     }
 }
 
@@ -135,6 +200,7 @@ impl Previewer {
 pub struct ReadingPipeline {
     to_reader: Sender<Job>,
     current: Option<(RunId, Arc<Control>)>,
+    previewer: Previewer,
 }
 
 impl ReadingPipeline {
@@ -148,13 +214,13 @@ impl ReadingPipeline {
             highlighter: Arc::new(Mutex::new(parts.highlighter)),
             options: parts.options,
             on_read: parts.on_read,
-            preview: None,
             reporter,
         };
         std::thread::Builder::new()
             .name("reading".to_owned())
             .spawn(move || reader.serve(&jobs))?;
         Ok(Self {
+            previewer: Previewer::new(to_reader.clone()),
             to_reader,
             current: None,
         })
@@ -162,7 +228,7 @@ impl ReadingPipeline {
 
     #[must_use]
     pub fn previewer(&self) -> Previewer {
-        Previewer(self.to_reader.clone())
+        self.previewer.clone()
     }
 
     fn start_reading(&mut self, run: RunId, place: Place) {
@@ -170,6 +236,8 @@ impl ReadingPipeline {
         if let Some((_, before)) = self.current.replace((run, Arc::clone(&control))) {
             before.stop();
         }
+        // A long one would keep the reader busy.
+        self.previewer.stop();
         send(&self.to_reader, Job::Read(run, place, control));
     }
 
@@ -324,49 +392,64 @@ struct Reader {
     highlighter: Arc<Mutex<Box<dyn Highlighter>>>,
     options: Box<dyn Fn() -> ReadingOptions + Send>,
     on_read: OnRead,
-    /// The last one, which may still sound.
-    preview: Option<Playback>,
     reporter: Reporter,
 }
 
 impl Reader {
     fn serve(&mut self, jobs: &Receiver<Job>) {
         for job in jobs {
-            if let Some(preview) = self.preview.take() {
-                preview.stop();
-            }
             match job {
-                Job::Read(_, _, control) if control.cancel.is_cancelled() => {}
+                Job::Read(_, _, control) | Job::Preview(_, control, _)
+                    if control.cancel.is_cancelled() => {}
                 // The session ignores the failure of a reading the person has stopped.
                 Job::Read(run, place, control) => {
                     if let Err(Failure(cause)) = guarded(|| self.read(run, place, &control)) {
                         self.reporter.speech_failed(run, cause);
                     }
                 }
-                Job::Preview(sample, answer) => {
-                    let result = guarded(|| self.preview(sample)).map_err(|Failure(cause)| cause);
-                    if answer.send(result).is_err() {
-                        tracing::debug!("nobody waits for the preview");
+                Job::Preview(sample, control, tell) => {
+                    let result = guarded(|| self.preview(sample, &control, tell.clone()));
+                    // Of one that was stopped there is nothing to tell.
+                    if let Err(Failure(cause)) = result
+                        && !control.cancel.is_cancelled()
+                    {
+                        drop(tell.send(Heard::Ended(Err(cause))));
+                        control.stop();
                     }
                 }
             }
         }
     }
 
-    fn preview(&mut self, sample: Sample) -> Result<(), Failure> {
+    fn preview(
+        &mut self,
+        sample: Sample,
+        control: &Control,
+        tell: Sender<Heard>,
+    ) -> Result<(), Failure> {
         let chosen = (self.options)();
         let options = ReadingOptions {
             voices: vec![(sample.language, sample.voice)],
             ..chosen
         };
         let device = options.output.clone();
-        let (playback, mut feed) = self.player.play(play_options(device), |_| {})?;
-        self.preview = Some(playback);
+        let on_event = move |event| {
+            let heard = match event {
+                PlayerEvent::Started => Heard::Started,
+                PlayerEvent::DeviceChanged { .. } => return,
+                // It keeps its place, and a sample is not worth going back to.
+                PlayerEvent::Interrupted(error) => Heard::Ended(Err(AppError::new(error.code()))),
+                PlayerEvent::Finished => Heard::Ended(Ok(())),
+            };
+            drop(tell.send(heard));
+        };
+        let (playback, mut feed) = self.player.play(play_options(device), on_event)?;
+        control.hold(playback);
         let languages = ReadLanguages::only(sample.language);
         let chunk =
             ChunkPreparer::new(SpeechRules::new(languages)).prepare(0, sample.text.expose());
         let track = Mutex::new(Track::default());
-        let spoken = self.speak(&chunk, &options, &mut feed, &track, None, &Cancel::new())?;
+        let spoken = self.speak(&chunk, &options, &mut feed, &track, None, &control.cancel)?;
         if spoken.is_continue() {
             feed.finish();
         }

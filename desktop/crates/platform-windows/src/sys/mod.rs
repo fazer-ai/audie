@@ -8,8 +8,10 @@ mod keyboard;
 mod memory;
 pub(crate) mod menu;
 pub(crate) mod package;
+pub(crate) mod picture;
 pub(crate) mod privacy;
 mod process;
+pub(crate) mod screen;
 pub(crate) mod settings;
 #[cfg(test)]
 mod station;

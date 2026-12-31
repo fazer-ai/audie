@@ -26,6 +26,15 @@ impl Keys {
         }
     }
 
+    /// Knows that `address` has no key, and so leaves the keychain alone.
+    #[cfg(test)]
+    pub(crate) fn none_for(address: &Address) -> Self {
+        let keys = Self::new("test".to_owned());
+        let known = HashMap::from([(account(address), None)]);
+        *keys.known.lock().unwrap() = known;
+        keys
+    }
+
     pub(crate) fn get(&self, address: &Address) -> Result<Option<String>, AppError> {
         let account = account(address);
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);

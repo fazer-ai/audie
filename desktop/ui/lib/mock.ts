@@ -205,6 +205,16 @@ export function installMock(
   };
   const trackOf = (id: string) =>
     track(history.find((entry) => entry.id === id)?.text ?? "");
+  // What is being said to be heard, over when it is stopped too.
+  let said: Promise<void> | null = null;
+  let hush = () => {};
+  const say = (text: string) => {
+    hush();
+    said = new Promise((resolve) => {
+      hush = resolve;
+      setTimeout(resolve, text.split(/\s+/).length * WORD_MS);
+    });
+  };
   let update: UpdateState = { kind: "upToDate" };
   const changed = (topic: Topic) => void events.changed.emit({ topic });
   const setModel = (id: string, state: ModelState) => {
@@ -231,7 +241,7 @@ export function installMock(
             version: "0.0.0",
             platform: store.fromStore ? "windows" : "macos",
             highlightProblem,
-            canReadScreen: !store.fromStore,
+            canReadScreen: true,
             canHoldShortcut: true,
             intelOnApple,
             fromStore: store.fromStore ?? false,
@@ -323,6 +333,14 @@ export function installMock(
               400,
             ),
           );
+        case "text_preview":
+          say((args as { text: string }).text);
+          return new Promise((resolve) => setTimeout(resolve, 100));
+        case "preview_end":
+          return said;
+        case "preview_stop":
+          hush();
+          return null;
         case "update_state":
           return update;
         case "update_check":

@@ -8,7 +8,7 @@ mod outbox;
 mod system;
 
 pub use failures::{Failure, Failures};
-pub use outbox::{FeedbackError, Outbox, Outcome};
+pub use outbox::{FeedbackError, Outbox, Outcome, Why};
 pub use system::System;
 
 use serde::Serialize;

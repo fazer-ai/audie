@@ -6,8 +6,9 @@ import { Input } from "@/client/components/Input";
 import { Modal, useModalController } from "@/client/components/Modal";
 import { useToast } from "@/client/components/Toast";
 import { cn } from "@/client/lib/utils";
-import { commands } from "@/desktop/bindings.gen";
+import { commands, type FeedbackOutcome } from "@/desktop/bindings.gen";
 import { EMAIL } from "@/desktop/lib/email";
+import { toAppError } from "@/desktop/lib/errors";
 import { useAction } from "@/desktop/lib/useAction";
 import { ON_BANNER, ProBanner } from "./ProBanner";
 
@@ -67,6 +68,22 @@ function SignUp({ onJoined }: { onJoined: () => void }) {
   const [email, setEmail] = useState("");
   const [isWrong, setIsWrong] = useState(false);
 
+  const says: Record<FeedbackOutcome, string> = {
+    sent: t("desktop.pro.joined", "Done. We'll email you when Pro is out."),
+    offline: t(
+      "desktop.pro.offline",
+      "No connection now. audie saved your email and will try again.",
+    ),
+    tooMany: t(
+      "desktop.pro.tooMany",
+      "Too many attempts. audie saved your email and will try again.",
+    ),
+    notTaken: t(
+      "desktop.pro.notTaken",
+      "Couldn't sign you up now. audie saved your email and will try again.",
+    ),
+  };
+
   const join = async (event: FormEvent) => {
     event.preventDefault();
     if (isRunning) return;
@@ -76,17 +93,16 @@ function SignUp({ onJoined }: { onJoined: () => void }) {
       return;
     }
     await run(async () => {
-      const outcome = await commands.waitlistJoin(address, i18n.language);
+      let outcome: FeedbackOutcome;
+      try {
+        outcome = await commands.waitlistJoin(address, i18n.language);
+      } catch (thrown) {
+        if (toAppError(thrown).code !== "email_refused") throw thrown;
+        setIsWrong(true);
+        return;
+      }
       setEmail("");
-      showToast(
-        outcome === "sent"
-          ? t("desktop.pro.joined", "Done. We'll email you when Pro is out.")
-          : t(
-              "desktop.pro.waiting",
-              "No connection now. audie saved your email and will try again.",
-            ),
-        outcome === "sent" ? "success" : "info",
-      );
+      showToast(says[outcome], outcome === "sent" ? "success" : "info");
       onJoined();
     });
   };

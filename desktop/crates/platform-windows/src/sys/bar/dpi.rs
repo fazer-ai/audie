@@ -8,13 +8,13 @@ use windows::Win32::UI::HiDpi::{
 
 /// While this lives, Windows talks to this thread in the pixels of each monitor. Otherwise it would
 /// answer in whatever unit the rest of the process asked for.
-pub(super) struct InPixels {
+pub(in crate::sys) struct InPixels {
     before: DPI_AWARENESS_CONTEXT,
     _thread: PhantomData<*const ()>,
 }
 
 impl InPixels {
-    pub(super) fn on_this_thread() -> Self {
+    pub(in crate::sys) fn on_this_thread() -> Self {
         Self {
             before: set(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2),
             _thread: PhantomData,

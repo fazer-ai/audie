@@ -101,11 +101,12 @@ pub(crate) fn on_event(window: &Window, event: &WindowEvent) {
         commands::announce(window.app_handle(), Topic::Devices);
         commands::announce(window.app_handle(), Topic::Voices);
     }
-    // What plays from the history would have no button left to stop it.
+    // What plays from the history, or is said to be heard, would have no button left to stop it.
     if matches!(event, WindowEvent::Destroyed)
         && let Some(state) = window.try_state::<AppState>()
     {
         state.replay().stop();
+        state.previewer().stop();
         crate::shortcuts::window_closed(window.app_handle());
     }
     // Without a window the app has nothing to show in the Dock.

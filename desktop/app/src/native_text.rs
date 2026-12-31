@@ -202,6 +202,7 @@ fn cause(code: &str) -> Option<&'static str> {
         "unknown_voice" => "unknownVoice",
         "protected_field" => "protectedField",
         "no_text_in_picture" => "noTextInPicture",
+        "no_picture_language" => "noPictureLanguage",
         "screen_not_allowed" => "screenNotAllowed",
         "not_allowed" => "notAllowed",
         "no_audio_device" => "noDevice",

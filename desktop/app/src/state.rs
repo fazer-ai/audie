@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use audie_audio::{
@@ -264,9 +264,16 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let followed = Arc::clone(&over_apps);
     let replayed = Arc::clone(&replay);
     let given_way = Arc::clone(&files);
-    let mut previewer = None;
+    let previewer = Arc::new(OnceLock::<Previewer>::new());
+    let previewed = Arc::clone(&previewer);
     let coordinator = Coordinator::start(
         Box::new(move |status| {
+            // It would go into the microphone.
+            if matches!(status.activity, Activity::Recording { .. })
+                && let Some(previewer) = previewed.get()
+            {
+                previewer.stop();
+            }
             replayed.follow(status.activity);
             given_way.follow(status.activity);
             followed.follow(status);
@@ -289,7 +296,7 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
                 },
                 reporter.clone(),
             )?;
-            previewer = Some(reading.previewer());
+            previewer.get_or_init(|| reading.previewer());
             let pipeline = DictationPipeline::start(
                 DictationParts {
                     microphone: Box::new(RecorderMicrophone::new(
@@ -325,7 +332,10 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             Ok((dictation, reading))
         },
     )?;
-    let previewer = previewer.ok_or("the reading did not start")?;
+    let previewer = previewer
+        .get()
+        .cloned()
+        .ok_or("the reading did not start")?;
 
     let sounds = Mutex::new(Sounds::start(player.clone())?);
     app.manage(AppState {

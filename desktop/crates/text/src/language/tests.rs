@@ -1,7 +1,7 @@
 use super::detect::{LONG_SENTENCE_WORDS, MIN_WORDS};
 use super::ranges::sentence_ranges;
 use super::words::word_count;
-use super::{Lang, ReadLanguages, Segment, Segmenter};
+use super::{Lang, ReadLanguages, Segment, Segmenter, certain_language};
 
 fn segments(text: &str, languages: &ReadLanguages) -> Vec<Segment> {
     Segmenter::new(*languages).split(text)
@@ -338,5 +338,24 @@ fn function_words_outweigh_foreign_names() {
         ),
     ] {
         assert_eq!(pt_en.split_after(text, previous).1, lang, "{text}");
+    }
+}
+
+#[test]
+fn a_language_is_certain_only_when_the_text_leaves_no_doubt() {
+    for (text, lang) in [
+        (
+            "Tell Sam the demo is at three thirty and bring the new badge.",
+            Some(Lang::EnUs),
+        ),
+        (
+            "Avise o Sam que a demo é às três e meia e traga o crachá novo.",
+            Some(Lang::PtBr),
+        ),
+        ("Send the invitation to Fernando and CC Júlia.", None),
+        ("Combinado.", None),
+        ("", None),
+    ] {
+        assert_eq!(certain_language(text), lang, "{text}");
     }
 }

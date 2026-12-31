@@ -35,6 +35,8 @@ pub const COMMANDS: &[&str] = &[
     "page_open",
     "intel_keep",
     "intel_change",
+    "preview_end",
+    "preview_stop",
     "settings_get",
     "settings_save",
     "login_blocked",

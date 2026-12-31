@@ -14,6 +14,10 @@ import { App } from "@/desktop/App";
 import { BackendProvider } from "@/desktop/lib/backend";
 import { installMock } from "@/desktop/lib/mock";
 
+interface Internals {
+  invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
+}
+
 function open() {
   installMock();
   render(
@@ -73,6 +77,50 @@ test("what needs the AI says what is missing, and can be tried once a service is
   await within(after as HTMLElement).findByText(/setenta vírgula um por cento/);
   // The ones of the pronunciations have only an icon.
   await text("Listen");
+});
+
+test("the answer being read has a button to stop it, until it ends or the person leaves", async () => {
+  open();
+  const internals = (window as unknown as { __TAURI_INTERNALS__: Internals })
+    .__TAURI_INTERNALS__;
+  const { invoke } = internals;
+  let end = { resolve: () => {}, reject: (_: unknown) => {} };
+  const asked: string[] = [];
+  internals.invoke = (command, ...rest) => {
+    if (command === "preview_stop") {
+      asked.push(command);
+      end.resolve();
+    }
+    if (command !== "preview_end") return invoke(command, ...rest);
+    return new Promise<void>((resolve, reject) => {
+      end = { resolve, reject };
+    });
+  };
+  await connect();
+  fireEvent.click(
+    await screen.findByRole("switch", { name: "Improve before reading" }),
+  );
+  const listen = async () => {
+    fireEvent.click(await text("Listen"));
+    await text("Stop reading");
+    expect(screen.queryByText("Listen")).toBeNull();
+  };
+  const [test] = await screen.findAllByRole("button", { name: "Test" });
+  fireEvent.click(test as HTMLElement);
+  await listen();
+  end.resolve();
+  await listen();
+  end.reject({ code: "engine_failed", params: {} });
+  await text(/stopped working/);
+  await listen();
+  asked.length = 0;
+  fireEvent.click(await text("Stop reading"));
+  await text("Listen");
+  expect(asked).toEqual(["preview_stop"]);
+  await listen();
+  asked.length = 0;
+  await goTo("About");
+  await waitFor(() => expect(asked).toEqual(["preview_stop"]));
 });
 
 test("a saved key stays in its place, hidden, until another one replaces it", async () => {
