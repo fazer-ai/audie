@@ -101,12 +101,10 @@ export function ReadingScreen() {
           title={t("desktop.reading.screenTitle", "Reading text on the screen")}
           description={t(
             "desktop.reading.screenHint",
-            "To hear text you can’t select, like words in a photo, choose “Read part of the screen” from the audie menu. Drag around the text. Press the space bar to choose an entire window or Esc to cancel.",
+            "In the audie menu, choose “Read part of the screen” and drag around the text.",
           )}
         >
-          <SettingsRow
-            label={t("desktop.reading.screenShortcut", "Shortcut (optional)")}
-          >
+          <SettingsRow label={t("desktop.reading.screenShortcut", "Shortcut")}>
             <ShortcutField
               keys={reading.screenShortcut}
               onChange={(screenShortcut) => void edit({ screenShortcut })}

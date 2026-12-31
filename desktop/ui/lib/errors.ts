@@ -39,12 +39,12 @@ export function errorText({ code, params }: AppError): string {
     case "screen_not_allowed":
       return t(
         "desktop.errors.screenNotAllowed",
-        "audie needs permission to read your screen. Go to Reading in audie and follow the instructions.",
+        "audie needs permission to read the screen. See the steps in Reading.",
       );
     case "no_text_in_picture":
       return t(
         "desktop.errors.noTextInPicture",
-        "audie couldn’t find any text in the area you chose. Try zooming in and selecting it again.",
+        "No text found. Zoom in and try again.",
       );
     case "protected_field":
       return t(
