@@ -30,7 +30,7 @@ fazer.ai audie listens (dictation) and speaks (reading the selected text aloud, 
 | `contract` | what crosses to the window: settings, status, errors, with the TypeScript generated from it |
 | `settings` | the settings file: written whole, with a copy of the last good one, and a revision that refuses a stale save |
 | `core` | the thread that owns the session, the drivers it calls and the status it publishes |
-| `speech` | what a speech engine does: the traits for text to sound and sound to text |
+| `speech` | what a speech engine does: the traits for text to sound and sound to text. Also the sound of the last texts, in memory only and for ten minutes, so that the same one read again starts at once |
 | `media` | the sound of an audio or video file, decoded a piece at a time, over Symphonia and libopus |
 | `audio` | playing and recording. The only crate that opens a sound device |
 | `history` | what was read and dictated, in SQLite, with its sound in files beside it, and the import of what audie 0.4 left |

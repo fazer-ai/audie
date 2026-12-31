@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use audie_contract::Voice;
 use audie_core::{InstalledVoice, voices_to_read};
 use audie_speech::{
-    Cancel, Runs, SpeechError, Synthesizer, SynthesizerInfo, TtsRequest, TtsSink, WordTiming,
+    Cancel, Recent, Runs, SpeechError, Synthesizer, SynthesizerInfo, TtsRequest, TtsSink,
+    WordTiming,
 };
 use audie_text::language::Lang;
 use audie_worker::RemoteSynthesizer;
@@ -41,6 +42,7 @@ pub(crate) struct Voices {
     known: Mutex<Vec<Voice>>,
     /// By model. A text in two languages can use two.
     running: Mutex<HashMap<&'static str, RemoteSynthesizer>>,
+    recent: Recent,
 }
 
 impl Voices {
@@ -50,6 +52,7 @@ impl Voices {
             espeak,
             known: Mutex::default(),
             running: Mutex::default(),
+            recent: Recent::default(),
         }
     }
 
@@ -91,7 +94,13 @@ impl Voices {
                 voice.automatic = true;
             }
         }
-        lock(&self.known).clone_from(&found);
+        let mut known = lock(&self.known);
+        if *known != found {
+            // A voice may have been put in the place of another with the same id.
+            self.recent.clear();
+            known.clone_from(&found);
+        }
+        drop(known);
         found
     }
 
@@ -112,6 +121,7 @@ impl Voices {
 
     /// Ends the workers nobody used for a while. One that is reading is left alone.
     pub(crate) fn end_idle(&self) {
+        self.recent.clear_if_idle();
         if let Ok(mut running) = self.running.try_lock() {
             for engine in running.values_mut() {
                 engine.end_if_idle();
@@ -121,6 +131,7 @@ impl Voices {
 
     /// Lets go of a model that is about to be removed. Waits for the reading that uses it.
     pub(crate) fn forget(&self, model: &str) {
+        self.recent.clear();
         lock(&self.running).remove(model);
     }
 
@@ -165,10 +176,30 @@ impl Voices {
     }
 }
 
-/// The voices as the engine of the reading pipeline.
+/// The voices as the engine of the reading pipeline. The same text read again does not wait for them.
 pub(crate) struct AnyVoice(pub(crate) Arc<Voices>);
 
 impl Synthesizer for AnyVoice {
+    fn info(&self) -> SynthesizerInfo {
+        Engines(&self.0).info()
+    }
+
+    fn synthesize(
+        &mut self,
+        request: &TtsRequest,
+        sink: &mut dyn TtsSink,
+        cancel: &Cancel,
+    ) -> Result<(), SpeechError> {
+        self.0
+            .recent
+            .synthesize(&mut Engines(&self.0), request, sink, cancel)
+    }
+}
+
+/// The engine that each voice names.
+struct Engines<'a>(&'a Voices);
+
+impl Synthesizer for Engines<'_> {
     fn info(&self) -> SynthesizerInfo {
         SynthesizerInfo {
             voices: Vec::new(),
