@@ -68,11 +68,25 @@ fn a_copied_image_is_no_text_and_does_not_stay() {
 fn what_the_user_copies_meanwhile_is_neither_read_nor_replaced() {
     let mac = FakeMac::new();
     mac.on_shortcut(|mac| {
-        mac.app_writes(&plain("seleção"));
-        mac.app_writes(&plain("do usuário"));
+        mac.after(400, |mac| {
+            mac.app_writes(&plain("seleção"));
+            mac.app_writes(&plain("do usuário"));
+        });
     });
     assert!(matches!(copy(&mac), Err(PlatformError::Failed { .. })));
     assert!(mac.has(&plain("do usuário")));
+}
+
+#[test]
+fn an_app_that_writes_its_copy_twice_is_read_and_the_clipboard_goes_back() {
+    // Claude Code in a terminal: once by the terminal and once by `pbcopy`.
+    let mac = FakeMac::new();
+    mac.on_shortcut(|mac| {
+        mac.app_writes(&plain("seleção"));
+        mac.app_writes(&plain("seleção"));
+    });
+    assert_eq!(copy(&mac), Ok(Some("seleção".to_owned())));
+    assert!(mac.has(&plain("antes")));
 }
 
 #[test]

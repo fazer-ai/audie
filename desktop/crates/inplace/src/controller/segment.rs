@@ -221,29 +221,30 @@ impl<S: Space> Segment<S> {
     }
 
     /// Asks again for a word, `probe` or the first one, while the surface warms
-    /// up and no word was where it should be yet.
-    pub(super) fn retry_first_word(&mut self, probe: Option<Range<u32>>, now: Instant) {
+    /// up and no word was where it should be yet. Whether it is now.
+    pub(super) fn retry_first_word(&mut self, probe: Option<Range<u32>>, now: Instant) -> bool {
         let Some(place) = &mut self.place else {
-            return;
+            return false;
         };
         if self.first_word_plausible
             || !self.element_alive
             || !place.surface.warming()
             || self.retry_at.is_some_and(|at| now < at)
         {
-            return;
+            return false;
         }
         self.retry_at = Some(now + WARMUP_RETRY);
         let Some(word) = probe
             .filter(|word| place.maps(word))
             .or_else(|| self.first_word.clone())
         else {
-            return;
+            return false;
         };
         place.refresh_bounds();
         self.check_first_word(word);
         if self.first_word_plausible {
-            tracing::debug!("in-place highlight: the app now gives word rectangles");
+            tracing::info!("in-place highlight: the app now gives word rectangles");
         }
+        self.first_word_plausible
     }
 }

@@ -20,6 +20,10 @@ use crate::keys;
 const COPY_TIMEOUT: Duration = Duration::from_secs(1);
 const COPY_POLL: Duration = Duration::from_millis(10);
 
+/// Writes this soon after the key press are all the copy. Claude Code writes its selection twice, by
+/// the terminal and by `pbcopy`, and nobody copies something else by hand that fast.
+const COPY_BURST: Duration = Duration::from_millis(250);
+
 /// How long pasted text stays. The key press is only queued, and an app that gets to it after the
 /// restore pastes the old contents. No signal says it was read: clipboard histories read too.
 const PASTE_STAYS: Duration = Duration::from_secs(1);
@@ -67,10 +71,11 @@ impl Clipboard {
         let (contents, before) = snapshot(host)?;
         // Reading a large clipboard takes time, and the user may have moved to another app.
         in_front(host, target)?;
+        let burst_ends = host.now() + COPY_BURST;
         let pressed = keys::press(host, Letter::C);
-        let copied = wait_for_copy(host, target, before, pressed.is_ok());
-        if copied.landed {
-            give_back(host, &contents, before.wrapping_add(1));
+        let copied = wait_for_copy(host, target, before, burst_ends, pressed.is_ok());
+        if let Some(count) = copied.landed {
+            give_back(host, &contents, count);
         }
         pressed.and(copied.text)
     }
@@ -145,34 +150,44 @@ fn moved() -> PlatformError {
 
 struct Copied {
     text: Result<Option<UserText>, PlatformError>,
-    /// The copy is on the clipboard, with nothing written after it when last seen.
-    landed: bool,
+    /// The count the copy left, when it is on the clipboard.
+    landed: Option<isize>,
 }
 
-/// The copy is the write right after `before`, seen with the target still in front.
+/// The copy is the write right after `before`, or all of them until `burst_ends`, seen with the target
+/// still in front.
 ///
 /// A key press that failed gets one look and no reading: the app may have copied all the same.
-fn wait_for_copy(host: &impl Host, target: &App, before: isize, pressed: bool) -> Copied {
-    let ours = before.wrapping_add(1);
+fn wait_for_copy(
+    host: &impl Host,
+    target: &App,
+    before: isize,
+    burst_ends: Instant,
+    pressed: bool,
+) -> Copied {
     let deadline = host.now() + COPY_TIMEOUT;
-    let mut landed = false;
+    let mut landed = None;
     let text = loop {
         // The count comes first: with the target in front after it, the write was the target's.
         let count = host.change_count();
         if host.front_app().as_ref() != Some(target) {
             break Err(moved());
         }
-        if count == ours {
-            landed = true;
-        } else if count != before {
-            break Err(PlatformError::Failed {
-                detail: "another app wrote to the clipboard".to_owned(),
-            });
+        if count != landed.unwrap_or(before) {
+            let is_copy =
+                landed.is_none() && (count == before.wrapping_add(1) || host.now() < burst_ends);
+            if is_copy {
+                landed = Some(count);
+            } else {
+                break Err(PlatformError::Failed {
+                    detail: "another app wrote to the clipboard".to_owned(),
+                });
+            }
         }
-        if pressed && landed {
+        if pressed && landed.is_some() {
             // Apps empty the clipboard before writing, so no text yet is not an answer.
             let text = host.text().filter(|text| !text.is_blank());
-            if text.is_some() && host.change_count() == ours {
+            if text.is_some() && Some(host.change_count()) == landed {
                 break Ok(text);
             }
         }
