@@ -137,3 +137,20 @@ fn only_a_page_of_a_chromium_app_gets_its_mode_turned_on() {
     assert!(find(&field, Some(42)).is_some());
     assert!(field.world().told.is_empty());
 }
+
+#[test]
+fn a_chromium_app_that_shows_no_page_yet_is_asked_for_it() {
+    // No element in focus, and then a window with nothing in it.
+    for focused in [None, Some(0)] {
+        let fake = Fake::page(TEXT, SELECTED);
+        fake.world().focused = focused;
+        let modes = Arc::new(Modes::new(fake.clone()));
+        let look = || locate(&fake, &modes, Some(42), "Um dois tres");
+        assert!(look().is_none());
+        assert!(look().is_none());
+        assert_eq!(fake.world().told, [true]);
+        fake.world().focused = Some(1);
+        assert!(look().is_some());
+        assert_eq!(fake.world().told, [true]);
+    }
+}
