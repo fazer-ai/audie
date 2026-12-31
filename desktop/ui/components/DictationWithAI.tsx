@@ -29,6 +29,7 @@ export function DictationWithAI() {
   const isTaken = [
     settings.reading.shortcut,
     settings.reading.pauseShortcut,
+    settings.reading.screenShortcut,
     settings.dictation.shortcut,
   ].includes(tidy.shortcut);
   const shortcut = isTaken ? null : tidy.shortcut;

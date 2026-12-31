@@ -1,7 +1,8 @@
 //! The models on this computer: what the window shows of them, and the jobs that fetch them.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use audie_contract::{AppError, Model, ModelKind, ModelState};
@@ -17,6 +18,7 @@ pub(crate) type OnChange = Arc<dyn Fn(bool) + Send + Sync>;
 
 pub(crate) struct Models {
     store: Arc<ModelStore>,
+    root: PathBuf,
     shown: Arc<Shown>,
 }
 
@@ -65,6 +67,7 @@ impl Models {
             failures: Mutex::default(),
             on_change,
         });
+        let folder = root.clone();
         let catalog = audie_catalog().map_err(|error| {
             tracing::error!(%error, "the catalog of models is wrong");
             AppError::new("unknown_model")
@@ -89,6 +92,7 @@ impl Models {
         .map_err(|error| store_error(&error))?;
         let models = Self {
             store: Arc::new(store),
+            root: folder,
             shown,
         };
         // The voice that left the app was the only one of many people, and reading would stop working.
@@ -157,6 +161,10 @@ impl Models {
     }
 
     pub(crate) fn cancel(&self, id: &str) {
+        // Whoever does not want it is not asked again at the next start.
+        if id == REPLACEMENT {
+            forget_retired(&self.root);
+        }
         self.store.cancel(id);
     }
 
@@ -193,6 +201,18 @@ impl Models {
     }
 }
 
+/// Without the retired models nothing tells that the one in their place is missing.
+fn forget_retired(root: &Path) {
+    for id in RETIRED {
+        match std::fs::remove_dir_all(root.join(id)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                tracing::warn!(%error, id, "a retired model stayed on the disk");
+            }
+            _ => {}
+        }
+    }
+}
+
 fn store_error(error: &StoreError) -> AppError {
     AppError::new(error.code())
 }
@@ -218,6 +238,19 @@ mod tests {
         assert_eq!(percent(0, 0), 0);
         assert_eq!(percent(1, 3), 33);
         assert_eq!(percent(3, 3), 99);
+    }
+
+    #[test]
+    fn only_the_retired_models_go_when_the_person_gives_up_the_new_one() {
+        let root = std::env::temp_dir().join(format!("audie-retired-{}", std::process::id()));
+        for id in RETIRED.into_iter().chain(["other"]) {
+            std::fs::create_dir_all(root.join(id)).unwrap();
+        }
+        forget_retired(&root);
+        forget_retired(&root);
+        assert!(RETIRED.iter().all(|id| !root.join(id).exists()));
+        assert!(root.join("other").is_dir());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

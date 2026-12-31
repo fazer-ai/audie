@@ -181,6 +181,7 @@ fn with_ai(settings: &Settings) -> Option<&str> {
     let others = [
         Some(settings.reading.shortcut.as_str()),
         settings.reading.pause_shortcut.as_deref(),
+        settings.reading.screen_shortcut.as_deref(),
         Some(settings.dictation.shortcut.as_str()),
     ];
     keys.filter(|_| is_set_up && !others.contains(&keys))
@@ -304,6 +305,10 @@ mod tests {
         settings.reading.shortcut = settings.dictation.tidy.shortcut.clone().unwrap();
         assert_eq!(with_ai(&settings), None);
         settings.reading.shortcut = own;
+        settings.reading.screen_shortcut = settings.dictation.tidy.shortcut.clone();
+        assert_eq!(with_ai(&settings), None);
+        settings.reading.screen_shortcut = None;
+        assert!(with_ai(&settings).is_some());
         settings.dictation.tidy.shortcut = None;
         assert_eq!(with_ai(&settings), None);
     }
