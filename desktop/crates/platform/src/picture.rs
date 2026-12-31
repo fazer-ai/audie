@@ -33,12 +33,6 @@ const PARAGRAPH_GAP: f64 = 0.8;
 const OTHER_SIZE: f64 = 1.5;
 /// Between two words there is less than this, in heights of a line.
 const WORD_GAP: f64 = 1.0;
-/// What comes after a hyphen that is of the word, and not of the end of the line.
-const PRONOUNS: [&str; 18] = [
-    "a", "as", "la", "las", "lhe", "lhes", "lo", "los", "me", "na", "nas", "no", "nos", "o", "os",
-    "se", "te", "vos",
-];
-
 enum Join {
     /// The end of the line cut a word in two.
     Word,
@@ -54,13 +48,21 @@ enum Join {
 pub fn text_of(lines: &[Line]) -> UserText {
     let mut text = String::new();
     let mut before: Option<&Line> = None;
+    let mut is_cell = false;
     for line in lines {
         let (written, is_item) = item(line.text.expose().trim());
         if written.is_empty() {
             continue;
         }
         if let Some(before) = before {
-            match join(before, line, &text, written, is_item) {
+            let is_next_row = is_cell && line.left < before.left && !is_beside(before, line);
+            is_cell = is_beside(before, line) && !is_near(before, line);
+            let join = if is_next_row {
+                Join::Paragraph
+            } else {
+                join(before, line, &text, written, is_item)
+            };
+            match join {
                 Join::Word => {
                     text.pop();
                 }
@@ -70,7 +72,7 @@ pub fn text_of(lines: &[Line]) -> UserText {
                 Join::Paragraph => text.push_str("\n\n"),
             }
         }
-        if is_item {
+        if is_item && !starts_with_number(written) {
             text.push_str("- ");
         }
         text.push_str(written);
@@ -79,12 +81,33 @@ pub fn text_of(lines: &[Line]) -> UserText {
     UserText::new(text)
 }
 
-/// Without the mark of a list, which is a drawing in the picture and has no sound.
+/// Without the mark of a list, which is a drawing in the picture and has no sound. A number stays.
 fn item(text: &str) -> (&str, bool) {
-    match text.strip_prefix(['•', '●', '◦', '▪', '‣', '·']) {
-        Some(rest) => (rest.trim_start(), true),
-        None => (text, false),
+    if let Some(rest) = text.strip_prefix(['•', '●', '◦', '▪', '‣', '·']) {
+        return (rest.trim_start(), true);
     }
+    match text.strip_prefix("- ").or_else(|| text.strip_prefix("– ")) {
+        Some(rest) => (rest.trim_start(), true),
+        None => (text, starts_with_number(text)),
+    }
+}
+
+/// "1. " or "1) ", with up to two digits: a year may end a sentence at the start of a line.
+fn starts_with_number(text: &str) -> bool {
+    let rest = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    (1..=2).contains(&(text.len() - rest.len()))
+        && (rest.starts_with(". ") || rest.starts_with(") "))
+}
+
+fn is_beside(before: &Line, line: &Line) -> bool {
+    line.top + line.height / 2.0 < before.bottom()
+        && line.top + line.height / 2.0 > before.top
+        && line.left >= before.left
+}
+
+/// Close enough to be the next word of the same line.
+fn is_near(before: &Line, line: &Line) -> bool {
+    line.left - before.right() < before.height.min(line.height) * WORD_GAP
 }
 
 fn join(before: &Line, line: &Line, text: &str, next: &str, is_item: bool) -> Join {
@@ -95,11 +118,8 @@ fn join(before: &Line, line: &Line, text: &str, next: &str, is_item: bool) -> Jo
         before.height.min(line.height),
         before.height.max(line.height),
     );
-    let is_beside = line.top + line.height / 2.0 < before.bottom()
-        && line.top + line.height / 2.0 > before.top
-        && line.left >= before.left;
-    if is_beside {
-        return if line.left - before.right() < small * WORD_GAP {
+    if is_beside(before, line) {
+        return if is_near(before, line) {
             Join::Space
         } else {
             Join::Paragraph
@@ -111,7 +131,7 @@ fn join(before: &Line, line: &Line, text: &str, next: &str, is_item: bool) -> Jo
     let goes_on = next.starts_with(char::is_lowercase);
     if goes_on && is_cut(text) {
         let word = next.split(|c: char| !c.is_alphabetic()).next();
-        return if word.is_some_and(|word| PRONOUNS.contains(&word)) {
+        return if word.is_some_and(|word| is_pronoun(text, word)) {
             Join::Hyphen
         } else {
             Join::Word
@@ -127,6 +147,32 @@ fn join(before: &Line, line: &Line, text: &str, next: &str, is_item: bool) -> Jo
         Join::Space
     } else {
         Join::Paragraph
+    }
+}
+
+/// Whether `word`, after the cut at the end of `text`, is a pronoun with a hyphen of its own
+/// ("torna-se") and not the last syllable of a word ("sema-na", "clas-se").
+fn is_pronoun(text: &str, word: &str) -> bool {
+    let start = text.trim_end_matches(['-', '\u{2010}']);
+    let start = start
+        .rsplit(|c: char| !c.is_alphabetic())
+        .next()
+        .unwrap_or_default();
+    let ends = |letters: &[char]| start.ends_with(letters);
+    // A noun with an accent before its last syllable: "análi-se", "hipóte-se".
+    let is_noun = start.contains(['á', 'â', 'é', 'ê', 'í', 'ó', 'ô', 'ú']);
+    match word {
+        "a" | "as" | "o" | "os" => true,
+        "lhe" | "lhes" => ends(&['e', 'm', 'r', 'u']),
+        "la" | "las" | "lo" | "los" => ends(&['á', 'ê', 'ô', 'í']),
+        "na" | "nas" | "no" | "nos" => ends(&['m']),
+        "me" | "se" | "te" => {
+            start.chars().count() >= 4
+                && !is_noun
+                && !start.ends_with("or")
+                && ends(&['a', 'e', 'u', 'm', 'r'])
+        }
+        _ => false,
     }
 }
 
@@ -153,6 +199,50 @@ mod tests {
             })
             .collect();
         text_of(&lines).into_exposed()
+    }
+
+    #[test]
+    fn a_syllable_at_the_end_of_a_line_is_not_a_pronoun() {
+        for (first, second, whole) in [
+            ("sema-", "na passada", "semana passada"),
+            ("clas-", "se média", "classe média"),
+            ("deta-", "lhe final", "detalhe final"),
+            ("confor-", "me a lei", "conforme a lei"),
+            ("análi-", "se de solo", "análise de solo"),
+            ("arqui-", "vos novos", "arquivos novos"),
+            ("vou dizer-", "lhe hoje", "vou dizer-lhe hoje"),
+            ("esco-", "la nova", "escola nova"),
+            ("isso torna-", "se claro", "isso torna-se claro"),
+            ("vou fazê-", "lo hoje", "vou fazê-lo hoje"),
+            ("eles viram-", "no ontem", "eles viram-no ontem"),
+        ] {
+            let read = read(&[
+                (0.0, 0.0, 300.0, 40.0, first),
+                (0.0, 50.0, 300.0, 40.0, second),
+            ]);
+            assert_eq!(read, whole);
+        }
+    }
+
+    #[test]
+    fn rows_and_list_entries_that_are_close_stay_apart() {
+        let table = read(&[
+            (0.0, 0.0, 100.0, 40.0, "Mesa"),
+            (300.0, 0.0, 100.0, 40.0, "4 lugares"),
+            (0.0, 60.0, 100.0, 40.0, "Cadeira"),
+            (300.0, 60.0, 100.0, 40.0, "Madeira"),
+        ]);
+        assert_eq!(table, "Mesa\n\n4 lugares\n\nCadeira\n\nMadeira");
+        let list = read(&[
+            (0.0, 0.0, 300.0, 40.0, "- Rever os preços"),
+            (0.0, 50.0, 300.0, 40.0, "- Ligar para o banco"),
+            (0.0, 100.0, 300.0, 40.0, "1. Medir a porta"),
+            (0.0, 150.0, 300.0, 40.0, "2. Pedir a mesa"),
+        ]);
+        assert_eq!(
+            list,
+            "- Rever os preços\n- Ligar para o banco\n1. Medir a porta\n2. Pedir a mesa"
+        );
     }
 
     #[test]

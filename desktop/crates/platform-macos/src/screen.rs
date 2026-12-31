@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 use audie_platform::{PlatformError, ScreenReader, picture};
 use audie_user_text::UserText;
 
+use crate::keys::wait_for_release;
 use crate::sys::picture::lines;
-use crate::sys::screen;
+use crate::sys::{Mac, screen};
 
 /// How soon a stop is noticed.
 const LOOK: Duration = Duration::from_millis(30);
@@ -57,6 +58,8 @@ impl ScreenReader for MacScreenReader {
         if !screen::is_allowed() {
             return Err(PlatformError::ScreenNotAllowed);
         }
+        // With Control down the system puts the picture on the clipboard, and not where it is read from.
+        wait_for_release(&Mac);
         let Some(png) = screen::choose(is_cancelled)? else {
             return Ok(None);
         };

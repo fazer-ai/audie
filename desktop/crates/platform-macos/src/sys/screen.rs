@@ -1,5 +1,5 @@
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -31,7 +31,7 @@ pub(crate) fn choose(is_cancelled: &dyn Fn() -> bool) -> Result<Option<Vec<u8>>,
             .arg(&file.0)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .map_err(failed)?,
     );
@@ -44,7 +44,16 @@ pub(crate) fn choose(is_cancelled: &dyn Fn() -> bool) -> Result<Option<Vec<u8>>,
     // Giving up leaves no file, and says nothing else.
     match fs::read(&file.0) {
         Ok(png) => Ok(Some(png)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let mut said = String::new();
+            if let Some(mut stderr) = choosing.0.stderr.take() {
+                stderr.read_to_string(&mut said).map_err(failed)?;
+            }
+            if said.trim().is_empty() {
+                return Ok(None);
+            }
+            Err(failed(io::Error::other(said.trim().to_owned())))
+        }
         Err(error) => Err(failed(error)),
     }
 }
