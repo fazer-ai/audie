@@ -448,7 +448,8 @@ impl Now {
         }
         let label = |key| self.texts.bar(key).to_owned();
         Some(match self.activity {
-            Activity::Idle => return None,
+            // The bar would be over what the person is choosing.
+            Activity::Idle | Activity::Choosing => return None,
             Activity::Recording { ready: false, .. } => View::Transcribing {
                 label: label("openingMicrophone"),
             },

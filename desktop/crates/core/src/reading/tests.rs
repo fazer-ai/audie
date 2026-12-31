@@ -6,7 +6,7 @@ use audie_audio::{
     AudioError, Device, DeviceId, OpenOutput, OutputStream, Outputs, Player, Render,
 };
 use audie_contract::{Activity, AppError, AppStatus, Trigger};
-use audie_platform::{PlatformError, Selection, SelectionReader};
+use audie_platform::{PlatformError, ScreenReader, Selection, SelectionReader};
 use audie_session::RunId;
 use audie_speech::{
     Cancel, Flow, Recent, Runs, SpeechError, Speed, Synthesizer, SynthesizerInfo, TtsRequest,
@@ -75,6 +75,25 @@ impl SelectionReader for FakeSelection {
             text: UserText::new(text),
             process: None,
         })
+    }
+}
+
+/// Has a text written on it, or a person who never makes up their mind.
+struct FakeScreen(Option<&'static str>);
+impl ScreenReader for FakeScreen {
+    fn read(
+        &mut self,
+        is_cancelled: &dyn Fn() -> bool,
+        on_chosen: &dyn Fn(),
+    ) -> Result<Option<UserText>, PlatformError> {
+        let Some(text) = self.0 else {
+            while !is_cancelled() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            return Ok(None);
+        };
+        on_chosen();
+        Ok(Some(UserText::new(text)))
     }
 }
 
@@ -299,6 +318,7 @@ impl App {
             Box::new(move |status| drop(publish.send(status.clone()))),
             move |reporter| {
                 let parts = ReadingParts {
+                    screen: Box::new(FakeScreen(selection.clone().ok())),
                     selection: Box::new(FakeSelection(selection)),
                     synthesizer: voice,
                     player: Player::new(Arc::new(FakeOutputs)),
@@ -438,6 +458,38 @@ fn a_text_stopped_halfway_is_made_once_and_marked_again() {
     assert_follows(&app.wait_seen(&Seen::End), &text);
     let asked: Vec<_> = app.spoken.try_iter().map(|(_, text)| text).collect();
     assert_eq!(asked, [TEXT]);
+}
+
+#[test]
+fn a_part_of_the_screen_is_read_as_a_selection_is() {
+    let app = App::new(Ok("São 20% hoje."), None);
+    app.handle.trigger(Trigger::ReadScreen);
+    app.wait(|status| status.activity == Activity::Choosing);
+    app.wait(is_reading);
+    assert_eq!(app.wait(is_idle).notice, None);
+    assert_follows(&app.wait_seen(&Seen::End), &["São", "20%", "hoje."]);
+    let read = app.read.try_recv().expect("the history has it");
+    assert_eq!(read.text.expose(), "São 20% hoje.");
+}
+
+#[test]
+fn giving_up_the_part_of_the_screen_says_nothing_and_leaves_the_app_ready() {
+    let app = App::new(Err(PlatformError::NothingSelected), None);
+    for _ in 0..2 {
+        app.handle.trigger(Trigger::ReadScreen);
+        app.wait(|status| status.activity == Activity::Choosing);
+        app.handle.trigger(Trigger::Cancel);
+        assert_eq!(app.wait(is_idle).notice, None);
+    }
+}
+
+#[test]
+fn a_picture_with_no_words_has_a_notice_of_its_own() {
+    let app = App::new(Ok(" - "), None);
+    app.handle.trigger(Trigger::ReadScreen);
+    app.wait(|status| status.activity == Activity::Choosing);
+    let notice = app.wait(is_idle).notice.expect("the person is told");
+    assert_eq!(notice.error, Some(AppError::new("no_text_in_picture")));
 }
 
 #[test]

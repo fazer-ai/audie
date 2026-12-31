@@ -14,6 +14,7 @@ pub use on_linux::{CustomShortcuts, PortalShortcuts};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     Read,
+    ReadScreen,
     Dictate,
     /// The text goes through the AI before it is typed.
     DictateTidy,
@@ -22,8 +23,9 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Read,
+        Self::ReadScreen,
         Self::Dictate,
         Self::DictateTidy,
         Self::Pause,
@@ -35,6 +37,7 @@ impl Action {
     pub fn argument(self) -> &'static str {
         match self {
             Self::Read => "--read",
+            Self::ReadScreen => "--read-screen",
             Self::Dictate => "--dictate",
             Self::DictateTidy => "--dictate-tidy",
             Self::Pause => "--pause",

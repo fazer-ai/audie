@@ -39,6 +39,7 @@ pub(crate) fn app_info(app: AppHandle) -> AppInfo {
         version: app.package_info().version.to_string(),
         platform: std::env::consts::OS.to_owned(),
         highlight_problem: system::highlight_problem().map(str::to_owned),
+        can_read_screen: system::READS_SCREEN,
         can_hold_shortcut: shortcuts::can_hold(),
         intel_on_apple: intel_on_apple::is_to_warn(),
         from_store: store::is_here(),

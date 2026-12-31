@@ -82,7 +82,7 @@ impl AppState {
         let is_dictating = || {
             !matches!(
                 self.core.status().activity,
-                Activity::Idle | Activity::Reading { .. }
+                Activity::Idle | Activity::Choosing | Activity::Reading { .. }
             )
         };
         let sound = history::sound(self.history()?, &id)?;
@@ -276,6 +276,7 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             let reading = ReadingPipeline::start(
                 ReadingParts {
                     selection: system.selection_reader(),
+                    screen: system.screen_reader(),
                     synthesizer: Box::new(AnyVoice(Arc::clone(&voices))),
                     player: player.clone(),
                     highlighter: Box::new(Follow::new(Arc::clone(&over_apps))),

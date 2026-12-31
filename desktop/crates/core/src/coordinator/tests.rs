@@ -156,6 +156,7 @@ fn the_ui_hears_only_about_changes() {
         support: audie_contract::Access::NotNeeded,
         accessibility: audie_contract::Access::Full,
         microphone: audie_contract::Access::NotAsked,
+        screen: audie_contract::Access::Denied,
     };
     handle.set_permissions(allowed);
     let first = rig.snapshots.recv_timeout(PATIENCE).expect("a snapshot");

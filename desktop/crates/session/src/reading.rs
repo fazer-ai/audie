@@ -6,6 +6,8 @@ use crate::{Device, Effect, Event, Notice, ReadingEffect, RunId, Shortcut, Statu
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Playback {
+    /// The person is choosing a part of the screen.
+    Choosing,
     /// Taking the selection and making the first sound.
     Preparing,
     Speaking,
@@ -51,11 +53,30 @@ impl Player {
     pub(crate) fn handle(&mut self, event: Event, runs: &mut Runs) -> Step {
         match event {
             Event::Pressed { shortcut, .. } => match shortcut {
-                Shortcut::Read => Some(self.stop().unwrap_or_else(|| self.start(runs))).into(),
+                Shortcut::Read => {
+                    let effect = self.stop().unwrap_or_else(|| {
+                        ReadingEffect::StartReading(self.start(Playback::Preparing, runs))
+                    });
+                    Some(effect).into()
+                }
+                Shortcut::ReadScreen => {
+                    let effect = self.stop().unwrap_or_else(|| {
+                        ReadingEffect::StartReadingScreen(self.start(Playback::Choosing, runs))
+                    });
+                    Some(effect).into()
+                }
                 Shortcut::Pause => self.toggle_pause().into(),
                 Shortcut::Cancel => self.stop().into(),
                 Shortcut::Dictate => Step::default(),
             },
+            Event::ScreenChosen(run) => {
+                if let Some(reading) = self.current_if(run)
+                    && reading.playback == Playback::Choosing
+                {
+                    reading.playback = Playback::Preparing;
+                }
+                Step::default()
+            }
             Event::SpeechStarted(run) => {
                 if let Some(reading) = self.current_if(run)
                     && reading.playback == Playback::Preparing
@@ -86,6 +107,7 @@ impl Player {
         match self.current {
             None => Status::Idle,
             Some(Reading { run, playback }) => match playback {
+                Playback::Choosing => Status::ChoosingOnScreen(run),
                 Playback::Preparing => Status::PreparingReading(run),
                 Playback::Speaking => Status::Reading(run),
                 Playback::Paused => Status::ReadingPaused(run),
@@ -93,20 +115,17 @@ impl Player {
         }
     }
 
-    fn start(&mut self, runs: &mut Runs) -> ReadingEffect {
+    fn start(&mut self, playback: Playback, runs: &mut Runs) -> RunId {
         let run = runs.next();
-        self.current = Some(Reading {
-            run,
-            playback: Playback::Preparing,
-        });
-        ReadingEffect::StartReading(run)
+        self.current = Some(Reading { run, playback });
+        run
     }
 
     /// There is no sound to hold back while preparing, so pause does nothing then.
     fn toggle_pause(&mut self) -> Option<ReadingEffect> {
         let reading = self.current.as_mut()?;
         match reading.playback {
-            Playback::Preparing => None,
+            Playback::Choosing | Playback::Preparing => None,
             Playback::Speaking => {
                 reading.playback = Playback::Paused;
                 Some(ReadingEffect::PauseReading(reading.run))
@@ -122,7 +141,9 @@ impl Player {
     /// preparing pauses too: it had no output to start on, and waits for the person.
     fn speaker_lost(&mut self) -> Step {
         match &mut self.current {
-            Some(Reading { run, playback }) if *playback != Playback::Paused => {
+            Some(Reading { run, playback })
+                if !matches!(playback, Playback::Choosing | Playback::Paused) =>
+            {
                 *playback = Playback::Paused;
                 Step {
                     effect: Some(ReadingEffect::PauseReading(*run)),

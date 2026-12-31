@@ -36,6 +36,16 @@ export function errorText({ code, params }: AppError): string {
         "desktop.errors.notAllowed",
         "The system has not allowed audie to do this.",
       );
+    case "screen_not_allowed":
+      return t(
+        "desktop.errors.screenNotAllowed",
+        "audie needs permission to read your screen. Go to Reading in audie and follow the instructions.",
+      );
+    case "no_text_in_picture":
+      return t(
+        "desktop.errors.noTextInPicture",
+        "audie couldn’t find any text in the area you chose. Try zooming in and selecting it again.",
+      );
     case "protected_field":
       return t(
         "desktop.errors.protectedField",

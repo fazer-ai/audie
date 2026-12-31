@@ -28,6 +28,7 @@
 //! | dictate pressed | `StartRecording`, to recording | `StopReading`, `StartRecording`, to recording | finish, to transcribing | remembered, see below |
 //! | dictate released | - | - | see "How a recording ends" | same rule, on the remembered press |
 //! | read pressed | `StartReading`, to reading | `StopReading`, to idle | notice `ReadingWhileDictating` | notice `ReadingWhileDictating` |
+//! | read screen pressed | `StartReadingScreen`, to reading | `StopReading`, to idle | notice `ReadingWhileDictating` | notice `ReadingWhileDictating` |
 //! | pause pressed | - | `PauseReading` or `ResumeReading`, once speech started | - | - |
 //! | cancel pressed | - | `StopReading`, to idle | `DiscardRecording`, to idle | `CancelTranscription` if transcribing, to idle |
 //! | recording started | - | - | microphone is open | - |
@@ -35,6 +36,7 @@
 //! | transcript ready | - | - | - | `InsertText`, to inserting |
 //! | transcript empty or failed | - | - | - | notice, next |
 //! | text inserted, insertion failed | - | - | - | next, with a notice if it failed |
+//! | screen chosen | - | the text is being prepared | - | - |
 //! | speech started | - | can be paused | - | - |
 //! | speech finished or failed | - | to idle, with a notice if it failed | - | - |
 //! | dictation switched off | off | off, reading goes on | `DiscardRecording`, off | `CancelTranscription` if transcribing, off |

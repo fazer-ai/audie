@@ -14,6 +14,7 @@ use crate::system;
 pub(crate) enum PermissionKind {
     Accessibility,
     Microphone,
+    Screen,
     Shortcuts,
     Support,
 }
@@ -25,6 +26,7 @@ pub(crate) fn refresh(app: &AppHandle) {
     state.core().set_permissions(Permissions {
         accessibility: access(system.accessibility()),
         microphone: access(system.microphone()),
+        screen: access(system.screen()),
         shortcuts: shortcuts::access(app),
         support: system::support(),
     });
@@ -37,6 +39,7 @@ pub(crate) fn ask(app: &AppHandle, kind: PermissionKind) -> Result<(), AppError>
     let (permission, now) = match kind {
         PermissionKind::Accessibility => (Permission::Accessibility, system.accessibility()),
         PermissionKind::Microphone => (Permission::Microphone, system.microphone()),
+        PermissionKind::Screen => (Permission::Screen, system.screen()),
         PermissionKind::Shortcuts => {
             shortcuts::allow(app);
             return Ok(());
@@ -49,11 +52,11 @@ pub(crate) fn ask(app: &AppHandle, kind: PermissionKind) -> Result<(), AppError>
     };
     // The first request is also what puts the app in the list of the system's screen.
     let is_first = now == audie_platform::Access::NotAsked
-        || (permission == Permission::Accessibility && now == audie_platform::Access::Denied);
+        || (permission != Permission::Microphone && now == audie_platform::Access::Denied);
     if is_first {
         system.request(permission);
-        // The microphone is only a question the first time. The other goes on in the settings.
-        if permission == Permission::Accessibility {
+        // The microphone is only a question the first time. The others go on in the settings.
+        if permission != Permission::Microphone {
             system::guide(app, permission);
         }
         return Ok(());

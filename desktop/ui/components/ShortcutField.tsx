@@ -24,6 +24,7 @@ export function ShortcutField({
   const others = [
     settings.reading.shortcut,
     settings.reading.pauseShortcut,
+    settings.reading.screenShortcut,
     settings.dictation.shortcut,
     settings.dictation.tidy.shortcut,
   ].filter((other) => other !== null && other !== keys);

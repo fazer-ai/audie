@@ -86,7 +86,7 @@ impl Take {
                     self.press(Hold::new(activation, source, at), out);
                     Flow::Continue
                 }
-                Shortcut::Read => {
+                Shortcut::Read | Shortcut::ReadScreen => {
                     out.push(Notice::ReadingWhileDictating.into());
                     Flow::Continue
                 }

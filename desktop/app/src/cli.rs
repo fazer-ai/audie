@@ -23,6 +23,7 @@ fn parse(args: &[String]) -> Request {
         .skip(1)
         .find_map(|arg| match arg.as_str() {
             "--read" => Some(Request::Trigger(Trigger::Read)),
+            "--read-screen" => Some(Request::Trigger(Trigger::ReadScreen)),
             "--dictate" => Some(Request::Trigger(Trigger::Dictate)),
             "--dictate-tidy" => Some(Request::DictateTidy),
             "--pause" => Some(Request::Trigger(Trigger::Pause)),
@@ -57,6 +58,7 @@ pub(crate) fn handle(app: &AppHandle, args: &[String]) {
     };
     let wanted = match trigger {
         Trigger::Read => Some(Use::Reading),
+        Trigger::ReadScreen => Some(Use::ReadingScreen),
         Trigger::Dictate => Some(Use::Dictation),
         Trigger::Pause | Trigger::Cancel => None,
     };

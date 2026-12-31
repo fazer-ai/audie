@@ -15,6 +15,7 @@ import { BeforeReading } from "@/desktop/components/BeforeReading";
 import { DeviceSelect } from "@/desktop/components/DeviceSelect";
 import { Dictionary } from "@/desktop/components/Dictionary";
 import { ModelRow } from "@/desktop/components/ModelRow";
+import { PermissionRow } from "@/desktop/components/PermissionRow";
 import { Setup } from "@/desktop/components/Setup";
 import { ShortcutField } from "@/desktop/components/ShortcutField";
 import {
@@ -95,6 +96,26 @@ export function ReadingScreen() {
           />
         )}
       </SettingsSection>
+      {info.canReadScreen && (
+        <SettingsSection
+          title={t("desktop.reading.screenTitle", "Reading text on the screen")}
+          description={t(
+            "desktop.reading.screenHint",
+            "To hear text you can’t select, like words in a photo, choose “Read part of the screen” from the audie menu. Drag around the text. Press the space bar to choose an entire window or Esc to cancel.",
+          )}
+        >
+          <SettingsRow
+            label={t("desktop.reading.screenShortcut", "Shortcut (optional)")}
+          >
+            <ShortcutField
+              keys={reading.screenShortcut}
+              onChange={(screenShortcut) => void edit({ screenShortcut })}
+              onClear={() => void edit({ screenShortcut: null })}
+            />
+          </SettingsRow>
+          <PermissionRow kind="screen" />
+        </SettingsSection>
+      )}
       <Voices
         voices={voices ?? []}
         chosen={reading.voices}

@@ -3,6 +3,8 @@
 
 use audie_user_text::UserText;
 
+pub mod picture;
+
 /// Reads the text selected in the app in focus.
 pub trait SelectionReader: Send {
     /// Leaves the clipboard as it was, whichever way it gets the text.
@@ -14,6 +16,31 @@ pub struct Selection {
     pub text: UserText,
     /// The process it came from, when the system says it.
     pub process: Option<u32>,
+}
+
+/// Reads what is written in a part of the screen.
+pub trait ScreenReader: Send {
+    /// The person chooses the part, for as long as it takes. `None` when they give up, which is also
+    /// what comes soon after `is_cancelled` says yes. `on_chosen` is called before the text is
+    /// looked for. The picture is gone when this returns, and nothing else sees it.
+    fn read(
+        &mut self,
+        is_cancelled: &dyn Fn() -> bool,
+        on_chosen: &dyn Fn(),
+    ) -> Result<Option<UserText>, PlatformError>;
+}
+
+/// For a system where this does not work yet.
+pub struct NoScreenReader;
+
+impl ScreenReader for NoScreenReader {
+    fn read(
+        &mut self,
+        _: &dyn Fn() -> bool,
+        _: &dyn Fn(),
+    ) -> Result<Option<UserText>, PlatformError> {
+        Err(PlatformError::Unsupported)
+    }
 }
 
 /// Puts text where the cursor is, in the app in focus.
@@ -48,6 +75,10 @@ pub struct Surroundings {
 pub trait Permissions: Send + Sync {
     fn accessibility(&self) -> Access;
     fn microphone(&self) -> Access;
+    /// Seeing what is on the screen.
+    fn screen(&self) -> Access {
+        Access::NotNeeded
+    }
     /// Shows the question of the system, the first time. It only works from something the person did.
     fn request(&self, permission: Permission);
     /// Opens the system's screen where the answer can be changed.
@@ -58,6 +89,7 @@ pub trait Permissions: Send + Sync {
 pub enum Permission {
     Accessibility,
     Microphone,
+    Screen,
 }
 
 /// The answer the system has now.
@@ -80,6 +112,11 @@ pub enum PlatformError {
     /// Also when the permission is limited and does not cover the app in focus.
     #[error("the system did not allow it")]
     NotAllowed,
+    /// Seeing what is on the screen has a permission of its own.
+    #[error("the system did not let the app see the screen")]
+    ScreenNotAllowed,
+    #[error("there is no text in the picture")]
+    NoText,
     /// A password field, which is never read.
     #[error("the field is protected")]
     Protected,
@@ -98,6 +135,8 @@ impl PlatformError {
         match self {
             Self::NothingSelected => "nothing_selected",
             Self::NotAllowed => "not_allowed",
+            Self::ScreenNotAllowed => "screen_not_allowed",
+            Self::NoText => "no_text_in_picture",
             Self::Protected => "protected_field",
             Self::TimedOut => "app_not_answering",
             Self::Unsupported => "unsupported",

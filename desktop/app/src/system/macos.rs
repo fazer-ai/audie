@@ -5,8 +5,10 @@ use audie_guide::{Kind, Request};
 use audie_inplace::{HighlightOptions, InPlaceHighlight};
 pub(crate) use audie_inplace_macos::{Highlight as Marks, capability};
 use audie_overlay::{BarWindow, PointerEvent};
-use audie_platform::{Permission, Permissions, PlatformError, SelectionReader, TextInserter};
-use audie_platform_macos::{MacPermissions, MacPlatform};
+use audie_platform::{
+    Permission, Permissions, PlatformError, ScreenReader, SelectionReader, TextInserter,
+};
+use audie_platform_macos::{MacPermissions, MacPlatform, MacScreenReader};
 use objc2::MainThreadMarker;
 use tauri::{AppHandle, Manager as _};
 
@@ -14,15 +16,27 @@ use crate::native_text::NativeText;
 use crate::state::AppState;
 use crate::{permissions, windows};
 
+/// Whether a part of the screen can be read.
+pub(crate) const READS_SCREEN: bool = true;
+
 pub(crate) struct System(MacPlatform);
 
 impl System {
     pub(crate) fn new(_: &AppHandle) -> Self {
+        // Who allowed it is who uses it.
+        if MacPermissions.screen() == audie_platform::Access::Full {
+            MacScreenReader::warm_up();
+        }
         Self(MacPlatform::new())
     }
 
     pub(crate) fn selection_reader(&self) -> Box<dyn SelectionReader> {
         Box::new(self.0.selection_reader())
+    }
+
+    #[allow(clippy::unused_self, reason = "the same call on every system")]
+    pub(crate) fn screen_reader(&self) -> Box<dyn ScreenReader> {
+        Box::new(MacScreenReader)
     }
 
     pub(crate) fn text_inserter(&self) -> Box<dyn TextInserter> {
@@ -92,6 +106,7 @@ fn request(app: AppHandle, permission: Permission) -> Request {
     Request {
         kind: match permission {
             Permission::Microphone => Kind::Microphone,
+            Permission::Screen => Kind::Screen,
             Permission::Accessibility if MacPermissions.is_by_app() => Kind::AccessibilityByApp,
             Permission::Accessibility => Kind::Accessibility,
         },
@@ -99,6 +114,7 @@ fn request(app: AppHandle, permission: Permission) -> Request {
         access: Box::new(move || match permission {
             Permission::Accessibility => MacPermissions.accessibility(),
             Permission::Microphone => MacPermissions.microphone(),
+            Permission::Screen => MacPermissions.screen(),
         }),
         on_given: Box::new(move |_| {
             permissions::refresh(&app);
