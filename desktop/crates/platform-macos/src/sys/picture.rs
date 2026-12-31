@@ -68,7 +68,11 @@ fn languages(
         let language = |tag: &str| tag.split('-').next().map(str::to_owned);
         let same = known
             .iter()
-            .find(|known| *known == tag)
+            .filter(|known| {
+                tag.strip_prefix(known.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+            })
+            .max_by_key(|known| known.len())
             .or_else(|| known.iter().find(|known| language(known) == language(tag)));
         if let Some(same) = same.filter(|same| !wanted.contains(&same.as_str())) {
             wanted.push(same);
