@@ -210,14 +210,24 @@ fn fold(text: &str) -> Vec<String> {
     tokens(text).into_iter().map(|t| t.key).collect()
 }
 
+/// What stands for a picture or an icon in a text.
+pub const PICTURE: char = '\u{fffc}';
+
 /// Whether the text the app returns for a range is the raw text recorded
 /// for it. Line breaks may come back as another separator (`\r`, U+2028),
-/// so whitespace compares as whitespace.
+/// so whitespace compares as whitespace. A picture is a character in what one
+/// source gives and nothing in another, so it does not count.
 pub fn same_text(app: &str, recorded: &str) -> bool {
     let squash = |s: &str| -> Vec<char> {
         let mut out = Vec::new();
         let mut space = false;
-        for c in s.chars() {
+        for c in s
+            .trim_matches(|c: char| c.is_whitespace() || c == PICTURE)
+            .chars()
+        {
+            if c == PICTURE {
+                continue;
+            }
             if c.is_whitespace() || c == '\u{2028}' || c == '\u{2029}' {
                 if !space {
                     out.push(' ');
@@ -230,7 +240,7 @@ pub fn same_text(app: &str, recorded: &str) -> bool {
         }
         out
     };
-    squash(app.trim()) == squash(recorded.trim())
+    squash(app) == squash(recorded)
 }
 
 #[cfg(test)]
@@ -387,6 +397,13 @@ mod tests {
         assert!(same_text("um\u{2028}dois", "um dois"));
         assert!(same_text("um\r\ndois", "um\ndois"));
         assert!(!same_text("um dois", "um tres"));
+    }
+
+    #[test]
+    fn same_text_ignores_the_pictures() {
+        assert!(same_text("um\n\u{fffc}dois", "um\ndois"));
+        assert!(same_text("um dois\n\u{fffc}", "um dois"));
+        assert!(!same_text("um\u{fffc}dois", "um dois"));
     }
 
     #[test]

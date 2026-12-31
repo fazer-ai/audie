@@ -5,6 +5,7 @@ use std::time::Duration;
 use audie_inplace::chromium::Family;
 use audie_inplace::space::{AxPoints, Rect};
 use audie_inplace::{TextSurface, WindowRef};
+use audie_timeline::Utf16Index;
 
 use super::fake::{APP, Fake, Node, WINDOW};
 use crate::host::Patience;
@@ -61,6 +62,29 @@ fn the_selection_of_a_page_is_found_above_the_focus() {
     let found = find(&fake, Some(42)).unwrap();
     assert_eq!(found.string(0..2).unwrap(), "Um");
     assert_eq!(found.bounds(0..2), Ok(Rect::new(60.0, 0.0, 20.0, 18.0)));
+}
+
+/// Safari and audie's own window: the selection goes over a button with an icon, or ends at it.
+#[test]
+fn an_icon_in_the_selection_does_not_move_the_words() {
+    for text in ["Um dois\n\u{fffc}tres", "Um dois tres\n\u{fffc}"] {
+        let page = format!("antes {text} depois");
+        let end = 6 + u32::try_from(text.chars().count()).unwrap();
+        let fake = Fake::new(vec![Node {
+            role: "AXWebArea",
+            text: page,
+            selected: Some(6..end),
+            ..Node::default()
+        }]);
+        let modes = Arc::new(Modes::new(fake.clone()));
+        // As accessibility gives it, and as a copy does.
+        for read in [text.to_owned(), text.replace('\u{fffc}', "")] {
+            let found = locate(&fake, &modes, Some(42), &read).unwrap();
+            assert_eq!(found.string(3..7).unwrap(), "dois");
+            let tres = Utf16Index::new(&read).to_u16(read.find("tres").unwrap());
+            assert_eq!(found.string(tres..tres + 4).unwrap(), "tres");
+        }
+    }
 }
 
 /// A page asked for the first time knows the text before it knows where the words are.

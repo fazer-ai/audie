@@ -41,7 +41,7 @@ mod surface;
 pub mod word_walk;
 
 pub use capability::Capability;
-pub use display_map::same_text;
+pub use display_map::{PICTURE, same_text};
 pub use host::{HighlightOptions, Highlighter, InPlaceHighlight, ReadingEvent, Upkeep};
 pub use panel::{Panel, PanelFrame};
 pub use plausible::Bounds;
