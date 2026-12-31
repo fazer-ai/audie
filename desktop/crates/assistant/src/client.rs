@@ -77,9 +77,18 @@ pub(crate) fn ask(
     }
 }
 
-/// The models the server says it has, in its order.
+/// Where to ask whether the key is good, for a server that lists its models to anyone.
+fn key_check(address: &Address) -> Option<&'static str> {
+    address.is_at("openrouter.ai").then_some("key")
+}
+
+/// The models the server says it has, in its order. Fails when the key is not good.
 pub fn models(service: &Service, cancel: &Cancel) -> Result<Vec<String>, AssistantError> {
     let deadline = Instant::now() + service.wait;
+    if let Some(path) = key_check(&service.address) {
+        let reply = send(service, service.address.join(path), None, deadline, cancel)?;
+        check(reply.status)?;
+    }
     let address = service.address.join("models");
     let reply = send(service, address, None, deadline, cancel)?;
     check(reply.status)?;

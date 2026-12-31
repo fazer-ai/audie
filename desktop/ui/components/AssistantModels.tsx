@@ -1,34 +1,35 @@
-import { RefreshCw } from "lucide-react";
+import { Check, LoaderCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/client/components/Button";
-import { Input } from "@/client/components/Input";
-import { Select } from "@/client/components/Select";
 import { SettingsRow } from "@/client/components/SettingsSection";
 import { type AppError, commands } from "@/desktop/bindings.gen";
 import { errorText, toAppError } from "@/desktop/lib/errors";
 import { canChat, serviceAt } from "@/desktop/lib/services";
-import { useDraft } from "@/desktop/lib/useDraft";
+import { ModelPicker } from "./ModelPicker";
 
-// A longer list than this is searched, not scrolled.
-const SHORT_LIST = 40;
+// Whether the service can be asked for its models. "typeOnly" is a server with no key saved, which may
+// not need one: nothing is asked, and the name can be typed.
+export type Asking = "wait" | "afterKey" | "typeOnly" | "yes";
 
-// The model of the dictations, which is the one of everything, and another one for the readings if the
-// person wants. The list is what the service answers. Before it can be asked, only the suggestions.
+// The model of the dictations and the one of the readings, which is the same until the person wants
+// another. The list is what the service answers, and its answer also says that the key works.
 export function AssistantModels({
   address,
-  canAsk,
+  asking,
   model,
   readingModel,
   onChange,
 }: {
   address: string;
-  canAsk: boolean;
+  asking: Asking;
   model: string;
   readingModel: string | null;
   onChange: (next: { model?: string; readingModel?: string | null }) => void;
 }) {
   const { t } = useTranslation();
+  const dictationId = useId();
+  const readingId = useId();
   const [listed, setListed] = useState<string[] | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const load = useCallback(async () => {
@@ -41,8 +42,8 @@ export function AssistantModels({
     }
   }, []);
   useEffect(() => {
-    if (canAsk) void load();
-  }, [canAsk, load]);
+    if (asking === "yes") void load();
+  }, [asking, load]);
   const suggestions: readonly string[] = serviceAt(address)?.suggested ?? [];
   const suggested = listed
     ? suggestions.filter((name) => listed.includes(name))
@@ -54,165 +55,83 @@ export function AssistantModels({
   const first = listed ? suggested[0] : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the list arrives
   useEffect(() => {
-    if (first && !model) onChange({ model: first });
+    if (!first || model) return;
+    onChange({ model: first });
   }, [first]);
+  const isLoading =
+    asking === "wait" || (asking === "yes" && !listed && !error);
+  const field = {
+    suggested,
+    others,
+    disabled: isLoading || asking === "afterKey",
+    waiting: isLoading ? (
+      <>
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-4 shrink-0 animate-spin"
+        />
+        <span className="truncate">
+          {t("desktop.assistant.loadingModels", "Finding models")}
+        </span>
+      </>
+    ) : asking === "afterKey" ? (
+      <span className="truncate">
+        {t("desktop.assistant.modelsAfterKey", "Save your key first")}
+      </span>
+    ) : undefined,
+  };
   return (
     <>
-      <ModelRow
-        label={t("desktop.assistant.model", "Model")}
-        description={
-          canAsk
-            ? t(
-                "desktop.assistant.modelHint",
-                "A small and fast one is enough, and the text comes out sooner.",
-              )
-            : t(
-                "desktop.assistant.modelsAfterKey",
-                "Save the key to see every model of your account.",
-              )
-        }
-        none={t("desktop.assistant.chooseModel", "Choose a model")}
-        value={model}
-        suggested={suggested}
-        others={others}
-        onChange={(model) => onChange({ model })}
+      <SettingsRow
+        stacked
+        labelId={dictationId}
+        label={t("desktop.assistant.dictationModel", "Dictation model")}
       >
-        {error && (
-          <div className="flex flex-col items-start gap-2">
-            <p role="alert" className="text-error text-sm">
-              {errorText(error)}
-            </p>
-            <Button variant="ghost" size="sm" onClick={() => void load()}>
-              <RefreshCw aria-hidden="true" />
-              {t("desktop.assistant.tryAgain", "Look for the models again")}
-            </Button>
-          </div>
-        )}
-      </ModelRow>
-      <ModelRow
-        label={t("desktop.assistant.readingModel", "Model for reading")}
-        description={t(
-          "desktop.assistant.readingModelHint",
-          "A dictation asks for a fast one. A reading can wait for a better one.",
-        )}
-        none={t("desktop.assistant.sameModel", "The same")}
-        value={readingModel ?? ""}
-        suggested={suggested}
-        others={others}
-        onChange={(name) => onChange({ readingModel: name || null })}
-      />
+        <ModelPicker
+          {...field}
+          aria-labelledby={dictationId}
+          none={t("desktop.assistant.chooseModel", "Choose a model")}
+          value={model}
+          onChange={(model) => {
+            onChange({ model });
+          }}
+        />
+        {/* It has its place before the service answers, so that nothing moves when it does. */}
+        <div
+          aria-live="polite"
+          className="mt-2 flex min-h-5 flex-wrap content-start items-center gap-x-3 gap-y-1 text-sm"
+        >
+          {listed && !error && (
+            <span className="text-success flex items-center gap-1.5">
+              <Check aria-hidden="true" className="size-4" />
+              {t("desktop.assistant.connected", "Service connected")}
+            </span>
+          )}
+          {error && (
+            <>
+              <span className="text-error">{errorText(error)}</span>
+              <Button variant="ghost" size="sm" onClick={() => void load()}>
+                <RefreshCw aria-hidden="true" />
+                {t("desktop.assistant.tryAgain", "Try again")}
+              </Button>
+            </>
+          )}
+        </div>
+      </SettingsRow>
+      <SettingsRow
+        stacked
+        labelId={readingId}
+        label={t("desktop.assistant.readingModel", "Reading model")}
+      >
+        <ModelPicker
+          {...field}
+          aria-labelledby={readingId}
+          none={t("desktop.assistant.sameModel", "Same model as Dictation")}
+          canChooseNone
+          value={readingModel ?? ""}
+          onChange={(name) => onChange({ readingModel: name || null })}
+        />
+      </SettingsRow>
     </>
-  );
-}
-
-function ModelRow({
-  label,
-  description,
-  none,
-  value,
-  suggested,
-  others,
-  onChange,
-  children,
-}: {
-  label: string;
-  description: string;
-  // What no model at all is called.
-  none: string;
-  value: string;
-  suggested: readonly string[];
-  others: string[];
-  onChange: (model: string) => void;
-  children?: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  const id = useId();
-  const [search, setSearch] = useState("");
-  const hasList = suggested.length + others.length > 0;
-  const [isTyping, setIsTyping] = useState(false);
-  const field = useDraft(value, (name) => onChange(name.trim()));
-  const wanted = search.trim().toLowerCase();
-  const found = others.filter((name) => name.toLowerCase().includes(wanted));
-  const isKnown = suggested.includes(value) || found.includes(value);
-  return (
-    <SettingsRow
-      stacked
-      label={<label htmlFor={id}>{label}</label>}
-      description={description}
-    >
-      <div className="flex flex-col items-start gap-2">
-        {hasList && !isTyping ? (
-          <div className="flex w-full flex-wrap gap-2">
-            {others.length > SHORT_LIST && (
-              <Input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t(
-                  "desktop.assistant.searchModel",
-                  "Filter the {{count}} models",
-                  { count: others.length },
-                )}
-                aria-label={t("desktop.assistant.search", "Filter: {{label}}", {
-                  label,
-                })}
-                containerClassName="min-w-40 flex-1"
-              />
-            )}
-            <div className="min-w-56 flex-1">
-              <Select
-                id={id}
-                value={value}
-                onChange={(event) => onChange(event.target.value)}
-              >
-                <option value="">{none}</option>
-                {value && !isKnown && <option value={value}>{value}</option>}
-                <Group
-                  label={t("desktop.assistant.suggested", "Suggested")}
-                  names={suggested}
-                />
-                <Group
-                  label={t("desktop.assistant.allModels", "All the others")}
-                  names={found}
-                />
-              </Select>
-            </div>
-          </div>
-        ) : (
-          <Input
-            id={id}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={none}
-            {...field}
-          />
-        )}
-        {children}
-        {hasList && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setIsTyping(!isTyping)}
-          >
-            {isTyping
-              ? t("desktop.assistant.pickModel", "Pick from the list")
-              : t("desktop.assistant.typeModel", "Type the name")}
-          </Button>
-        )}
-      </div>
-    </SettingsRow>
-  );
-}
-
-function Group({ label, names }: { label: string; names: readonly string[] }) {
-  if (names.length === 0) return null;
-  return (
-    <optgroup label={label}>
-      {names.map((name) => (
-        <option key={name} value={name}>
-          {name}
-        </option>
-      ))}
-    </optgroup>
   );
 }

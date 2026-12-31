@@ -6,18 +6,16 @@ import { FormField } from "@/client/components/FormField";
 import { Input } from "@/client/components/Input";
 import { SegmentedControl } from "@/client/components/SegmentedControl";
 import { SettingsSection } from "@/client/components/SettingsSection";
-import { Textarea } from "@/client/components/Textarea";
 import { useToast } from "@/client/components/Toast";
 import { commands, type FeedbackContext } from "@/desktop/bindings.gen";
+import { GrowingTextarea } from "@/desktop/components/GrowingTextarea";
 import { useBackend } from "@/desktop/lib/backend";
+import { EMAIL } from "@/desktop/lib/email";
 import { useFeedbackDraft } from "@/desktop/lib/feedbackDraft";
 import { useAction } from "@/desktop/lib/useAction";
 
 // As much as the hub takes.
 const LONGEST = 5000;
-// What the hub takes as an address.
-const EMAIL =
-  /^(?!\.)(?!.*\.\.)[a-z0-9_'+\-.]*[a-z0-9_+-]@([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/i;
 
 export function FeedbackScreen() {
   const { t, i18n } = useTranslation();
@@ -46,10 +44,10 @@ export function FeedbackScreen() {
       clear();
       showToast(
         outcome === "sent"
-          ? t("desktop.feedback.sent", "Sent. Thank you!")
+          ? t("desktop.feedback.sent", "Message sent.")
           : t(
               "desktop.feedback.waiting",
-              "It could not be sent now. audie keeps it and tries again by itself.",
+              "Couldn't send your message. audie saved it and will try again.",
             ),
         outcome === "sent" ? "success" : "info",
       );
@@ -63,7 +61,7 @@ export function FeedbackScreen() {
       className="flex flex-col gap-5"
     >
       <SegmentedControl
-        aria-label={t("desktop.feedback.kind", "Kind of feedback")}
+        aria-label={t("desktop.feedback.kind", "Problem or suggestion")}
         value={draft.kind}
         onChange={(kind) => edit({ kind })}
         options={[
@@ -82,11 +80,11 @@ export function FeedbackScreen() {
       <FormField
         label={
           isProblem
-            ? t("desktop.feedback.whatHappened", "What happened?")
-            : t("desktop.feedback.whatWouldHelp", "What would you like to see?")
+            ? t("desktop.feedback.whatHappened", "What went wrong?")
+            : t("desktop.feedback.whatWouldHelp", "What do you suggest?")
         }
       >
-        <Textarea
+        <GrowingTextarea
           rows={7}
           maxLength={LONGEST}
           value={draft.message}
@@ -95,21 +93,23 @@ export function FeedbackScreen() {
             isProblem
               ? t(
                   "desktop.feedback.problemHint",
-                  "What you were doing, in which app, and what went wrong.",
+                  "Tell us what you were doing, in which app and what went wrong.",
                 )
               : t(
                   "desktop.feedback.suggestionHint",
-                  "What you would like to do, and when it would help.",
+                  "Tell us what you'd like to do and when it would help.",
                 )
           }
         />
       </FormField>
       <FormField
-        label={t("desktop.feedback.email", "Your email (optional)")}
-        helperText={t("desktop.feedback.emailHint", "If you want an answer.")}
+        label={t("desktop.feedback.email", "Reply email (optional)")}
         error={
           isEmailWrong
-            ? t("desktop.feedback.emailWrong", "Check the email address.")
+            ? t(
+                "desktop.feedback.emailWrong",
+                "Invalid email. Check the address.",
+              )
             : null
         }
       >
@@ -127,7 +127,7 @@ export function FeedbackScreen() {
       <Along isProblem={isProblem} />
       <div>
         <Button type="submit" disabled={!draft.message.trim() || isRunning}>
-          {t("desktop.feedback.send", "Send to fazer.ai")}
+          {t("desktop.feedback.send", "Send")}
         </Button>
       </div>
     </form>
@@ -156,10 +156,10 @@ function Along({ isProblem }: { isProblem: boolean }) {
   });
   return (
     <SettingsSection
-      title={t("desktop.feedback.along", "Goes along with your message")}
+      title={t("desktop.feedback.along", "Technical details sent")}
       description={t(
         "desktop.feedback.alongHint",
-        "Nothing you read or dictate is sent.",
+        "Your Reading and Dictation texts aren't sent.",
       )}
     >
       <dl className="text-text-secondary grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 px-4 py-3 text-sm">
@@ -171,7 +171,7 @@ function Along({ isProblem }: { isProblem: boolean }) {
         <dd className="text-text-primary">{i18n.language}</dd>
         {isProblem && context.errors.length > 0 && (
           <>
-            <dt>{t("desktop.feedback.errors", "Latest errors")}</dt>
+            <dt>{t("desktop.feedback.errors", "Recent errors")}</dt>
             <dd>
               <ul className="flex flex-col gap-1">
                 {context.errors.map(({ code, at }, index) => (

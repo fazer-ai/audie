@@ -63,13 +63,16 @@ export function ShortcutField({
       info.platform === "macos"
         ? t(
             "desktop.shortcut.plain",
-            "Use it with at least one more key, such as Control or Option.",
+            "That key won't work alone. Try it with Control or Option.",
           )
         : t(
             "desktop.shortcut.plainCtrl",
-            "Use it with at least one more key, such as Ctrl or Alt.",
+            "That key won't work alone. Try it with Ctrl or Alt.",
           ),
-    repeated: t("desktop.shortcut.repeated", "The app already uses this one."),
+    repeated: t(
+      "desktop.shortcut.repeated",
+      "audie already uses this shortcut. Choose another.",
+    ),
   };
   const isRefused = keys !== null && status.refusedShortcuts.includes(keys);
   return (
@@ -77,7 +80,7 @@ export function ShortcutField({
       <div className="flex items-center gap-3">
         {isRecording ? (
           <span role="status" className="text-text-secondary text-sm">
-            {t("desktop.shortcut.recording", "Press the new shortcut")}
+            {t("desktop.shortcut.recording", "Press the new keys")}
           </span>
         ) : (
           keys && <Shortcut keys={keys} />
@@ -93,14 +96,14 @@ export function ShortcutField({
           {isRecording
             ? t("desktop.shortcut.cancel", "Cancel")
             : keys
-              ? t("desktop.shortcut.change", "Change")
-              : t("desktop.shortcut.choose", "Choose")}
+              ? t("desktop.shortcut.change", "Change shortcut")
+              : t("desktop.shortcut.choose", "Set shortcut")}
         </Button>
         {keys && onClear && !isRecording && (
           <Button
             variant="ghost"
             size="sm"
-            aria-label={t("desktop.shortcut.clear", "Take the shortcut away")}
+            aria-label={t("desktop.shortcut.clear", "Remove shortcut")}
             onClick={onClear}
           >
             <X aria-hidden="true" />
@@ -116,7 +119,7 @@ export function ShortcutField({
         <p role="alert" className="text-error text-xs">
           {t(
             "desktop.shortcut.refused",
-            "Another app is using this shortcut. Choose another one.",
+            "Another app uses this shortcut. Choose another.",
           )}
         </p>
       )}

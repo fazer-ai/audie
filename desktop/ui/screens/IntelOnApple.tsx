@@ -26,15 +26,12 @@ export function IntelOnApple({ onKeep }: { onKeep: () => void }) {
           <Cpu className="text-text-primary size-10" aria-hidden="true" />
           <div className="flex flex-col gap-2">
             <h1 className="text-text-primary text-2xl font-semibold text-balance">
-              {t(
-                "desktop.intelOnApple.title",
-                "This Mac needs another version of audie",
-              )}
+              {t("desktop.intelOnApple.title", "Wrong version for this Mac")}
             </h1>
             <p className="text-text-secondary text-sm text-balance">
               {t(
                 "desktop.intelOnApple.why",
-                "This is the version for Macs with an Intel processor, and this Mac has an Apple chip. Dictation does not work this way.",
+                "Your Mac has Apple silicon. Dictation won't work on it with the Intel version.",
               )}
             </p>
           </div>
@@ -43,16 +40,16 @@ export function IntelOnApple({ onKeep }: { onKeep: () => void }) {
               size="lg"
               onClick={() => void run(() => commands.intelChange())}
             >
-              {t("desktop.intelOnApple.change", "Download the right version")}
+              {t("desktop.intelOnApple.change", "Download correct version")}
             </Button>
             <Button variant="ghost" onClick={() => void run(keep)}>
-              {t("desktop.intelOnApple.keep", "Continue anyway")}
+              {t("desktop.intelOnApple.keep", "Keep this version")}
             </Button>
           </div>
           <p className="text-text-muted text-sm text-balance">
             {t(
               "desktop.intelOnApple.how",
-              "When you download it, audie closes so you can replace it in Applications.",
+              "Opening the file will quit audie. Replace the current version in Applications.",
             )}
           </p>
         </div>

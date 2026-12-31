@@ -2,9 +2,11 @@ import { X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/client/components/Button";
-import { type ProCard as Card, commands } from "@/desktop/bindings.gen";
+import { cn } from "@/client/lib/utils";
+import type { ProCard as Card } from "@/desktop/bindings.gen";
 import { useBackend } from "@/desktop/lib/backend";
-import { useAction } from "@/desktop/lib/useAction";
+import { ON_BANNER, ProBanner } from "./ProBanner";
+import { Waitlist } from "./Waitlist";
 
 const HOUR = 3_600_000;
 
@@ -33,43 +35,28 @@ export function useProCard(): boolean {
 export function ProCard() {
   const { t } = useTranslation();
   const { change } = useBackend();
-  const { run, isRunning } = useAction();
   const titleId = useId();
   const close = () => void change((s) => ({ ...s, proCard: "closed" }));
   return (
     <section
       aria-labelledby={titleId}
-      className="border-border bg-bg-secondary mb-2 flex flex-col gap-2 rounded-lg border p-3"
+      className="border-border bg-bg-secondary relative mb-2 overflow-hidden rounded-lg border"
     >
-      <div className="flex items-start gap-1">
-        <h2
-          id={titleId}
-          className="text-text-primary min-w-0 flex-1 text-sm font-medium"
-        >
-          {t("desktop.pro.title", "audie Pro is on its way")}
+      <ProBanner bars={6} className="h-16" />
+      <div className="flex flex-col gap-2 p-3">
+        <h2 id={titleId} className="text-text-primary text-sm font-medium">
+          {t("desktop.pro.title", "audie Pro coming soon")}
         </h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-mt-1 -mr-1.5 w-7 px-0"
-          aria-label={t("desktop.pro.close", "Close")}
-          onClick={close}
-        >
-          <X aria-hidden="true" />
-        </Button>
+        <Waitlist onJoined={close} />
       </div>
-      <p className="text-text-secondary text-xs">
-        {t("desktop.pro.hint", "Want to know when it’s out?")}
-      </p>
       <Button
-        variant="secondary"
+        variant="ghost"
         size="sm"
-        disabled={isRunning}
-        onClick={async () => {
-          if (await run(() => commands.pageOpen("waitlist"))) close();
-        }}
+        className={cn("absolute top-1 right-1 w-7 px-0", ON_BANNER)}
+        aria-label={t("desktop.pro.close", "Close")}
+        onClick={close}
       >
-        {t("desktop.pro.join", "Let me know")}
+        <X aria-hidden="true" />
       </Button>
     </section>
   );

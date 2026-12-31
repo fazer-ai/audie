@@ -10,7 +10,7 @@ use ureq::http::StatusCode;
 use ureq::tls::{RootCerts, TlsConfig};
 use uuid::Uuid;
 
-use crate::Submission;
+use crate::{SignUp, Submission};
 
 const WAIT: Duration = Duration::from_secs(20);
 /// What could not be sent for this long is given up.
@@ -85,14 +85,25 @@ impl Outbox {
     }
 
     pub fn send(&self, submission: &Submission) -> Result<Outcome, FeedbackError> {
-        let _sending = self.sending.lock().unwrap_or_else(PoisonError::into_inner);
         // The hub stores an id once, so sending again what it already has does no harm.
         let id = Uuid::new_v4().to_string();
         let mut body = serde_json::to_value(submission).map_err(io::Error::from)?;
         body["id"] = json!(id);
         body["app"] = json!("audie");
+        self.post(&id, &body)
+    }
+
+    /// The hub keeps an address once, so this one needs no id.
+    pub fn sign_up(&self, sign_up: &SignUp) -> Result<Outcome, FeedbackError> {
+        let mut body = serde_json::to_value(sign_up).map_err(io::Error::from)?;
+        body["product"] = json!("audie");
+        self.post(&Uuid::new_v4().to_string(), &body)
+    }
+
+    fn post(&self, id: &str, body: &Value) -> Result<Outcome, FeedbackError> {
+        let _sending = self.sending.lock().unwrap_or_else(PoisonError::into_inner);
         let file = self.folder.join(format!("{id}.json"));
-        write(&file, &body)?;
+        write(&file, body)?;
         match self.deliver(&file, &body.to_string()) {
             Answer::Taken => Ok(Outcome::Sent),
             Answer::Refused => Err(FeedbackError::Refused),

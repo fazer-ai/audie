@@ -1,11 +1,11 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/client/lib/utils";
-import type { BarPlace } from "@/desktop/bindings.gen";
+import type { BarPlace_Serialize as BarPlace } from "@/desktop/bindings.gen";
 
 type Shown = Exclude<BarPlace, "nowhere">;
 
-// A small screen, and the nine places the bar can be in it.
+// A small screen, and the eight places the bar can be in it.
 export function BarPicker({
   value,
   onChange,
@@ -39,14 +39,10 @@ export function BarPicker({
       at: "items-center justify-start",
     },
     {
-      place: "center",
-      label: t("desktop.bar.center", "Center"),
-      at: "items-center justify-center",
-    },
-    {
       place: "right",
       label: t("desktop.bar.right", "Right"),
-      at: "items-center justify-end",
+      // The middle has no place: the bar would be over what the person reads.
+      at: "col-start-3 items-center justify-end",
     },
     {
       place: "bottomLeft",

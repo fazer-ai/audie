@@ -35,21 +35,21 @@ const write = async (label: RegExp, value: string) =>
 
 test("a suggestion shows and takes no errors, and an address that is not one stays here", async () => {
   open();
-  await click("Send feedback");
+  await click("Feedback");
   await screen.findByText("speech_failed.engine_failed");
   fireEvent.click(screen.getByRole("radio", { name: "Suggestion" }));
   expect(screen.queryByText("speech_failed.engine_failed")).toBeNull();
   await screen.findByText("macOS 27.3 (aarch64)");
 
   const send = spyOn(commands, "feedbackSend");
-  await write(/What would you like to see/, "  Uma voz mais grave ");
-  await write(/Your email/, "ana@");
-  await click("Send to fazer.ai");
-  await screen.findByText("Check the email address.");
+  await write(/What do you suggest/, "  Uma voz mais grave ");
+  await write(/Reply email/, "ana@");
+  await click("Send");
+  await screen.findByText("Invalid email. Check the address.");
   expect(send).not.toHaveBeenCalled();
 
-  await write(/Your email/, "ana@example.com");
-  await click("Send to fazer.ai");
+  await write(/Reply email/, "ana@example.com");
+  await click("Send");
   await waitFor(() =>
     expect(send).toHaveBeenCalledWith({
       kind: "suggestion",
@@ -58,39 +58,39 @@ test("a suggestion shows and takes no errors, and an address that is not one sta
       locale: "en",
     }),
   );
-  await screen.findByText("Sent. Thank you!");
+  await screen.findByText("Message sent.");
   send.mockRestore();
 });
 
 test("a look at another section keeps what was written, and a failure keeps it too", async () => {
   open();
-  await click("Send feedback");
+  await click("Feedback");
   fireEvent.click(await screen.findByRole("radio", { name: "Suggestion" }));
-  await write(/What would you like to see/, "Ainda escrevendo");
+  await write(/What do you suggest/, "Ainda escrevendo");
   await click("Back");
-  await click("Send feedback");
+  await click("Feedback");
   const send = spyOn(commands, "feedbackSend").mockRejectedValue({
     code: "disk_failed",
     params: {},
   });
   await screen.findByDisplayValue("Ainda escrevendo");
-  await click("Send to fazer.ai");
-  await screen.findByText("Could not write to the disk.");
+  await click("Send");
+  await screen.findByText("Couldn't save to disk. Try again.");
   await screen.findByDisplayValue("Ainda escrevendo");
   // The screen for it is this one.
-  expect(screen.queryByRole("button", { name: "Report" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Report error" })).toBeNull();
   send.mockRestore();
 });
 
 test("an error of ours can be reported from its notice, as a problem", async () => {
   open({ code: "speech_failed", error: { code: "engine_failed", params: {} } });
-  await click("Report");
-  await screen.findByLabelText(/What happened/);
-  expect(screen.queryByRole("button", { name: "Report" })).toBeNull();
+  await click("Report error");
+  await screen.findByLabelText(/What went wrong/);
+  expect(screen.queryByRole("button", { name: "Report error" })).toBeNull();
 });
 
 test("what the person solves alone does not ask for a report", async () => {
   open({ code: "speech_failed", error: { code: "no_selection", params: {} } });
-  await screen.findByText("Could not read the text.");
-  expect(screen.queryByRole("button", { name: "Report" })).toBeNull();
+  await screen.findByText("Couldn't read the text aloud. Try again.");
+  expect(screen.queryByRole("button", { name: "Report error" })).toBeNull();
 });

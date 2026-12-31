@@ -29,7 +29,9 @@ export function GeneralScreen() {
   const keepId = useId();
   return (
     <>
-      <SettingsSection title={t("desktop.general.appearance", "Appearance")}>
+      <SettingsSection
+        title={t("desktop.general.appearance", "Appearance and language")}
+      >
         <SettingsRow
           labelId={themeId}
           label={t("desktop.general.theme", "Theme")}
@@ -41,7 +43,7 @@ export function GeneralScreen() {
             options={[
               {
                 value: "system",
-                label: t("desktop.general.themeSystem", "System"),
+                label: t("desktop.general.themeSystem", "System theme"),
                 icon: Monitor,
               },
               {
@@ -57,22 +59,20 @@ export function GeneralScreen() {
             ]}
           />
         </SettingsRow>
-        <SettingsRow
-          label={t("desktop.general.language", "Language of the app")}
-        >
+        <SettingsRow label={t("desktop.general.language", "App language")}>
           <LanguageMenu withSystem />
         </SettingsRow>
         <SwitchRow
-          label={t("desktop.general.bar", "Show a bar over the other apps")}
+          label={t("desktop.general.bar", "Show floating bar")}
           description={
             hasBar
               ? t(
                   "desktop.general.barHint",
-                  "It shows up while audie listens or reads.",
+                  "Shows what audie is reading or hearing.",
                 )
               : t(
                   "desktop.general.barNotHere",
-                  "This version of Ubuntu does not let audie show the bar yet. To know when it is listening, turn on the sound in Dictation.",
+                  "The bar does not work on this Ubuntu. Under Advanced, turn on sounds to hear when recording starts.",
                 )
           }
           checked={hasBar && settings.bar !== "nowhere"}
@@ -84,7 +84,7 @@ export function GeneralScreen() {
         {hasBar && settings.bar !== "nowhere" && (
           <SettingsRow
             labelId={barId}
-            label={t("desktop.general.barPlace", "Where the bar shows up")}
+            label={t("desktop.general.barPlace", "Position")}
           >
             <BarPicker
               aria-labelledby={barId}
@@ -95,19 +95,8 @@ export function GeneralScreen() {
         )}
       </SettingsSection>
       <SettingsSection title={t("desktop.general.startup", "Startup")}>
-        <LoginRow
-          description={t(
-            "desktop.general.launchAtLoginHint",
-            "The app starts in the tray, with no window.",
-          )}
-        />
-        <SettingsRow
-          label={t("desktop.general.steps", "First steps")}
-          description={t(
-            "desktop.general.stepsHint",
-            "Voices, permissions and a try of each shortcut, one at a time.",
-          )}
-        >
+        <LoginRow />
+        <SettingsRow label={t("desktop.general.steps", "First steps")}>
           <Button
             variant="secondary"
             onClick={() =>
@@ -117,7 +106,7 @@ export function GeneralScreen() {
               }))
             }
           >
-            {t("desktop.general.stepsAgain", "See again")}
+            {t("desktop.general.stepsAgain", "Review")}
           </Button>
         </SettingsRow>
       </SettingsSection>
@@ -125,12 +114,12 @@ export function GeneralScreen() {
         title={t("desktop.general.history", "History")}
         description={t(
           "desktop.general.historyHint",
-          "It stays on this computer. Favorites are never deleted by age.",
+          "Stays on this computer only.",
         )}
       >
         <SettingsRow
           labelId={readingsId}
-          label={t("desktop.general.keepReadings", "Keep what I read")}
+          label={t("desktop.general.keepReadings", "Save text read aloud")}
         >
           <Switch
             aria-labelledby={readingsId}
@@ -142,7 +131,7 @@ export function GeneralScreen() {
         </SettingsRow>
         <SettingsRow
           labelId={dictationsId}
-          label={t("desktop.general.keepDictations", "Keep what I dictate")}
+          label={t("desktop.general.keepDictations", "Save dictated text")}
         >
           <Switch
             aria-labelledby={dictationsId}
@@ -157,10 +146,10 @@ export function GeneralScreen() {
         </SettingsRow>
         <SettingsRow
           labelId={audioId}
-          label={t("desktop.general.keepAudio", "Keep the sound too")}
+          label={t("desktop.general.keepAudio", "Save audio")}
           description={t(
             "desktop.general.keepAudioHint",
-            "To listen again later. An hour takes about 45 MB on the disk.",
+            "About 45 MB per hour.",
           )}
         >
           <Switch
@@ -174,7 +163,7 @@ export function GeneralScreen() {
         <SettingsRow
           label={
             <label htmlFor={keepId}>
-              {t("desktop.general.keepFor", "Keep for")}
+              {t("desktop.general.keepFor", "Delete after")}
             </label>
           }
         >
@@ -200,7 +189,7 @@ export function GeneralScreen() {
                 {t("desktop.general.keepYear", "One year")}
               </option>
               <option value="forever">
-                {t("desktop.general.keepForever", "For good")}
+                {t("desktop.general.keepForever", "Never delete")}
               </option>
             </Select>
           </div>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-waitlist-join"
+description = "Enables the waitlist_join command without any pre-configured scope."
+commands.allow = ["waitlist_join"]
+
+[[permission]]
+identifier = "deny-waitlist-join"
+description = "Denies the waitlist_join command without any pre-configured scope."
+commands.deny = ["waitlist_join"]

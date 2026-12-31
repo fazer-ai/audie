@@ -149,20 +149,24 @@ test("an entry with no sound has nothing to play", async () => {
 test("what was heard shows only where the text is another one", async () => {
   const entry = await openHistory();
   expect(
-    screen.getAllByRole("button", { name: "See as it was heard" }),
+    screen.getAllByRole("button", { name: "Show original dictation" }),
   ).toHaveLength(1);
   fireEvent.click(
-    entry(3).getByRole("button", { name: "See as it was heard" }),
+    entry(3).getByRole("button", { name: "Show original dictation" }),
   );
   await entry(3).findByText(/hum no mesmo horário/);
-  fireEvent.click(entry(3).getByRole("button", { name: "See the final text" }));
+  fireEvent.click(entry(3).getByRole("button", { name: "Show typed text" }));
   await waitFor(() => expect(entry(3).queryByText(/hum no mesmo/)).toBeNull());
 });
 
 test("keeping the sound and for how long are changed apart", async () => {
   await open("General");
-  fireEvent.click(screen.getByRole("switch", { name: "Keep the sound too" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Keep for" }), {
+  fireEvent.click(
+    screen.getByRole("switch", {
+      name: "Save audio",
+    }),
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Delete after" }), {
     target: { value: "year" },
   });
   await waitFor(() =>

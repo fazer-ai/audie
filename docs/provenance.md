@@ -4,6 +4,7 @@ Every file ported from another project, with the commit it was read at. The lice
 
 | File here | From | Commit | Authors to credit |
 | --- | --- | --- | --- |
+| `desktop/ui/components/ModelPicker.tsx` | fazer-ai/meetings `src/client/components/ComboBox.tsx` (the search inside the list and the row that takes what was typed), written again as a combobox with a listbox | 7e48231f | none besides fazer.ai |
 | `desktop/crates/timeline/src/chunk.rs` | fazer-ai/audie `src-tauri/src/timeline/mod.rs` | 926af69 | FAZER.AI LTDA |
 | `desktop/crates/timeline/src/reading.rs` | fazer-ai/audie `src-tauri/src/timeline/mod.rs` | 926af69 | FAZER.AI LTDA |
 | `desktop/crates/timeline/src/history.rs` | fazer-ai/audie `src-tauri/src/timeline/mod.rs` | 926af69 | FAZER.AI LTDA |
@@ -100,4 +101,4 @@ Every file ported from another project, with the commit it was read at. The lice
 | `desktop/crates/inplace-windows/src/stacking.rs`, `src/orders.rs`, `src/sheet.rs`, `src/face.rs`, `src/sys/panel.rs`, `src/sys/canvas.rs`, `src/sys/letters.rs`, `src/sys/windows.rs` | our own prototype `windows-painel/probe/src/` (`panel.rs`, `win.rs`, `main.rs`), rewritten | not in git | FAZER.AI LTDA |
 | `desktop/crates/inplace-windows/src/lib.rs`, `src/highlight.rs`, `src/host.rs` | new, with the shape of `audie-inplace-macos` | | FAZER.AI LTDA |
 | `desktop/crates/guide/src/trail.rs`, `page.rs`, `place.rs`, `sys/` | fazer-ai/fazer-ai-tools `lib/permissao.swift` (the sizes of the windows of the settings, the steps and the place beside them), written again in Rust, with the way of the whole Mac added | 8554a334 | none besides fazer.ai |
-| `desktop/crates/assistant/src/faithful.rs`, `src/reading.txt` | fazer-ai/audie `src-tauri/src/preprocess/pipeline.rs` and `src-tauri/src/preprocess/llm.rs`, rewritten | 926af69 | FAZER.AI LTDA |
+| `desktop/crates/assistant/src/faithful.rs`, `src/reading.txt`, `src/reading_pt.txt` | fazer-ai/audie `src-tauri/src/preprocess/pipeline.rs` and `src-tauri/src/preprocess/llm.rs`, rewritten | 926af69 | FAZER.AI LTDA |

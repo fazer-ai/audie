@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/client/components/Button";
 import { SettingsRow } from "@/client/components/SettingsSection";
@@ -7,7 +7,7 @@ import { commands } from "@/desktop/bindings.gen";
 import { useBackend } from "@/desktop/lib/backend";
 import { useAction } from "@/desktop/lib/useAction";
 
-export function LoginRow({ description }: { description: ReactNode }) {
+export function LoginRow() {
   const { t } = useTranslation();
   const { settings, change } = useBackend();
   const { run } = useAction();
@@ -26,14 +26,14 @@ export function LoginRow({ description }: { description: ReactNode }) {
   return (
     <SettingsRow
       labelId={id}
-      label={t("desktop.general.launchAtLogin", "Open at login")}
+      label={t("desktop.general.launchAtLogin", "Open at startup")}
       description={
         isBlocked
           ? t(
               "desktop.general.launchAtLoginBlocked",
-              "It is turned off in the settings of Windows. Only there can you turn it on again.",
+              "This option is off in Windows settings. Turn it back on there.",
             )
-          : description
+          : undefined
       }
     >
       {isBlocked ? (
@@ -41,7 +41,7 @@ export function LoginRow({ description }: { description: ReactNode }) {
           variant="secondary"
           onClick={() => void run(() => commands.pageOpen("startup"))}
         >
-          {t("desktop.general.launchAtLoginSettings", "Open settings")}
+          {t("desktop.general.launchAtLoginSettings", "Open Windows settings")}
         </Button>
       ) : (
         <Switch

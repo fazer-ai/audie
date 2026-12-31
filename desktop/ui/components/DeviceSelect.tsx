@@ -30,11 +30,11 @@ export function DeviceSelect({
           onChange={(event) => onChange(event.target.value || null)}
         >
           <option value="">
-            {t("desktop.devices.system", "Same as the system")}
+            {t("desktop.devices.system", "System default")}
           </option>
           {isMissing && (
             <option value={value}>
-              {t("desktop.devices.missing", "Not connected now")}
+              {t("desktop.devices.missing", "Selected but disconnected")}
             </option>
           )}
           {devices.map((device) => (

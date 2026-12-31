@@ -66,7 +66,7 @@ async function open() {
 async function openHistory() {
   const sections = await open();
   fireEvent.click(within(sections).getByRole("button", { name: "History" }));
-  return screen.findByRole("region", { name: "Files" });
+  return screen.findByRole("region", { name: "Transcribe audio and video" });
 }
 
 const show = (next: FileJob[]) =>
@@ -93,24 +93,24 @@ test("each file shows where it is, and can leave the list by its name", async ()
   ]);
   const rows = await panel.findAllByRole("listitem");
   expect(within(rows[0] as HTMLElement).getByRole("alert").textContent).toBe(
-    "ata.pdf: audie cannot open this kind of file.",
+    "ata.pdf: Unsupported file format. Choose another format.",
   );
   const bar = within(rows[1] as HTMLElement).getByRole("progressbar");
   expect(bar.getAttribute("value")).toBe("42");
   within(rows[1] as HTMLElement).getByText("42%");
-  within(rows[2] as HTMLElement).getByText("Waiting");
+  within(rows[2] as HTMLElement).getByText("Queued");
   const closing = within(rows[0] as HTMLElement).getByRole("button", {
-    name: "Close the message about ata.pdf",
+    name: "Close message: ata.pdf",
   });
   closing.focus();
   fireEvent.click(closing);
   // It keeps the focus only while it can be pressed.
-  const pick = panel.getByRole("button", { name: "Transcribe a file" });
+  const pick = panel.getByRole("button", { name: "Choose file" });
   expect((pick as HTMLButtonElement).disabled).toBeFalse();
   // Two of the same name are still two.
   fireEvent.click(
     within(rows[2] as HTMLElement).getByRole("button", {
-      name: "Cancel aula.mp4",
+      name: "Cancel transcription: aula.mp4",
     }),
   );
   expect(asked("files_cancel")).toEqual([{ id: 1 }, { id: 3 }]);
@@ -122,16 +122,16 @@ test("a file that has just started has no percent yet", async () => {
   await show([
     { id: 1, name: "nota.ogg", state: { kind: "working", percent: 0 } },
   ]);
-  await panel.findByText("Transcribing…");
+  await panel.findByText("Transcribing");
   expect(panel.getByRole("progressbar").hasAttribute("value")).toBeFalse();
 });
 
 test("the button says why when there is no model", async () => {
   refusal = { code: "model_missing" };
   const panel = within(await openHistory());
-  fireEvent.click(panel.getByRole("button", { name: "Transcribe a file" }));
+  fireEvent.click(panel.getByRole("button", { name: "Choose file" }));
   await screen.findByText(
-    "The model is not on this computer. Download it in the settings.",
+    "The voice or speech recognition is missing. Download it in settings.",
   );
 });
 
@@ -140,24 +140,26 @@ test("files dropped on another screen go to the history", async () => {
   await act(() =>
     tauriEvents.dragEnter.emit({ paths: ["/tmp/a.mp3"], position }),
   );
-  screen.getByText("Drop to turn into text");
+  screen.getByText("Drop here to transcribe");
   await act(() =>
     tauriEvents.dragDrop.emit({
       paths: ["/tmp/a.mp3", "/tmp/b.mov"],
       position,
     }),
   );
-  await screen.findByRole("region", { name: "Files" });
-  expect(screen.queryByText("Drop to turn into text")).toBeNull();
+  await screen.findByRole("region", { name: "Transcribe audio and video" });
+  expect(screen.queryByText("Drop here to transcribe")).toBeNull();
   expect(asked("files_add")).toEqual([{ paths: ["/tmp/a.mp3", "/tmp/b.mov"] }]);
 });
 
 test("a text that is dragged is not a file", async () => {
   await open();
   await act(() => tauriEvents.dragEnter.emit({ paths: [], position }));
-  expect(screen.queryByText("Drop to turn into text")).toBeNull();
+  expect(screen.queryByText("Drop here to transcribe")).toBeNull();
   await act(() => tauriEvents.dragDrop.emit({ paths: [], position }));
-  expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+  expect(
+    screen.queryByRole("region", { name: "Transcribe audio and video" }),
+  ).toBeNull();
   expect(asked("files_add")).toEqual([]);
 });
 
@@ -165,5 +167,5 @@ test("an entry of a file has its name", async () => {
   await openHistory();
   const name = await screen.findByText("Reunião de quinta.m4a");
   const entry = within(name.closest("li") as HTMLElement);
-  await waitFor(() => entry.getByLabelText("File"));
+  await waitFor(() => entry.getByLabelText("Transcribed file"));
 });

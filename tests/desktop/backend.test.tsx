@@ -101,6 +101,6 @@ test("a save that fails says so and keeps the value on screen", async () => {
   });
   await open();
   await act(speed(300));
-  expect(await screen.findByText(/Could not save the settings/)).toBeDefined();
+  expect(await screen.findByText(/Couldn't save settings/)).toBeDefined();
   expect(backend.settings.reading.speed).toBe(100);
 });

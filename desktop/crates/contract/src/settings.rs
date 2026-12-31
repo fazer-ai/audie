@@ -115,10 +115,11 @@ pub enum BarPlace {
     Top,
     TopRight,
     Left,
-    Center,
     Right,
     BottomLeft,
+    /// The middle of the screen was a place too, over what the person reads.
     #[default]
+    #[serde(alias = "center")]
     Bottom,
     BottomRight,
     Nowhere,
@@ -382,7 +383,7 @@ pub enum Fillers {
 pub struct Tidy {
     /// In every dictation. Otherwise only in the ones made with `shortcut`.
     pub always: bool,
-    /// Dictates and tidies.
+    /// Dictates and tidies. It is only taken from the system once a service is set up.
     pub shortcut: Option<String>,
     /// What to do, by the id of one of the app's prompts or of `prompts`.
     pub prompt: String,
@@ -394,7 +395,7 @@ impl Default for Tidy {
     fn default() -> Self {
         Self {
             always: false,
-            shortcut: None,
+            shortcut: Some(default_shortcut("option+shift+space", "ctrl+shift+space")),
             prompt: "clean".to_owned(),
             prompts: Vec::new(),
         }
@@ -527,6 +528,18 @@ mod tests {
             settings.dictation.shortcut,
             DictationSettings::default().shortcut
         );
+    }
+
+    #[test]
+    fn a_bar_in_the_middle_goes_to_the_bottom() {
+        let settings: Result<Settings, _> = serde_json::from_str(r#"{"bar":"center"}"#);
+        assert!(matches!(
+            settings,
+            Ok(Settings {
+                bar: BarPlace::Bottom,
+                ..
+            })
+        ));
     }
 
     #[test]

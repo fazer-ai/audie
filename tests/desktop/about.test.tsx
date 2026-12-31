@@ -12,14 +12,14 @@ interface Internals {
   invoke: (command: string, ...rest: unknown[]) => Promise<unknown>;
 }
 
-test("the line about audie Pro opens the page of the waitlist", async () => {
+test("the line about audie Pro signs the address up right there", async () => {
   installMock();
   const internals = (window as unknown as { __TAURI_INTERNALS__: Internals })
     .__TAURI_INTERNALS__;
-  const pages: unknown[] = [];
+  const sent: unknown[] = [];
   const { invoke } = internals;
   internals.invoke = (command, ...rest) => {
-    if (command === "page_open") pages.push(rest[0]);
+    if (command === "waitlist_join") sent.push(rest[0]);
     return invoke(command, ...rest);
   };
   render(
@@ -37,10 +37,10 @@ test("the line about audie Pro opens the page of the waitlist", async () => {
   );
   const sections = await screen.findByRole("navigation", { name: "Sections" });
   fireEvent.click(within(sections).getByText("About"));
-  const hint = await screen.findByText(/The audie you use today stays free/);
-  // The nearest box around the line that has a button is the line itself.
-  let line = hint.parentElement;
-  while (line && !within(line).queryByRole("button")) line = line.parentElement;
-  fireEvent.click(within(line as HTMLElement).getByRole("button"));
-  expect(pages).toEqual([{ page: "waitlist" }]);
+  fireEvent.click(await screen.findByRole("button", { name: "Notify me" }));
+  const email = await screen.findByLabelText("Your email");
+  fireEvent.change(email, { target: { value: "ana@example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Notify me" }));
+  await screen.findByText("Done. We'll email you when Pro is out.");
+  expect(sent).toEqual([{ email: "ana@example.com", locale: "en" }]);
 });

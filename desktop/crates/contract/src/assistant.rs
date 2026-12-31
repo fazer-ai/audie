@@ -15,6 +15,8 @@ pub enum AssistantUse {
 #[serde(rename_all = "camelCase")]
 pub struct AssistantTexts {
     pub reading: String,
+    /// `reading` in every language of the app. One of these that was saved is not the person's.
+    pub every_reading: Vec<String>,
     pub dictation: Vec<Preset>,
 }
 
@@ -27,13 +29,16 @@ pub struct Preset {
     pub instructions: String,
 }
 
-/// Whether there is a key for the address in the settings. The key itself never gets to the window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The key for the address in the settings. The key itself never gets to the window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
-#[serde(rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AssistantKey {
     Missing,
-    Saved,
+    /// `end` is the last characters, to tell which one it is. None when it is too short for that.
+    Saved {
+        end: Option<String>,
+    },
     /// The keychain of the system is locked, or is not there.
     Unavailable,
 }

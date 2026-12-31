@@ -37,51 +37,202 @@ const goTo = async (name: string) =>
 const press = async (name: string) =>
   fireEvent.click(await screen.findByRole("button", { name }));
 
-test("what needs the AI leads to it, and can be tried once it is set up", async () => {
-  open();
-  fireEvent.click(
-    await screen.findByRole("switch", { name: "Prepare the text with AI" }),
-  );
-  await press("Set up the AI");
+const text = (id: string | RegExp) => screen.findByText(id);
+const field = (name: string) =>
+  screen.findByRole("button", { name: new RegExp(`^${name}`) });
+const FOR_DICTATION = "Dictation model";
+
+async function connect(key = "sk-test") {
+  await goTo("Advanced");
   fireEvent.click(await screen.findByRole("radio", { name: "OpenAI" }));
-  const key = await screen.findByLabelText("Key");
-  fireEvent.change(key, { target: { value: "sk-test" } });
-  await press("Save");
-  // The key is never shown again.
-  await screen.findByText("Kept in the keychain of the system.");
-  expect(screen.queryByDisplayValue("sk-test")).toBeNull();
-  // The first suggestion the account has is chosen, and only what can answer is offered.
-  const model = await screen.findByLabelText<HTMLSelectElement>("Model");
-  await waitFor(() => expect(model.value).toBe("gpt-6-luna"));
-  within(model).getByRole("option", { name: "gpt-5.4-mini" });
-  expect(within(model).queryByRole("option", { name: "whisper-1" })).toBeNull();
-  await goTo("Reading");
-  await screen.findByRole("button", { name: "See how it comes out" });
-  expect(screen.queryByRole("button", { name: "Set up the AI" })).toBeNull();
+  fireEvent.change(await screen.findByLabelText("Service key"), {
+    target: { value: key },
+  });
+  await press("Save key");
+}
+
+test("what needs the AI says what is missing, and can be tried once a service is connected", async () => {
+  open();
+  await goTo("Advanced");
+  fireEvent.click(
+    await screen.findByRole("switch", {
+      name: "Improve before reading",
+    }),
+  );
+  const missing = /^Connect a service/;
+  await text(missing);
+  expect(screen.queryByRole("button", { name: "Test" })).toBeNull();
+  await connect();
+  await text("Service connected");
+  expect(screen.queryByText(missing)).toBeNull();
+  // Reading comes first, and dictation has a test of its own because of its shortcut.
+  const [test] = await screen.findAllByRole("button", { name: "Test" });
+  fireEvent.click(test as HTMLElement);
+  const [after] = await screen.findAllByRole("region", { name: "Result" });
+  await within(after as HTMLElement).findByText(/setenta vírgula um por cento/);
+  // The ones of the pronunciations have only an icon.
+  await text("Listen");
+});
+
+test("a saved key stays in its place, hidden, until another one replaces it", async () => {
+  open();
+  await connect();
+  const label = "Service key";
+  await screen.findByRole("button", { name: "Change key" });
+  const saved = await screen.findByLabelText<HTMLInputElement>(label);
+  expect(saved.readOnly).toBe(true);
+  expect(saved.value).toMatch(/^•+x7Qa$/);
+  await press("Change key");
+  const typed = await screen.findByLabelText<HTMLInputElement>(label);
+  expect(typed.value).toBe("");
+  await press("Cancel");
+  await press("Delete key");
+  await screen.findByRole("button", { name: "Save key" });
+  expect((await field(FOR_DICTATION)).textContent).toContain(
+    "Save your key first",
+  );
+});
+
+test("the models load in their place, and audie picks one", async () => {
+  open();
+  await connect();
+  await waitFor(async () =>
+    expect((await field(FOR_DICTATION)).textContent).toContain(
+      "Finding models",
+    ),
+  );
+  await text("Service connected");
+  expect((await field(FOR_DICTATION)).textContent).toBe("gpt-6-luna");
+  fireEvent.click(await field(FOR_DICTATION));
+  fireEvent.click(await screen.findByRole("option", { name: "gpt-5.4-mini" }));
+  await waitFor(async () =>
+    expect((await field(FOR_DICTATION)).textContent).toBe("gpt-5.4-mini"),
+  );
+});
+
+test("a key the service refuses says so and can be tried again", async () => {
+  open();
+  await connect("wrong");
+  await text(/rejected your key/);
+  expect(screen.queryByText("Service connected")).toBeNull();
+  await press("Try again");
+  await text(/rejected your key/);
+  // Another key in the place of that one asks for the models again.
+  await press("Change key");
+  fireEvent.change(await screen.findByLabelText("Service key"), {
+    target: { value: "sk-test" },
+  });
+  await press("Save key");
+  await text("Service connected");
+});
+
+test("a model is found by its name, by the keyboard, and one off the list can be typed", async () => {
+  open();
+  await connect();
+  await text("Service connected");
+  fireEvent.keyDown(await field(FOR_DICTATION), { key: "ArrowDown" });
+  const search = await screen.findByRole("combobox", {
+    name: "Search by name",
+  });
+  // Only what can answer is offered.
+  expect(screen.queryByRole("option", { name: "whisper-1" })).toBeNull();
+  const active = () =>
+    document.getElementById(search.getAttribute("aria-activedescendant") ?? "")
+      ?.textContent;
+  expect(active()).toBe("gpt-6-luna");
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  const next = active();
+  expect(next).not.toBe("gpt-6-luna");
+  fireEvent.keyDown(search, { key: "Enter" });
+  await waitFor(async () =>
+    expect((await field(FOR_DICTATION)).textContent).toBe(next as string),
+  );
+  fireEvent.click(await field(FOR_DICTATION));
+  const again = await screen.findByRole("combobox", {
+    name: "Search by name",
+  });
+  fireEvent.change(again, { target: { value: "my-own" } });
+  await text("No model with that name");
+  fireEvent.keyDown(again, { key: "Enter" });
+  await waitFor(async () =>
+    expect((await field(FOR_DICTATION)).textContent).toBe("my-own"),
+  );
 });
 
 test("a prompt being written is kept by the click that leaves it", async () => {
   open();
-  await goTo("Dictation");
+  await goTo("Advanced");
   fireEvent.click(
-    await screen.findByRole("switch", { name: "In every dictation" }),
+    await screen.findByRole("switch", { name: "Improve before typing" }),
   );
-  await press("New");
-  await screen.findByLabelText("Name of the prompt");
+  await press("New instruction");
+  await screen.findByLabelText("Name");
   fireEvent.change(await screen.findByLabelText("Instructions"), {
     target: { value: "Answer in verse." },
   });
   // Leaving the field saves, and so does the switch, in the same moment.
   fireEvent.blur(screen.getByLabelText("Instructions"));
-  fireEvent.click(screen.getByRole("switch", { name: "In every dictation" }));
+  fireEvent.click(
+    screen.getByRole("switch", { name: "Improve before typing" }),
+  );
   await goTo("Reading");
-  await goTo("Dictation");
+  await goTo("Advanced");
   const always = await screen.findByRole("switch", {
-    name: "In every dictation",
+    name: "Improve before typing",
   });
   expect(always.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(always);
   await screen.findByDisplayValue("Answer in verse.");
-  await press("Delete this prompt");
-  await screen.findByDisplayValue("Fix the spelling and the punctuation.");
+  await press("Delete");
+  const ofTheApp = "Fix the spelling and the punctuation.";
+  // One of the app is edited in its own place, and can come back.
+  const field = await screen.findByDisplayValue(ofTheApp);
+  fireEvent.change(field, { target: { value: "Fix it all." } });
+  fireEvent.blur(field);
+  await press("Restore default");
+  await screen.findByDisplayValue(ofTheApp);
+  expect(screen.queryByRole("button", { name: "Restore default" })).toBeNull();
+  expect(
+    screen.queryByRole("option", { name: "Untitled instruction" }),
+  ).toBeNull();
+});
+
+test("the instructions of audie follow the language of the app, and the person's own stay", async () => {
+  const english = "Rewrite the text the way a person would read it aloud.";
+  const portuguese = "Reescreva o texto como uma pessoa leria em voz alta.";
+  const write = async (now: string, next: string) => {
+    const field = await screen.findByDisplayValue(now);
+    fireEvent.change(field, { target: { value: next } });
+    fireEvent.blur(field);
+  };
+  const speak = async (general: string, menu: RegExp, language: string) => {
+    await goTo(general);
+    fireEvent.keyDown(await screen.findByRole("button", { name: menu }), {
+      key: "Enter",
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitemradio", { name: language }),
+    );
+  };
+  open();
+  await goTo("Advanced");
+  fireEvent.click(
+    await screen.findByRole("switch", {
+      name: "Improve before reading",
+    }),
+  );
+  await write(english, "Read slowly.");
+  await screen.findByRole("button", {
+    name: "Restore default",
+  });
+  // The one of the other language is of the app too, and does not count as the person's.
+  await write("Read slowly.", portuguese);
+  await screen.findByDisplayValue(english);
+  expect(screen.queryByRole("button", { name: "Restore default" })).toBeNull();
+  await speak("General", /^App language/, "Português");
+  await goTo("Avançado");
+  await write(portuguese, "Leia devagar.");
+  await speak("Geral", /^Idioma do app/, "English");
+  await goTo("Advanced");
+  await screen.findByDisplayValue("Leia devagar.");
 });

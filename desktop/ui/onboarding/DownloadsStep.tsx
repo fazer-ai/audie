@@ -32,11 +32,7 @@ export function DownloadsStep({ steps }: { steps: Steps }) {
   return (
     <Page
       steps={{ ...steps, onNext: () => void start() }}
-      title={t("desktop.onboarding.downloads", "Voice and speech model")}
-      description={t(
-        "desktop.onboarding.downloadsHint",
-        "They run on this computer, also without the internet. You can go on to the next steps while they download.",
-      )}
+      title={t("desktop.onboarding.downloads", "Download what you need")}
       next={
         missing.length > 0
           ? t("desktop.onboarding.downloadAndGo", "Download and continue")
@@ -45,18 +41,18 @@ export function DownloadsStep({ steps }: { steps: Steps }) {
     >
       {(voice || speech) && (
         <SettingsSection
-          title={t("desktop.onboarding.toDownload", "To download")}
+          title={t("desktop.onboarding.toDownload", "Files to download")}
         >
           {voice && (
             <ModelRow
               model={voice}
-              title={t("desktop.onboarding.voice", "To listen")}
+              title={t("desktop.onboarding.voice", "Voice")}
             />
           )}
           {speech && (
             <ModelRow
               model={speech}
-              title={t("desktop.onboarding.speech", "To dictate")}
+              title={t("desktop.onboarding.speech", "Speech recognition")}
             />
           )}
         </SettingsSection>

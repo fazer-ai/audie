@@ -50,7 +50,7 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
   );
   const sample = t(
     "desktop.onboarding.sample",
-    "The kitchen clock stopped at a quarter past three, and nobody noticed. Only late in the afternoon, when the coffee had gone cold, did someone ask why the day was taking so long.",
+    "Hi, I'm the voice of audie. I can read any text you select out loud. Just select the text and press the shortcut.",
   );
   // The first reading should not wait for the voice to load, and one that arrives now is the one that
   // reads. If it cannot load, the reading says why.
@@ -61,29 +61,20 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
   return (
     <Page
       steps={steps}
-      title={t("desktop.onboarding.tryReading", "Listen to a text")}
-      description={t(
-        "desktop.onboarding.tryReadingHint",
-        "It is the same in any app: a page, an email, a document.",
-      )}
-      hint={
-        isDone
-          ? undefined
-          : t("desktop.onboarding.tryOptional", "You can also try it later")
-      }
+      title={t("desktop.onboarding.tryReading", "Try reading aloud")}
     >
       <Instructions
         isDone={isDone}
         success={t(
           "desktop.onboarding.readingWorked",
-          "That's it. Press the shortcut again to stop.",
+          "It worked. Press the same shortcut to stop.",
         )}
         steps={[
           {
             key: "select",
             content: t(
               "desktop.onboarding.select",
-              "Click the text to select it",
+              "Click the sample to select the text.",
             ),
           },
           {
@@ -98,7 +89,9 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
         ]}
       />
       <p className={cn(TEXT_BOX, "cursor-text select-all")}>{sample}</p>
-      <SettingsSection title={t("desktop.onboarding.adjust", "Make it yours")}>
+      <SettingsSection
+        title={t("desktop.onboarding.adjust", "You can change this later")}
+      >
         {model && (
           <ModelRow
             model={model}
@@ -141,7 +134,7 @@ export function TryReadingStep({ steps }: { steps: Steps }) {
             }
           />
         </SettingsRow>
-        <SettingsRow label={t("desktop.onboarding.shortcut", "Your shortcut")}>
+        <SettingsRow label={t("desktop.onboarding.shortcut", "Shortcut")}>
           <ShortcutField
             keys={reading.shortcut}
             onChange={(shortcut) =>
