@@ -177,6 +177,25 @@ pub(super) const CASES: &[(&str, &str)] = &[
         "O prazo termina em cinco de março de dois mil e vinte e sete, e a entrega deve ocorrer entre dez e vinte de março.",
     ),
     ("01/01/2000", "primeiro de janeiro de dois mil"),
+    // Without the year.
+    (
+        "A reunião é dia 10/05 às 15h.",
+        "A reunião é dia dez de maio às quinze horas.",
+    ),
+    (
+        "De 28/02 a 01/03, ou dia 1/5.",
+        "De vinte e oito de fevereiro a primeiro de março, ou dia primeiro de maio.",
+    ),
+    ("Entrega em 10/12.", "Entrega em dez de dezembro."),
+    ("29/02", "vinte e nove de fevereiro"),
+    // Not dates.
+    ("31/02", "trinta e um/zero dois"),
+    ("Proporção 10/20/80", "Proporção dez/vinte/oitenta"),
+    ("Regra 50/30/20", "Regra cinquenta/trinta/vinte"),
+    ("Nota 7/10", "Nota sete/dez"),
+    ("Parcela 03/12", "Parcela zero três/doze"),
+    ("Em 3/4 dos casos", "Em três/quatro dos casos"),
+    ("Em 10/12 dos casos", "Em dez/doze dos casos"),
     ("12 ago 2026", "doze de agosto de dois mil e vinte e seis"),
     (
         "12 de ago. de 2026",
