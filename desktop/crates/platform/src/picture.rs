@@ -159,13 +159,18 @@ fn is_pronoun(text: &str, word: &str) -> bool {
         .next()
         .unwrap_or_default();
     let ends = |letters: &[char]| start.ends_with(letters);
+    // A noun with an accent before its last syllable: "análi-se", "hipóte-se".
+    let is_noun = start.contains(['á', 'â', 'é', 'ê', 'í', 'ó', 'ô', 'ú']);
     match word {
-        "a" | "as" | "o" | "os" | "lhe" | "lhes" | "vos" => true,
+        "a" | "as" | "o" | "os" => true,
+        "lhe" | "lhes" => ends(&['e', 'm', 'r', 'u']),
         "la" | "las" | "lo" | "los" => ends(&['á', 'ê', 'ô', 'í']),
         "na" | "nas" | "no" | "nos" => ends(&['m']),
         "me" | "se" | "te" => {
             start.chars().count() >= 4
-                && ends(&['a', 'e', 'i', 'o', 'u', 'á', 'é', 'ê', 'ó', 'm', 'r'])
+                && !is_noun
+                && !start.ends_with("or")
+                && ends(&['a', 'e', 'u', 'm', 'r'])
         }
         _ => false,
     }
@@ -201,6 +206,11 @@ mod tests {
         for (first, second, whole) in [
             ("sema-", "na passada", "semana passada"),
             ("clas-", "se média", "classe média"),
+            ("deta-", "lhe final", "detalhe final"),
+            ("confor-", "me a lei", "conforme a lei"),
+            ("análi-", "se de solo", "análise de solo"),
+            ("arqui-", "vos novos", "arquivos novos"),
+            ("vou dizer-", "lhe hoje", "vou dizer-lhe hoje"),
             ("esco-", "la nova", "escola nova"),
             ("isso torna-", "se claro", "isso torna-se claro"),
             ("vou fazê-", "lo hoje", "vou fazê-lo hoje"),
