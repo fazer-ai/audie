@@ -238,6 +238,22 @@ pub(super) const CASES: &[(&str, &str)] = &[
         "Em vinte e cinco de dezembro lojas fecham mais cedo",
     ),
     (
+        "Em 9/10 e 25/12 lojas fecham mais cedo",
+        "Em nove de outubro e vinte e cinco de dezembro lojas fecham mais cedo",
+    ),
+    (
+        "Em 9/10, 2/11 e 25/12 lojas fecham",
+        "Em nove de outubro, dois de novembro e vinte e cinco de dezembro lojas fecham",
+    ),
+    (
+        "Em 10/11 e 02/12 lojas fecham mais cedo",
+        "Em dez de novembro e dois de dezembro lojas fecham mais cedo",
+    ),
+    (
+        "Em 9/10 ou 25/12 lojas fecham",
+        "Em nove de outubro ou vinte e cinco de dezembro lojas fecham",
+    ),
+    (
         "Em 9/10 duas pessoas viajaram",
         "Em nove de outubro duas pessoas viajaram",
     ),
