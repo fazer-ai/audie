@@ -11,4 +11,5 @@ mod missed;
 mod picture;
 mod private;
 mod selection;
+mod slant;
 mod startup;

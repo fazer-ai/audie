@@ -47,7 +47,8 @@ struct Moved {
     middles: RangeInclusive<f64>,
 }
 
-/// A word, and where it is in the picture of [`Packed`].
+/// A word, and where it is in the picture that was read.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Word {
     pub text: String,
     pub left: f64,

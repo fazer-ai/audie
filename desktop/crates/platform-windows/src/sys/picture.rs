@@ -5,17 +5,16 @@ use std::time::Duration;
 
 use audie_platform::PlatformError;
 use audie_platform::picture::Line;
-use audie_user_text::UserText;
-use windows::Foundation::Rect;
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
-use windows::Media::Ocr::{OcrEngine, OcrLine};
+use windows::Media::Ocr::{OcrEngine, OcrResult};
 use windows::Storage::Streams::DataWriter;
-use windows::core::Result;
+use windows::core::{Error, Result};
 
 use super::com::Apartment;
 use super::failed;
 use crate::missed::{self, Word};
 use crate::picture::{Picture, Readings};
+use crate::slant::Reading;
 
 /// How soon a stop is noticed.
 const LOOK: Duration = Duration::from_millis(30);
@@ -36,37 +35,46 @@ pub(crate) fn lines(
         let Some(found) = read(&engine, &drawn, is_cancelled).map_err(failed)? else {
             return Ok(None);
         };
-        let lines = found.iter().map(line).collect::<Result<_>>();
-        let lines = lines.map_err(failed)?;
+        let (lines, angle) = found.placed(&picture);
         let tag = engine
             .RecognizerLanguage()
             .and_then(|language| language.LanguageTag())
             .map_err(failed)?;
         if let Some(lines) = readings.settle(&tag.to_string_lossy(), lines) {
-            return Ok(with_missed(&engine, &picture, lines, is_cancelled));
+            return Ok(with_missed(
+                &engine,
+                picture.put_straight(angle),
+                lines,
+                is_cancelled,
+            ));
         }
         tracing::info!(%tag, "the text may be in another language");
         // The reading that is kept is the first one in doubt.
         if readings.has_doubtful() {
-            doubted.get_or_insert(engine);
+            doubted.get_or_insert((engine, angle));
         }
     }
-    let (Some(engine), Some(lines)) = (doubted, readings.into_doubtful()) else {
+    let (Some((engine, angle)), Some(lines)) = (doubted, readings.into_doubtful()) else {
         return Err(PlatformError::NoLanguage);
     };
-    Ok(with_missed(&engine, &picture, lines, is_cancelled))
+    Ok(with_missed(
+        &engine,
+        picture.put_straight(angle),
+        lines,
+        is_cancelled,
+    ))
 }
 
 /// With the cells of a table that were left out. `None` after a stop.
 fn with_missed(
     engine: &OcrEngine,
-    picture: &Picture,
+    picture: Picture,
     lines: Vec<Line>,
     is_cancelled: &dyn Fn() -> bool,
 ) -> Option<Vec<Line>> {
-    missed::with_missed(picture, lines, |packed| {
+    missed::with_missed(&picture, lines, |packed| {
         let found = read(engine, &bitmap(packed)?, is_cancelled)?;
-        found.map(|found| words(&found)).transpose()
+        Ok::<_, Error>(found.map(|found| found.straight(packed)))
     })
 }
 
@@ -111,7 +119,7 @@ fn read(
     engine: &OcrEngine,
     bitmap: &SoftwareBitmap,
     is_cancelled: &dyn Fn() -> bool,
-) -> Result<Option<Vec<OcrLine>>> {
+) -> Result<Option<Reading>> {
     let reading = engine.RecognizeAsync(bitmap)?;
     let (tell, read) = channel();
     reading.when(move |found| {
@@ -121,7 +129,7 @@ fn read(
     loop {
         match read.recv_timeout(LOOK) {
             Ok(found) => {
-                return Ok(Some(found?.Lines()?.into_iter().collect()));
+                return reading_of(&found?).map(Some);
             }
             Err(RecvTimeoutError::Timeout) if is_cancelled() => {
                 reading.Cancel()?;
@@ -135,42 +143,29 @@ fn read(
     }
 }
 
-fn words(found: &[OcrLine]) -> Result<Vec<Word>> {
-    let mut words = Vec::new();
-    for line in found {
-        for word in line.Words()? {
+fn reading_of(found: &OcrResult) -> Result<Reading> {
+    let lines = found.Lines()?.into_iter().map(|line| {
+        let words = line.Words()?.into_iter().map(|word| {
             let place = word.BoundingRect()?;
-            words.push(Word {
+            Ok(Word {
                 text: word.Text()?.to_string_lossy(),
                 left: place.X.into(),
                 top: place.Y.into(),
                 width: place.Width.into(),
                 height: place.Height.into(),
-            });
-        }
-    }
-    Ok(words)
-}
-
-/// Windows says where each word is, and not the line.
-fn line(found: &OcrLine) -> Result<Line> {
-    let (mut left, mut top) = (f32::MAX, f32::MAX);
-    let (mut right, mut bottom) = (0.0_f32, 0.0_f32);
-    for word in found.Words()? {
-        let Rect {
-            X,
-            Y,
-            Width,
-            Height,
-        } = word.BoundingRect()?;
-        (left, top) = (left.min(X), top.min(Y));
-        (right, bottom) = (right.max(X + Width), bottom.max(Y + Height));
-    }
-    Ok(Line {
-        text: UserText::new(found.Text()?.to_string_lossy()),
-        left: left.into(),
-        top: top.into(),
-        width: (right - left).into(),
-        height: (bottom - top).into(),
+            })
+        });
+        Ok((
+            line.Text()?.to_string_lossy(),
+            words.collect::<Result<_>>()?,
+        ))
+    });
+    Ok(Reading {
+        lines: lines.collect::<Result<_>>()?,
+        // There is none when nothing was read.
+        angle: found
+            .TextAngle()
+            .and_then(|angle| angle.Value())
+            .unwrap_or_default(),
     })
 }
