@@ -20,6 +20,7 @@ mod keys;
 mod lines;
 mod menu;
 mod microphone;
+mod missed;
 #[cfg(target_os = "windows")]
 mod permissions;
 mod picture;

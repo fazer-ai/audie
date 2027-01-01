@@ -65,6 +65,10 @@ impl Readings {
         Some(lines)
     }
 
+    pub(crate) fn has_doubtful(&self) -> bool {
+        self.doubtful.is_some()
+    }
+
     /// What is left when no reading was the one.
     pub(crate) fn into_doubtful(self) -> Option<Vec<Line>> {
         self.doubtful
