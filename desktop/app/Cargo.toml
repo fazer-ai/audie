@@ -1,7 +1,7 @@
 [package]
 name = "audie-app"
 description = "The only crate that knows Tauri: window, tray, shortcuts and commands"
-version = "0.8.2"
+version = "0.8.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
