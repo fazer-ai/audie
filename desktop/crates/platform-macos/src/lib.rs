@@ -8,6 +8,7 @@
 
 mod access;
 mod clipboard;
+mod crop;
 mod focus;
 mod host;
 mod insertion;
