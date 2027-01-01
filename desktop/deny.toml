@@ -12,10 +12,7 @@ targets = [
 
 [advisories]
 ignore = [
-    # Only a service that adds or removes objects while it answers a call can stop. The one service
-    # here, of the single instance, has one object for as long as the app is open. The fixed versions
-    # came out on 2026-12-31: update to zbus 5.19.3 and 6.12 from 2027-01-04.
-    "RUSTSEC-2026-0752",
+    { id = "RUSTSEC-2026-0752", reason = "zbus stops only in a service that adds or removes objects while it answers a call. The one service here, of tauri-plugin-single-instance, has one object for as long as the app is open; the others only make calls. 5.19.3 and 6.12.0 fix it and came out on 2026-12-31, inside the waiting window. Look again on 2027-01-04" },
 ]
 
 [bans]
