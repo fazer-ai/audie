@@ -42,6 +42,15 @@ audie-model-store = { path = "crates/model-store" }
 audie-history = { path = "crates/history" }
 audie-media = { path = "crates/media" }
 audie-platform-macos = { path = "crates/platform-macos" }
+audie-ocr-onnx = { path = "crates/ocr-onnx" }
+# A release candidate, so the version is exact. Only what the CPU needs: no ndarray, no dylibs.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+    "api-17",
+    "download-binaries",
+    "std",
+    "tls-native",
+    "tracing",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

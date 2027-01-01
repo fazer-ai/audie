@@ -14,6 +14,8 @@ tts-rs
   Copyright (c) 2025 Ilya Stupakov
   Copyright (c) 2026 Rishi Khare
 misaki, https://github.com/hexgrad/misaki, under the Apache License 2.0
+PaddleOCR, https://github.com/PaddlePaddle/PaddleOCR, under the Apache License 2.0
+  Copyright (c) PaddlePaddle Authors
 
 It draws the marks of the AI services from this project, under the MIT License. The marks belong to
 their companies:

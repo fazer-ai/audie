@@ -20,7 +20,9 @@ async function start() {
     // `#tryReading` opens on that step, `#error` with something that went wrong (`#error=offline` with
     // that code) `#intel` as the version for Intel on an Apple chip and `#store` as
     // the one of the Microsoft Store (`#store=blocked` when it was told in Windows not to open at login, and
-    // `#store=notAsked` and `#store=denied` in the first steps, about the microphone).
+    // `#store=notAsked` and `#store=denied` in the first steps, about the microphone). `#ubuntu` is
+    // Ubuntu, and `#ubuntu=missing` after asking for an image there without its
+    // model (`#ubuntu=refused` and `#ubuntu=shared` after refusing to let the screen be seen).
     const hash = location.hash.slice(1);
     const [kind, code = "engine_failed"] = hash.split("=");
     if (kind === "error") {
@@ -28,6 +30,18 @@ async function start() {
       installMock("finished", { code: "speech_failed", error });
     } else if (kind === "intel") {
       installMock("welcome", null, null, true);
+    } else if (kind === "ubuntu") {
+      const notices: Record<string, [string, string]> = {
+        missing: ["picture_model_missing", "picture_model_missing"],
+        refused: ["speech_failed", "screen_refused"],
+        shared: ["speech_failed", "screen_refused_shared"],
+      };
+      const found = notices[code];
+      const notice = found
+        ? { code: found[0], error: { code: found[1], params: {} } }
+        : null;
+      const ubuntu = { isUbuntu: true };
+      installMock("finished", notice, null, false, "closed", ubuntu);
     } else if (kind === "store") {
       const microphone =
         code === "notAsked" || code === "denied" ? code : undefined;

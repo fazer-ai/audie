@@ -8,6 +8,7 @@ use super::inline::{
     simplify_url_for_speech,
 };
 use super::words::{Mark, Words};
+use super::{Display, Table};
 
 pub(super) struct SpeechTextRenderer<'a> {
     words: Words<'a>,
@@ -20,6 +21,9 @@ pub(super) struct SpeechTextRenderer<'a> {
     skip_code_block_depth: usize,
     is_indented: bool,
     table_cell_index: usize,
+    /// Their places count what is not space, the only thing [`Self::finish`] changes.
+    tables: Vec<Table>,
+    table_start: usize,
     /// Set when the previous event was raw text: whether it ended in whitespace.
     prev_text_trailing_ws: Option<bool>,
 }
@@ -69,6 +73,8 @@ impl<'a> SpeechTextRenderer<'a> {
             skip_code_block_depth: 0,
             is_indented: false,
             table_cell_index: 0,
+            tables: Vec::new(),
+            table_start: 0,
             prev_text_trailing_ws: None,
         }
     }
@@ -163,9 +169,16 @@ impl<'a> SpeechTextRenderer<'a> {
                 self.image_stack.push(ImageContext::default());
             }
             Tag::Table(_) => self.push_block_break(),
-            Tag::TableHead => self.push_block_break(),
+            Tag::TableHead => {
+                self.push_block_break();
+                self.table_start = self.output.len();
+            }
             Tag::TableRow => {
                 self.push_block_break();
+                let at = ink(&self.output);
+                if let Some(table) = self.tables.last_mut() {
+                    table.rows.push(at);
+                }
                 self.table_cell_index = 0;
             }
             Tag::TableCell => {
@@ -233,7 +246,14 @@ impl<'a> SpeechTextRenderer<'a> {
                 }
             }
             TagEnd::Table => self.push_block_break(),
-            TagEnd::TableHead => self.push_block_break(),
+            TagEnd::TableHead => {
+                let names = self.output.get(self.table_start..).unwrap_or_default();
+                self.tables.push(Table {
+                    names: names.trim().to_owned(),
+                    rows: Vec::new(),
+                });
+                self.push_block_break();
+            }
             TagEnd::TableRow => {
                 self.ensure_terminal_punctuation();
                 self.push_block_break();
@@ -345,7 +365,7 @@ impl<'a> SpeechTextRenderer<'a> {
         self.output.push('.');
     }
 
-    pub(super) fn finish(mut self) -> String {
+    pub(super) fn finish(mut self) -> Display {
         self.ensure_terminal_punctuation();
 
         let mut result = String::new();
@@ -367,6 +387,26 @@ impl<'a> SpeechTextRenderer<'a> {
             result.push_str(line);
         }
 
-        result.trim().to_string()
+        let text = result.trim().to_string();
+        let places: Vec<usize> = text
+            .char_indices()
+            .filter(|(_, c)| !c.is_whitespace())
+            .map(|(at, _)| at)
+            .collect();
+        for table in &mut self.tables {
+            table.rows = (table.rows.iter())
+                .filter_map(|&row| places.get(row).copied())
+                .collect();
+        }
+        self.tables
+            .retain(|table| table.names.contains(char::is_alphanumeric));
+        Display {
+            text,
+            tables: self.tables,
+        }
     }
+}
+
+fn ink(text: &str) -> usize {
+    text.chars().filter(|c| !c.is_whitespace()).count()
 }

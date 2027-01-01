@@ -28,6 +28,8 @@ pub struct Model {
 pub enum ModelKind {
     Transcription,
     Voices,
+    /// Finds the text in a picture.
+    Pictures,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

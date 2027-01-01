@@ -16,7 +16,16 @@ const LANGUAGES_SHOWN = 3;
 
 // A model that can be downloaded: what it is, how far the download is, and what can be done now.
 // With a `title` the row is short, for the first steps: what the model is for, its name and its size.
-export function ModelRow({ model, title }: { model: Model; title?: string }) {
+// `reason` is why the person was brought here to download it.
+export function ModelRow({
+  model,
+  title,
+  reason,
+}: {
+  model: Model;
+  title?: string;
+  reason?: string;
+}) {
   const { t, i18n } = useTranslation();
   const { run, isRunning } = useAction();
   const { id, name, state } = model;
@@ -47,6 +56,14 @@ export function ModelRow({ model, title }: { model: Model; title?: string }) {
       }
       description={
         <>
+          {reason && state.kind !== "installed" && (
+            <span
+              role="status"
+              className="text-text-primary mb-1 block font-medium"
+            >
+              {reason}
+            </span>
+          )}
           {(title ? [name, size] : [languages, size, model.license]).join(
             " · ",
           )}

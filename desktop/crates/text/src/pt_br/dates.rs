@@ -168,10 +168,13 @@ fn short_date_words(text: &str, start: usize, end: usize) -> Option<String> {
 fn counts_what_follows(after: &str) -> bool {
     static NEXT: LazyLock<Regex> =
         LazyLock::new(|| re(r"^(?:(?:\s*,|\s+(?:e|ou|a|até))\s+\d{1,2}/\d{1,2})*\s+(\p{Ll}+s)\b"));
-    const OTHERS: [&str; 23] = [
-        "antes", "aos", "apenas", "após", "as", "às", "através", "depois", "dois", "elas", "eles",
-        "mais", "menos", "nas", "nos", "nós", "os", "pelas", "pelos", "pois", "todas", "todos",
-        "três",
+    const OTHERS: [&str; 53] = [
+        "algumas", "alguns", "ambas", "ambos", "antes", "aos", "apenas", "após", "aquelas",
+        "aqueles", "as", "através", "depois", "diversas", "diversos", "dois", "duas", "elas",
+        "eles", "essas", "esses", "estas", "estes", "mais", "menos", "meus", "minhas", "muitas",
+        "muitos", "nas", "nos", "nossas", "nossos", "nós", "os", "outras", "outros", "pelas",
+        "pelos", "pois", "poucas", "poucos", "seis", "seus", "suas", "todas", "todos", "três",
+        "umas", "uns", "várias", "vários", "às",
     ];
     const VERBS: [&str; 6] = ["amos", "emos", "imos", "ímos", "fomos", "somos"];
     let Some(next) = NEXT.captures(after).and_then(|c| c.get(1)) else {

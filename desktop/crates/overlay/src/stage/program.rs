@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::time::Instant;
 
-use crate::view::{Notice, View};
+use crate::view::{Notice, View, Words};
 
 /// What is on the bar at a moment.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,7 +22,7 @@ impl Subject {
     pub(crate) fn word(&self) -> Option<&Range<usize>> {
         match self {
             Self::View(View::Reading {
-                passage: Some(passage),
+                words: Words::Open(passage),
                 ..
             }) => passage.word.as_ref(),
             _ => None,
@@ -66,7 +66,7 @@ impl Program {
 
     pub(crate) fn word(&mut self, word: Option<Range<usize>>) {
         if let Some(View::Reading {
-            passage: Some(passage),
+            words: Words::Open(passage),
             ..
         }) = &mut self.view
         {

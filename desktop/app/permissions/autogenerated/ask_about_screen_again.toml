@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ask-about-screen-again"
+description = "Enables the ask_about_screen_again command without any pre-configured scope."
+commands.allow = ["ask_about_screen_again"]
+
+[[permission]]
+identifier = "deny-ask-about-screen-again"
+description = "Denies the ask_about_screen_again command without any pre-configured scope."
+commands.deny = ["ask_about_screen_again"]

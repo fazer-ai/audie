@@ -619,8 +619,11 @@ fn a_voice_can_be_heard_without_a_reading_and_a_failure_comes_back() {
     assert_eq!(spoken.1, "áudi", "as in a reading");
 
     let app = App::new(Ok("Um texto."), Some(SpeechError::ModelMissing));
-    let heard = app.previewer.play("Olá", Lang::PtBr, "bia");
-    assert_eq!(heard.expect_err("it fails").code, "model_missing");
+    // Many times: the player, on its thread, must never tell of an end before the failure is told.
+    for _ in 0..300 {
+        let heard = app.previewer.play("Olá", Lang::PtBr, "bia");
+        assert_eq!(heard.expect_err("it fails").code, "model_missing");
+    }
 }
 
 /// Twenty seconds of it, twice as long as anyone here waits.
@@ -726,8 +729,8 @@ fn the_times_and_the_position_count_from_the_start_of_the_reading() {
 fn the_rewrite_is_what_is_spoken_and_the_text_the_person_sees_is_theirs() {
     let app = App::rewriting(
         "Reunião c/ o time.",
-        Arc::new(|text, _| {
-            let text = text.expose().replace("c/", "com");
+        Arc::new(|passage, _| {
+            let text = passage.text.expose().replace("c/", "com");
             Ok(UserText::new(text))
         }),
     );
@@ -741,6 +744,42 @@ fn the_rewrite_is_what_is_spoken_and_the_text_the_person_sees_is_theirs() {
     assert_eq!(words(&seen), Vec::<&str>::new());
     let begin = Seen::Begin("Reunião c/ o time.".to_owned());
     assert_eq!(seen.first(), Some(&begin));
+}
+
+#[test]
+fn the_later_parts_of_a_table_go_with_the_names_of_its_columns_and_nothing_else_has_them() {
+    let rows = (0..30).map(|i| format!("Vila Serena {i}\t3{i}\t12.4{i}"));
+    let table = ["Cidade\tÁrea\tPopulação".to_owned()]
+        .into_iter()
+        .chain(rows);
+    let table: &'static str = Box::leak(table.collect::<Vec<_>>().join("\n").into_boxed_str());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let kept = Arc::clone(&asked);
+    let app = App::rewriting(
+        table,
+        Arc::new(move |passage, _| {
+            kept.lock().expect("no panic").push(passage.clone());
+            Ok(UserText::new("Uma parte."))
+        }),
+    );
+    app.handle.trigger(Trigger::Read);
+    app.wait(is_reading);
+    app.wait(is_idle);
+    let asked = asked.lock().expect("no panic");
+    assert!(asked.len() >= 3, "{}", asked.len());
+    assert_eq!(asked[0].columns, None);
+    for passage in &asked[1..] {
+        let columns = passage.columns.as_ref().map(UserText::expose);
+        assert_eq!(columns, Some("Cidade, Área, População"));
+        assert!(!passage.text.expose().contains("Cidade"));
+    }
+    let seen = app.wait_seen(&Seen::End);
+    let Some(Seen::Begin(display)) = seen.first() else {
+        panic!("nothing was shown");
+    };
+    assert_eq!(display.matches("Cidade").count(), 1);
+    let kept = app.read.try_recv().expect("it was kept");
+    assert_eq!(kept.text.expose(), display);
 }
 
 #[test]

@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     show(
         "reading",
         start,
-        assistant.for_reading(&service, texts.reading, &read, &cancel),
+        assistant.for_reading(&service, texts.reading, &read, None, &cancel),
     );
     let dictated = UserText::new(DICTATED.to_owned());
     for (id, prompt) in texts.dictation {

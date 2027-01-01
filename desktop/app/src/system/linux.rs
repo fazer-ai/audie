@@ -4,23 +4,55 @@ mod desktop_file;
 use std::io::{self, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use audie_contract::Access;
 use audie_inplace::{HighlightOptions, InPlaceHighlight};
 pub(crate) use audie_inplace_linux::{Highlight as Marks, capability};
 use audie_overlay::{BarWindow, PointerEvent};
 use audie_platform::{
-    NoScreenReader, Permission, Permissions, PlatformError, ScreenReader, SelectionReader,
-    TextInserter,
+    Permission, Permissions, PlatformError, ScreenReader, SelectionReader, TextInserter,
 };
-use audie_platform_linux::{Consent, ConsentStore, LinuxBar, LinuxPlatform};
+use audie_platform_linux::{
+    Consent, ConsentStore, FindLines, LinuxBar, LinuxPlatform, LinuxScreenReader,
+};
+use audie_user_text::UserText;
 use tauri::{AppHandle, Manager as _};
 
-/// Whether a part of the screen can be read.
-pub(crate) const READS_SCREEN: bool = false;
+use crate::models::Models;
+use crate::{tray, windows, workers};
 
-pub(crate) struct System(LinuxPlatform);
+/// Whether the text of a picture comes from a model of the app. Ubuntu has nothing that finds it.
+pub(crate) const READS_WITH_MODEL: bool = true;
+
+/// Set once: it does not change while the session lasts.
+static READS_SCREEN: OnceLock<bool> = OnceLock::new();
+
+pub(crate) struct System {
+    platform: LinuxPlatform,
+    app_id: String,
+    app: AppHandle,
+}
+
+/// Opens the window for a refusal GNOME kept, since the button that asks again is there.
+struct AskedReader {
+    app: AppHandle,
+    reader: LinuxScreenReader,
+}
+
+impl ScreenReader for AskedReader {
+    fn read(
+        &mut self,
+        is_cancelled: &dyn Fn() -> bool,
+        on_chosen: &dyn Fn(),
+    ) -> Result<Option<UserText>, PlatformError> {
+        if let Some(refusal) = audie_platform_linux::screen_refusal(&self.app.config().identifier) {
+            windows::open_settings(&self.app);
+            return Err(refusal);
+        }
+        self.reader.read(is_cancelled, on_chosen)
+    }
+}
 
 impl System {
     pub(crate) fn new(app: &AppHandle) -> Self {
@@ -29,32 +61,44 @@ impl System {
             desktop_file::ensure(&app.config().identifier, name, &program);
         }
         let consent = Answer(app.path().app_config_dir().ok().map(|to| to.join("typing")));
-        Self(LinuxPlatform::new(
-            &app.config().identifier,
-            Arc::new(consent),
-        ))
+        let app_id = app.config().identifier.clone();
+        Self {
+            platform: LinuxPlatform::new(&app_id, Arc::new(consent)),
+            app_id,
+            app: app.clone(),
+        }
     }
 
     pub(crate) fn selection_reader(&self) -> Box<dyn SelectionReader> {
-        Box::new(self.0.selection_reader())
+        Box::new(self.platform.selection_reader())
     }
 
-    #[allow(clippy::unused_self, reason = "the same call on every system")]
-    pub(crate) fn screen_reader(&self) -> Box<dyn ScreenReader> {
-        Box::new(NoScreenReader)
+    pub(crate) fn screen_reader(&self, models: &Arc<Models>) -> Box<dyn ScreenReader> {
+        let models = Arc::clone(models);
+        let find: FindLines = Box::new(move |picture, is_cancelled| {
+            // Without it the person was taken to where it is downloaded.
+            let folder = models.pictures_folder().ok_or(PlatformError::Failed {
+                detail: "the model that reads pictures is not here".to_owned(),
+            })?;
+            workers::read_picture(&folder, picture, is_cancelled)
+        });
+        Box::new(AskedReader {
+            app: self.app.clone(),
+            reader: LinuxScreenReader::new(&self.app_id, find),
+        })
     }
 
     pub(crate) fn text_inserter(&self) -> Box<dyn TextInserter> {
-        Box::new(self.0.text_inserter())
+        Box::new(self.platform.text_inserter())
     }
 
     pub(crate) fn permissions(&self) -> impl Permissions {
-        self.0.permissions()
+        self.platform.permissions()
     }
 
     /// Gives the clipboard back before the app ends.
     pub(crate) fn close(&self) {
-        self.0.close();
+        self.platform.close();
     }
 }
 
@@ -158,4 +202,36 @@ pub(crate) fn guide(_: &AppHandle, _: Permission) {}
 /// Only a Mac runs a program made for another processor.
 pub(crate) fn is_intel_on_apple() -> bool {
     false
+}
+
+/// Whether a part of the screen can be read. The first time it asks GNOME, so it is not for the main
+/// thread.
+pub(crate) fn reads_screen() -> bool {
+    *READS_SCREEN.get_or_init(audie_platform_linux::reads_screen)
+}
+
+/// The same, without waiting: no, for as long as GNOME has not answered.
+pub(crate) fn reads_screen_so_far() -> bool {
+    READS_SCREEN.get().copied().unwrap_or(false)
+}
+
+/// Undoes the refusal to see the screen, which other apps may share. Only for the button that says so.
+pub(crate) fn ask_about_screen_again(app: &AppHandle) -> Result<(), PlatformError> {
+    audie_platform_linux::ask_about_screen_again(&app.config().identifier)
+}
+
+/// The menu is made before GNOME answers, and again if it can have one more item.
+pub(crate) fn look_at_screen(app: &AppHandle) {
+    let app = app.clone();
+    let look = move || {
+        if reads_screen() {
+            tray::refresh(&app);
+        }
+    };
+    if let Err(error) = std::thread::Builder::new()
+        .name("screen".to_owned())
+        .spawn(look)
+    {
+        tracing::error!(%error, "nobody asks whether the screen can be read");
+    }
 }

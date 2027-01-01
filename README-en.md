@@ -36,11 +36,11 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 </picture>
 </p>
 
-- **Follow along.** Choose a highlight or an underline in one of six colors to track each word in the original text. If the app or operating system blocks this, audie displays the text in the bar and highlights each word there.
+- **Follow along.** Choose a highlight or an underline in one of six colors to track each word in the original text. If the app or operating system blocks this, open the text in the bar to see each word highlighted there.
 - **Speed.** Adjust playback from 0.5x to 3x without changing the pitch. You can also see the speed in words per minute (about 250 WPM at 1x).
 - **Voices.** Automatic mode picks the most natural voice you have for the language of the text. You can set a preferred voice for each language.
 - **Text preparation.** Before reading, audie checks your pronunciation list and spells out numbers, dates and symbols in Brazilian Portuguese. If you use AI to prepare abbreviations, tables, code and links, audie highlights whole sentences instead of individual words.
-- **Text in images.** For now on macOS and Windows only, audie can read text aloud from images, videos and other places where you can’t select it. Choose “Read text from an image” from the audie menu and drag a box around the text.
+- **Text in images.** audie can also read text aloud from images, videos and other places where you can’t select it. On Ubuntu, download the model in **Reading** first. Choose “Read text from an image” from the audie menu and drag a box around the text.
 
 ### Dictating
 
@@ -75,7 +75,7 @@ Select text in any app and audie reads it aloud, highlighting each word as you h
 | Action | macOS | Windows and Ubuntu |
 | --- | --- | --- |
 | Read selection or stop | Option+Shift+S | Ctrl+Shift+S |
-| Read text from an image | Unassigned | Unassigned on Windows. Not available on Ubuntu |
+| Read text from an image | Unassigned | Unassigned |
 | Pause or resume reading | Unassigned | Unassigned |
 | Dictate | Option+Space | Ctrl+Space |
 | Dictate with AI | Option+Shift+Space | Ctrl+Shift+Space |
@@ -103,7 +103,7 @@ On macOS, you can also use the built-in voices without downloading anything.
 
 - **macOS 13.4 or later on Apple silicon or Intel.** audie requests Accessibility access to read selections and type, and microphone access for dictation. macOS asks for Screen Recording permission only if you use audie to read text from images.
 - **64-bit Windows 10 and 11.** Dictation uses your GPU via Vulkan when possible and falls back to your CPU.
-- **Ubuntu 24.04 or later with GNOME.** On 24.04, you’ll find the shortcuts in GNOME Settings. Tap to start dictation and tap again to finish. On 26.04, audie disables the bar and word highlighting until XWayland 24.1.11. Earlier 24.1 releases can end your session when either window opens.
+- **Ubuntu 24.04 or later with GNOME.** On 24.04, you’ll find the shortcuts in GNOME Settings. Tap to start dictation and tap again to finish. On 26.04, audie disables the bar, word highlighting and reading text from images until XWayland 24.1.11. Earlier 24.1 releases can end your session when either window opens.
 
 ## Build from source
 

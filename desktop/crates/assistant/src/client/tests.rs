@@ -227,14 +227,14 @@ impl Reader {
     fn read(&self) -> Result<String, AssistantError> {
         let text = audie_user_text::UserText::new("Deu certo.");
         self.assistant
-            .for_reading(&self.service, "Prepare.", &text, &Cancel::new())
+            .for_reading(&self.service, "Prepare.", &text, None, &Cancel::new())
             .map(|text| text.expose().to_owned())
     }
 
     fn test(&self) -> Result<String, AssistantError> {
         let text = audie_user_text::UserText::new("Deu certo.");
         self.assistant
-            .for_reading_anew(&self.service, "Prepare.", &text, &Cancel::new())
+            .for_reading_anew(&self.service, "Prepare.", &text, None, &Cancel::new())
             .map(|text| text.expose().to_owned())
     }
 }
@@ -252,6 +252,40 @@ fn another_effort_is_another_question() {
     assert_eq!(reader.read().as_deref(), Ok("Deu certo."));
     reader.service.effort = Effort::Automatic;
     assert_eq!(reader.read(), REFUSED);
+}
+
+#[test]
+fn a_part_of_a_table_is_asked_with_the_names_of_its_columns_and_remembered_by_them() {
+    let (reader, asked) = Reader::new(&["Nome: Rio. Área: 455.", "Serra: Rio. Cota: 455."]);
+    let read = |columns: Option<&str>| {
+        let columns = columns.map(audie_user_text::UserText::new);
+        let text = audie_user_text::UserText::new("Rio, 455.");
+        reader
+            .assistant
+            .for_reading(
+                &reader.service,
+                "Prepare.",
+                &text,
+                columns.as_ref(),
+                &Cancel::new(),
+            )
+            .map(|text| text.expose().to_owned())
+    };
+    for _ in 0..2 {
+        assert_eq!(
+            read(Some("Nome, Área")).as_deref(),
+            Ok("Nome: Rio. Área: 455.")
+        );
+        assert_eq!(
+            read(Some("Serra, Cota")).as_deref(),
+            Ok("Serra: Rio. Cota: 455.")
+        );
+    }
+    let body = asked.recv().unwrap().body.to_string();
+    assert!(
+        body.contains(r"<columns>\nNome, Área\n</columns>"),
+        "{body}"
+    );
 }
 
 #[test]

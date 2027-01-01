@@ -11,6 +11,7 @@
 //! | The selection and the clipboard | XWayland, whose selections GNOME keeps equal to its own |
 //! | What the field in focus is | AT-SPI |
 //! | Pressing keys | the RemoteDesktop portal, which asks the person once ([`Consent`]) |
+//! | A part of the screen | the Screenshot portal, which asks the person once, and a window of X11 to draw on ([`LinuxScreenReader`]) |
 //! | The bar | a window of X11 ([`LinuxBar`]) |
 //! | Shortcuts | the GlobalShortcuts portal, or custom shortcuts of GNOME ([`ShortcutRoute`]) |
 //!
@@ -32,6 +33,7 @@ mod keys;
 mod permissions;
 #[cfg(target_os = "linux")]
 mod platform;
+mod screen;
 mod selection;
 mod session;
 mod shortcuts;
@@ -41,6 +43,7 @@ mod sys;
 mod tests;
 
 pub use consent::{Consent, ConsentStore};
+pub use screen::{FindLines, Picture};
 pub use session::{Session, ShortcutRoute};
 pub use shortcuts::accelerator::{Accelerator, BadAccelerator};
 pub use shortcuts::{Action, Bound, Shortcut, ShortcutError, ShortcutEvent};
@@ -49,7 +52,10 @@ pub use shortcuts::{Action, Bound, Shortcut, ShortcutError, ShortcutEvent};
 pub use {
     bar::LinuxBar,
     permissions::LinuxPermissions,
-    platform::{LinuxPlatform, LinuxSelectionReader, LinuxTextInserter, current_session},
+    platform::{
+        LinuxPlatform, LinuxScreenReader, LinuxSelectionReader, LinuxTextInserter,
+        ask_about_screen_again, current_session, reads_screen, screen_refusal,
+    },
     shortcuts::{CustomShortcuts, PortalShortcuts},
 };
 

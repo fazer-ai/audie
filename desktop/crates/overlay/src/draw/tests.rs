@@ -5,7 +5,7 @@ use audie_user_text::UserText;
 
 use super::*;
 use crate::stage::{METER_BARS, Subject};
-use crate::view::{Action, Notice, Passage, Tone, View};
+use crate::view::{Action, Notice, Passage, Tone, View, Words};
 use crate::window::Spot;
 
 const TEXT: &str = "O texto selecionado é lido em voz alta, e a palavra falada fica marcada. Quando \
@@ -16,7 +16,7 @@ fn passage(text: &str, word: &str, paused: bool) -> View {
     let start = text.find(word).unwrap();
     View::Reading {
         paused,
-        passage: Some(Passage {
+        words: Words::Open(Passage {
             text: Arc::new(UserText::new(text)),
             word: Some(start..start + word.len()),
         }),
@@ -60,14 +60,28 @@ fn every_subject() -> Vec<(&'static str, Subject)> {
             "reading",
             Subject::View(View::Reading {
                 paused: false,
-                passage: None,
+                words: Words::Elsewhere,
             }),
         ),
         (
             "paused",
             Subject::View(View::Reading {
                 paused: true,
-                passage: None,
+                words: Words::Elsewhere,
+            }),
+        ),
+        (
+            "closed",
+            Subject::View(View::Reading {
+                paused: false,
+                words: Words::Closed,
+            }),
+        ),
+        (
+            "closed-paused",
+            Subject::View(View::Reading {
+                paused: true,
+                words: Words::Closed,
             }),
         ),
         (
@@ -172,7 +186,7 @@ fn every_view_is_drawn_whole_at_any_scale() {
 fn the_bar_keeps_to_its_edge_while_it_grows() {
     let subject = Subject::View(View::Reading {
         paused: false,
-        passage: None,
+        words: Words::Elsewhere,
     });
     let origin = |spot, extra: f32| {
         let look = Look {
@@ -243,7 +257,7 @@ fn pictures() {
         }
         let reading = Subject::View(View::Reading {
             paused: false,
-            passage: None,
+            words: Words::Elsewhere,
         });
         let hover = paint(&reading, &look, 2.0, |frame| {
             frame.hover = Some(Action::Pause)

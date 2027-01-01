@@ -37,5 +37,5 @@ mod view;
 mod window;
 
 pub use bar::{Bar, PointerEvents, PointerSender, pointer};
-pub use view::{Action, Look, Notice, Passage, Tone, View};
+pub use view::{Action, Look, Notice, Passage, Tone, View, Words};
 pub use window::{BarWindow, Picture, PointerEvent, Side, Spot};

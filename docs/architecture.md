@@ -1,6 +1,6 @@
 # Architecture
 
-fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, with the word being spoken marked over the text of the app it came from, or the text in an image, which the person picks on the screen, on macOS and Windows), on macOS, Windows and Ubuntu.
+fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, with the word being spoken marked over the text of the app it came from, or the text in an image, which the person picks on the screen), on macOS, Windows and Ubuntu.
 
 ## Rules
 
@@ -37,6 +37,7 @@ fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, 
 | `stt-ggml` | dictation models over transcribe.cpp, voice detection and long recordings |
 | `stretch` | the reading speed on any voice, without changing its pitch |
 | `tts-onnx` | the voices of Kokoro, the only ones to download, over ONNX Runtime, with eSpeak NG as a program of its own |
+| `ocr-onnx` | the text of a picture on Ubuntu, with PP-OCRv5 over ONNX Runtime, in a process that ends with the answer. macOS and Windows have it in the system |
 | `worker` | runs an engine in a process of its own. The half that knows nothing about speech is generic |
 | `model-store` | the catalog of models, and their downloads, checks and folders |
 | `tts-apple` | the voices of macOS. They run in the app process, because they need its main loop |

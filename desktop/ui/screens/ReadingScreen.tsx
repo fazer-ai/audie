@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/client/components/Select";
 import {
@@ -35,6 +35,14 @@ export function ReadingScreen() {
   const highlightId = useId();
   const styleId = useId();
   const colorId = useId();
+  const pictureModels = models.filter(({ kind }) => kind === "pictures");
+  const images = useRef<HTMLDivElement>(null);
+  const isAsked =
+    status.notice?.code === "picture_model_missing" && pictureModels.length > 0;
+  // What the person came to download is further down than the window shows.
+  useEffect(() => {
+    if (isAsked) images.current?.scrollIntoView({ block: "nearest" });
+  }, [isAsked]);
   const edit = (next: Partial<Settings["reading"]>) =>
     change((s) => ({ ...s, reading: { ...s.reading, ...next } }));
   return (
@@ -83,24 +91,42 @@ export function ReadingScreen() {
         </SettingsRow>
       </SettingsSection>
       {info.canReadScreen && (
-        <SettingsSection
-          title={t("desktop.reading.screenTitle", "Text in images")}
-          description={t(
-            "desktop.reading.screenHint",
-            "For images, videos and text you can't select. In the audie menu, choose “Read text from an image” and drag around the text.",
-          )}
-        >
-          <SettingsRow label={t("desktop.reading.screenShortcut", "Shortcut")}>
-            <ShortcutField
-              keys={reading.screenShortcut}
-              onChange={(screenShortcut) => void edit({ screenShortcut })}
-              onClear={() => void edit({ screenShortcut: null })}
-            />
-          </SettingsRow>
-          {status.permissions.screen !== "notNeeded" && (
-            <PermissionRow kind="screen" />
-          )}
-        </SettingsSection>
+        <div ref={images} className="scroll-my-6">
+          <SettingsSection
+            title={t("desktop.reading.screenTitle", "Text in images")}
+            description={t(
+              "desktop.reading.screenHint",
+              "For images, videos and text you can't select. In the audie menu, choose “Read text from an image” and drag around the text.",
+            )}
+          >
+            <SettingsRow
+              label={t("desktop.reading.screenShortcut", "Shortcut")}
+            >
+              <ShortcutField
+                keys={reading.screenShortcut}
+                onChange={(screenShortcut) => void edit({ screenShortcut })}
+                onClear={() => void edit({ screenShortcut: null })}
+              />
+            </SettingsRow>
+            {status.permissions.screen !== "notNeeded" && (
+              <PermissionRow kind="screen" />
+            )}
+            {pictureModels.map((model) => (
+              <ModelRow
+                key={model.id}
+                model={model}
+                reason={
+                  isAsked
+                    ? t(
+                        "desktop.reading.downloadThis",
+                        "To read text in images, download this model.",
+                      )
+                    : undefined
+                }
+              />
+            ))}
+          </SettingsSection>
+        </div>
       )}
       <Voices
         voices={voices ?? []}
@@ -134,7 +160,7 @@ export function ReadingScreen() {
               : barWorks(info)
                 ? t(
                     "desktop.reading.highlightNotHere",
-                    "Words can't be highlighted in other apps. Follow the text in the audie bar.",
+                    "Words can't be highlighted in other apps. To follow along, open the text in the audie bar.",
                   )
                 : t(
                     "desktop.reading.highlightNorBar",

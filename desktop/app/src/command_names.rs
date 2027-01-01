@@ -2,6 +2,7 @@
 /// bindings are generated from.
 pub const COMMANDS: &[&str] = &[
     "app_info",
+    "ask_about_screen_again",
     "assistant_key",
     "assistant_models",
     "assistant_set_key",

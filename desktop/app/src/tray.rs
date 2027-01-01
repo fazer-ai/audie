@@ -39,6 +39,8 @@ pub(crate) fn create(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .on_menu_event(on_click)
         .build(app)?;
+    #[cfg(target_os = "linux")]
+    system::look_at_screen(app);
     Ok(())
 }
 
@@ -73,7 +75,7 @@ fn menu(app: &AppHandle, activity: Activity) -> tauri::Result<Menu<Wry>> {
         |id: &str, text: Text| MenuItem::with_id(app, id, texts.get(text), true, None::<&str>);
     let menu = Menu::new(app)?;
     menu.append(&item(READ, read)?)?;
-    if system::READS_SCREEN && activity == Activity::Idle {
+    if system::reads_screen_so_far() && activity == Activity::Idle {
         menu.append(&item(READ_SCREEN, Text::ReadScreen)?)?;
     }
     if let Some(pause) = pause {

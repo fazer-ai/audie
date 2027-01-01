@@ -1,4 +1,5 @@
 use std::io;
+use std::sync::Arc;
 
 use audie_contract::Access;
 use audie_inplace::{HighlightOptions, InPlaceHighlight};
@@ -12,8 +13,10 @@ use audie_platform_windows::{
 };
 use tauri::AppHandle;
 
-/// Whether a part of the screen can be read.
-pub(crate) const READS_SCREEN: bool = true;
+use crate::models::Models;
+
+/// Whether the text of a picture comes from a model of the app. The system has its own.
+pub(crate) const READS_WITH_MODEL: bool = false;
 
 pub(crate) struct System(WindowsPlatform);
 
@@ -27,7 +30,7 @@ impl System {
     }
 
     #[allow(clippy::unused_self, reason = "the same call on every system")]
-    pub(crate) fn screen_reader(&self) -> Box<dyn ScreenReader> {
+    pub(crate) fn screen_reader(&self, _: &Arc<Models>) -> Box<dyn ScreenReader> {
         Box::new(WindowsScreenReader)
     }
 
@@ -76,4 +79,19 @@ pub(crate) fn guide(_: &AppHandle, _: Permission) {}
 /// Only a Mac runs a program made for another processor.
 pub(crate) fn is_intel_on_apple() -> bool {
     false
+}
+
+/// Whether a part of the screen can be read.
+pub(crate) fn reads_screen() -> bool {
+    true
+}
+
+/// The same, without waiting for an answer.
+pub(crate) fn reads_screen_so_far() -> bool {
+    true
+}
+
+/// Only GNOME keeps a refusal that this app can undo.
+pub(crate) fn ask_about_screen_again(_: &AppHandle) -> Result<(), PlatformError> {
+    Err(PlatformError::Unsupported)
 }

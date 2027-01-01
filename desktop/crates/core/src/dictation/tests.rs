@@ -304,8 +304,8 @@ fn a_text_the_app_refuses_is_still_in_the_history() {
 
 #[test]
 fn the_tidy_text_is_what_is_typed_and_what_was_heard_is_kept() {
-    let tidy: Rewrite = Arc::new(|text, _| {
-        assert_eq!(text.expose(), "Marca na quarta.");
+    let tidy: Rewrite = Arc::new(|passage, _| {
+        assert_eq!(passage.text.expose(), "Marca na quarta.");
         Ok(UserText::new("Marca na quinta."))
     });
     let app = App::new(

@@ -26,10 +26,12 @@ fn what_is_saved_is_there_after_a_restart() {
     let store = SettingsStore::open(path.clone());
     assert_eq!(store.origin(), Origin::New);
     store.update(|s| s.reading.speed = 200).unwrap();
+    store.update(|s| s.bar_text = true).unwrap();
 
     let again = SettingsStore::open(path);
     assert_eq!(again.origin(), Origin::File);
     assert_eq!(again.current().settings.reading.speed, 200);
+    assert!(again.current().settings.bar_text);
 }
 
 #[test]

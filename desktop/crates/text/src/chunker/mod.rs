@@ -112,7 +112,10 @@ pub fn plan_read(display: &str, rules: &SpeechRules, options: &ChunkOptions) -> 
         let first_piece = pieces.len();
         let mut rest = sentence.clone();
         while !rest.is_empty() {
-            let end = cutter.piece_end(rest.clone(), options.budget(queued), options.limits);
+            let end =
+                row_end(display, &collapsed, rest.clone(), options.limits).unwrap_or_else(|| {
+                    cutter.piece_end(rest.clone(), options.budget(queued), options.limits)
+                });
             let piece = trim_range(text, rest.start..end);
             if !piece.is_empty() {
                 queued += text[piece.clone()].chars().count();
@@ -142,6 +145,32 @@ pub fn plan_read(display: &str, rules: &SpeechRules, options: &ChunkOptions) -> 
             .map(|sentence| collapsed.display_range(sentence))
             .collect(),
     }
+}
+
+/// Where the next chunk of a table ends (see `markdown::table`): after as many whole rows as the hard
+/// limit has room for, whatever the budget. The numbers of a row mean little without the names of the
+/// columns, which are in the first. `None` out of a table, and for a row too long.
+fn row_end(
+    display: &str,
+    collapsed: &Collapsed,
+    rest: Range<usize>,
+    limits: ChunkLimits,
+) -> Option<usize> {
+    let text = collapsed.text();
+    let is_row_end = |at: usize| {
+        text[..at].ends_with(';') && display[collapsed.display_range(at..at + 1)].contains('\n')
+    };
+    let limit = rest.end.min(rest.start + limits.hard_limit);
+    let mut ends = text[rest.clone()]
+        .match_indices(' ')
+        .map(|(space, _)| rest.start + space)
+        .filter(|&at| is_row_end(at));
+    let first = ends.next()?;
+    if rest.end <= limit {
+        return Some(rest.end);
+    }
+    let last = ends.take_while(|&at| at <= limit).last().unwrap_or(first);
+    (last <= limit).then_some(last)
 }
 
 /// A chunk being planned: bytes of the collapsed text.

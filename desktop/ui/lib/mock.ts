@@ -38,6 +38,8 @@ export function installMock(
     fromStore?: boolean;
     loginBlocked?: boolean;
     microphone?: Access;
+    // Ubuntu, where the text of an image comes from a model.
+    isUbuntu?: boolean;
   } = {},
 ) {
   let document: SettingsDocument = {
@@ -48,6 +50,7 @@ export function installMock(
       launchAtLogin: false,
       checkForUpdates: true,
       bar: "bottom",
+      barText: false,
       reading: {
         shortcut: "option+shift+s",
         pauseShortcut: null,
@@ -98,12 +101,12 @@ export function installMock(
       proCard,
     },
   };
-  const status: AppStatus = {
+  let status: AppStatus = {
     activity: { kind: "idle" },
     permissions: {
       accessibility: store.fromStore ? "notNeeded" : "notAsked",
       microphone: store.microphone ?? "full",
-      screen: store.fromStore ? "notNeeded" : "denied",
+      screen: store.fromStore || store.isUbuntu ? "notNeeded" : "denied",
       shortcuts: "notNeeded",
       support: "notNeeded",
     },
@@ -119,6 +122,10 @@ export function installMock(
     ]),
     model("kokoro", "voices", "Kokoro-82M", ["pt", "en"]),
   ];
+  if (store.isUbuntu) {
+    const languages = ["pt", "en", "es", "fr"];
+    models.push(model("pp-ocrv5", "pictures", "PP-OCRv5", languages));
+  }
   let history: HistoryEntry[] = Array.from({ length: 45 }, (_, index) => ({
     id: String(index),
     kind: index % 3 === 0 ? "dictation" : "reading",
@@ -239,7 +246,11 @@ export function installMock(
         case "app_info":
           return {
             version: "0.0.0",
-            platform: store.fromStore ? "windows" : "macos",
+            platform: store.isUbuntu
+              ? "linux"
+              : store.fromStore
+                ? "windows"
+                : "macos",
             highlightProblem,
             canReadScreen: true,
             canHoldShortcut: true,
@@ -259,6 +270,10 @@ export function installMock(
           return store.loginBlocked ?? false;
         case "status_get":
           return status;
+        case "dismiss_notice":
+          status = { ...status, notice: null };
+          changed("status");
+          return null;
         case "models_list":
           return models;
         case "model_download":
@@ -479,7 +494,7 @@ function model(
     kind,
     name,
     languages,
-    sizeMb: kind === "transcription" ? 1650 : 320,
+    sizeMb: { transcription: 1650, voices: 320, pictures: 13 }[kind],
     license: "Apache-2.0",
     credit: `${name}, by its authors.`,
     recommended: true,

@@ -175,12 +175,18 @@ impl Portal {
 
 /// A connection the portals know as the app's, on a system where they ask.
 pub(super) async fn connect(app_id: &str) -> Result<Connection, ashpd::Error> {
+    Ok(connect_named(app_id).await?.0)
+}
+
+/// The same, and whether they know which app it is. Those of Ubuntu 24.04 cannot be told.
+pub(super) async fn connect_named(app_id: &str) -> Result<(Connection, bool), ashpd::Error> {
     let connection = Connection::session().await?;
     let app = ashpd::AppID::try_from(app_id)?;
-    if let Err(error) = ashpd::register_host_app_with_connection(connection.clone(), app).await {
+    let named = ashpd::register_host_app_with_connection(connection.clone(), app).await;
+    if let Err(error) = &named {
         tracing::debug!(%error, "the portals do not know which app this is");
     }
-    Ok(connection)
+    Ok((connection, named.is_ok()))
 }
 
 async fn start(

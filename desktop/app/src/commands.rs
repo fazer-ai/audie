@@ -18,6 +18,7 @@ use crate::permissions::{self, PermissionKind};
 use crate::state::{self, AppState};
 use crate::{
     assistance, files, history, intel_on_apple, login, shortcuts, store, system, tray, updates,
+    windows,
 };
 
 /// "This changed, fetch it again." It carries no data, so a lost or late one costs nothing.
@@ -39,7 +40,7 @@ pub(crate) fn app_info(app: AppHandle) -> AppInfo {
         version: app.package_info().version.to_string(),
         platform: std::env::consts::OS.to_owned(),
         highlight_problem: system::highlight_problem().map(str::to_owned),
-        can_read_screen: system::READS_SCREEN,
+        can_read_screen: system::reads_screen(),
         can_hold_shortcut: shortcuts::can_hold(),
         intel_on_apple: intel_on_apple::is_to_warn(),
         from_store: store::is_here(),
@@ -422,6 +423,19 @@ pub(crate) fn open_permission_settings(
 ) -> Result<(), AppError> {
     permissions::ask(&app, permission)?;
     permissions::refresh(&app);
+    Ok(())
+}
+
+/// Undoes the refusal to see the screen and reads it, which asks the person again. The window goes,
+/// or it would be over what they want to read.
+#[tauri::command(async)]
+pub(crate) fn ask_about_screen_again(app: AppHandle) -> Result<(), AppError> {
+    system::ask_about_screen_again(&app).map_err(|error| {
+        tracing::error!(%error, "the refusal to see the screen stayed");
+        AppError::new(error.code())
+    })?;
+    windows::close_settings(&app);
+    app.state::<AppState>().core().trigger(Trigger::ReadScreen);
     Ok(())
 }
 

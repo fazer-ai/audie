@@ -133,7 +133,7 @@ fn x_strike(modifiers: &[u32], key: u32) -> Result<(), Failure> {
     })
 }
 
-fn held() -> Result<bool, Failure> {
+pub(super) fn held() -> Result<bool, Failure> {
     let server = Server::connect()?;
     let mask = server.connection.query_pointer(server.root)?.reply()?.mask;
     let modifiers = KeyButMask::SHIFT | KeyButMask::CONTROL | KeyButMask::MOD1 | KeyButMask::MOD4;
@@ -141,14 +141,14 @@ fn held() -> Result<bool, Failure> {
 }
 
 /// The key of the keyboard that gives each symbol with no modifier.
-struct Codes {
+pub(super) struct Codes {
     first: u8,
     each: usize,
     symbols: Vec<u32>,
 }
 
 impl Codes {
-    fn of(server: &Server) -> Result<Self, Failure> {
+    pub(super) fn of(server: &Server) -> Result<Self, Failure> {
         let setup = server.connection.setup();
         let (first, last) = (setup.min_keycode, setup.max_keycode);
         let reply = server
@@ -162,7 +162,7 @@ impl Codes {
         })
     }
 
-    fn find(&self, symbol: u32) -> Option<u8> {
+    pub(super) fn find(&self, symbol: u32) -> Option<u8> {
         let at = self
             .symbols
             .chunks(self.each)

@@ -24,11 +24,20 @@ pub enum View {
     Inserting {
         label: String,
     },
-    /// The passage goes in when the word cannot be marked over the app the text is in.
     Reading {
         paused: bool,
-        passage: Option<Passage>,
+        words: Words,
     },
+}
+
+/// Where the person follows the words of a reading.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Words {
+    /// They are marked over the app the text is in, or none was spoken yet.
+    Elsewhere,
+    /// The bar has them, behind a button.
+    Closed,
+    Open(Passage),
 }
 
 /// The text being read. It is laid out whole, so it should be the segment being spoken and not a
@@ -64,6 +73,8 @@ pub enum Action {
     Stop,
     Pause,
     Resume,
+    OpenText,
+    CloseText,
     /// Throws the dictation away.
     Cancel,
     Copy,

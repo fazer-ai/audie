@@ -8,12 +8,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use audie_contract::{
-    Activity, AppStatus, BarPlace, HighlightColor, HighlightStyle, Notice, Settings, Trigger,
+    Activity, AppStatus, BarPlace, HighlightColor, HighlightStyle, Notice, Settings, Topic, Trigger,
 };
 use audie_core::{Highlighter, Spoken};
 use audie_inplace::palette::{self, Appearance};
 use audie_inplace::{HighlightOptions, InPlaceHighlight, ReadingEvent};
-use audie_overlay::{Action, Bar, Look, Passage, Side, Spot, Tone, View};
+use audie_overlay::{Action, Bar, Look, Passage, Side, Spot, Tone, View, Words};
 use audie_platform::Selection;
 use audie_session::RunId;
 use audie_timeline::{
@@ -23,6 +23,7 @@ use audie_user_text::UserText;
 use tauri::{AppHandle, Manager as _};
 use tauri_plugin_clipboard_manager::ClipboardExt as _;
 
+use crate::commands::announce;
 use crate::native_text::NativeText;
 use crate::state::AppState;
 use crate::system::{self, Marks};
@@ -191,6 +192,22 @@ fn act(app: &AppHandle, action: Action) {
         Action::Pause | Action::Resume => core.trigger(Trigger::Pause),
         Action::Cancel => core.trigger(Trigger::Cancel),
         Action::Copy => state.over_apps().copy_dictated(app),
+        Action::OpenText => keep_text(app, state.inner(), true),
+        Action::CloseText => keep_text(app, state.inner(), false),
+    }
+}
+
+/// For this reading and the next ones. It is the switch of the settings, which may be on the screen.
+fn keep_text(app: &AppHandle, state: &AppState, is_open: bool) {
+    match state
+        .settings()
+        .update(|settings| settings.bar_text = is_open)
+    {
+        Ok(saved) => {
+            state.over_apps().apply(&saved.settings);
+            announce(app, Topic::Settings);
+        }
+        Err(error) => tracing::error!(%error, "the text of the bar stays as it was"),
     }
 }
 
@@ -306,6 +323,8 @@ struct Now {
     texts: NativeText,
     /// The person wants the bar.
     is_wanted: bool,
+    /// With the text being read.
+    has_text: bool,
     mark: HighlightOptions,
     look: Look,
     activity: Activity,
@@ -371,6 +390,7 @@ impl Now {
         Self {
             texts: NativeText::new(settings.language),
             is_wanted: settings.bar != BarPlace::Nowhere,
+            has_text: settings.bar_text,
             mark: mark(settings),
             look: look(settings),
             activity: Activity::Idle,
@@ -385,6 +405,7 @@ impl Now {
     fn apply(&mut self, settings: &Settings) {
         self.texts = NativeText::new(settings.language);
         self.is_wanted = settings.bar != BarPlace::Nowhere;
+        self.has_text = settings.bar_text;
         self.mark = mark(settings);
         self.look = look(settings);
     }
@@ -469,13 +490,18 @@ impl Now {
             },
             Activity::Reading { paused, .. } => View::Reading {
                 paused,
-                passage: self
-                    .reading
-                    .as_ref()
-                    .filter(|reading| !reading.is_marked)
-                    .and_then(|reading| reading.passage.clone()),
+                words: self.words(),
             },
         })
+    }
+
+    fn words(&self) -> Words {
+        let reading = self.reading.as_ref().filter(|reading| !reading.is_marked);
+        match reading.and_then(|reading| reading.passage.as_ref()) {
+            None => Words::Elsewhere,
+            Some(_) if !self.has_text => Words::Closed,
+            Some(passage) => Words::Open(passage.clone()),
+        }
     }
 }
 
@@ -488,11 +514,11 @@ fn next_word(old: &View, new: &View) -> Option<Option<Range<usize>>> {
     let (
         View::Reading {
             paused: before,
-            passage: Some(old),
+            words: Words::Open(old),
         },
         View::Reading {
             paused,
-            passage: Some(new),
+            words: Words::Open(new),
         },
     ) = (old, new)
     else {
@@ -509,8 +535,15 @@ mod tests {
 
     const TEXT: &str = "Olá, você.\nAté amanhã.";
 
+    fn with_text(bar_text: bool) -> Settings {
+        Settings {
+            bar_text,
+            ..Settings::default()
+        }
+    }
+
     fn reading() -> Now {
-        let mut now = Now::new(&Settings::default());
+        let mut now = Now::new(&with_text(true));
         now.follow(&AppStatus {
             activity: Activity::Reading {
                 speaking: true,
@@ -531,11 +564,15 @@ mod tests {
 
     fn passage(now: &Now) -> Option<(String, Option<String>)> {
         match now.view() {
-            Some(View::Reading { passage, .. }) => passage.map(|passage| {
+            Some(View::Reading {
+                words: Words::Open(passage),
+                ..
+            }) => {
                 let text = passage.text.expose().to_owned();
                 let word = passage.word.map(|word| text[word].to_owned());
-                (text, word)
-            }),
+                Some((text, word))
+            }
+            Some(View::Reading { .. }) => None,
             other => panic!("{other:?}"),
         }
     }
@@ -563,6 +600,30 @@ mod tests {
         assert_eq!(passage(&now), None);
         now.marked(1, false);
         assert!(passage(&now).is_some());
+    }
+
+    #[test]
+    fn the_text_is_closed_until_the_person_opens_it() {
+        let words = |now: &Now| match now.view() {
+            Some(View::Reading { words, .. }) => words,
+            other => panic!("{other:?}"),
+        };
+        let mut now = reading();
+        now.apply(&Settings::default());
+        // Nothing to open yet.
+        assert_eq!(words(&now), Words::Elsewhere);
+        say(&mut now, Some(5..9), 0..10);
+        assert_eq!(words(&now), Words::Closed);
+        now.activity = Activity::Reading {
+            speaking: true,
+            paused: true,
+        };
+        assert_eq!(words(&now), Words::Closed);
+        now.apply(&with_text(true));
+        assert!(matches!(words(&now), Words::Open(_)));
+        now.apply(&with_text(false));
+        now.marked(1, true);
+        assert_eq!(words(&now), Words::Elsewhere);
     }
 
     #[test]

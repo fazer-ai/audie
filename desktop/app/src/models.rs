@@ -7,8 +7,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use audie_contract::{AppError, Model, ModelKind, ModelState};
 use audie_model_store::{
-    DICTATION, HttpOptions, ModelStore, READING, RETIRED, StoreError, StoreOptions, audie_catalog,
+    DICTATION, HttpOptions, ModelStore, PICTURES, READING, RETIRED, StoreError, StoreOptions,
+    audie_catalog,
 };
+
+use crate::system;
 
 /// The model in the place of the retired ones.
 const REPLACEMENT: &str = "kokoro";
@@ -119,6 +122,7 @@ impl Models {
                 let kind = match model.kind.as_str() {
                     DICTATION => ModelKind::Transcription,
                     READING => ModelKind::Voices,
+                    PICTURES if system::READS_WITH_MODEL => ModelKind::Pictures,
                     _ => return None,
                 };
                 let bytes: u64 = model.files.iter().map(|file| file.size).sum();
@@ -143,6 +147,7 @@ impl Models {
     pub(crate) fn download(&self, id: &str) -> Result<(), AppError> {
         self.store.state(id).map_err(|error| store_error(&error))?;
         lock(&self.shown.failures).remove(id);
+        self.want_again(id);
         let store = Arc::clone(&self.store);
         let shown = Arc::clone(&self.shown);
         let id = id.to_owned();
@@ -186,6 +191,16 @@ impl Models {
         }
     }
 
+    /// The person asked for it back, so a download that is cut short goes on at the next start.
+    fn want_again(&self, id: &str) {
+        match fs::remove_file(self.root.join(DELETED).join(id)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                tracing::warn!(%error, id, "a model that is wanted again is still noted as deleted");
+            }
+            _ => {}
+        }
+    }
+
     /// Brings in the models audie 0.4 had already downloaded, without the internet.
     pub(crate) fn adopt_old(&self) {
         for model in self.store.catalog().models() {
@@ -202,6 +217,14 @@ impl Models {
 
     pub(crate) fn installed_folder(&self, id: &str) -> Option<PathBuf> {
         self.store.installed_folder(id).ok()
+    }
+
+    /// Where the model that finds the text in a picture is.
+    pub(crate) fn pictures_folder(&self) -> Option<PathBuf> {
+        let models = self.store.catalog().models().iter();
+        models
+            .filter(|model| model.kind == PICTURES)
+            .find_map(|model| self.installed_folder(&model.id))
     }
 
     /// The dictation model to use: the one that was chosen, or the first choice for the language.
@@ -288,6 +311,19 @@ mod tests {
             drop(tried);
             fs::remove_dir_all(&folder).unwrap();
         }
+    }
+
+    #[test]
+    fn a_deleted_model_the_person_downloads_again_is_wanted_again() {
+        let folder = std::env::temp_dir().join(format!("audie-wanted-{}", std::process::id()));
+        let root = folder.join("new");
+        let models = models(&folder);
+        fs::create_dir_all(root.join(RETIRED[0])).unwrap();
+        models.cancel(REPLACEMENT);
+        assert!(!is_missed(&root));
+        models.want_again(REPLACEMENT);
+        assert!(is_missed(&root), "a download that is cut is tried again");
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

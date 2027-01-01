@@ -5,6 +5,8 @@
 
 use audie_user_text::UserText;
 
+use crate::table::{Table, tables};
+
 /// A line of text, and where it is. The unit is any, the same in both directions, and `top` grows
 /// down.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,13 +45,32 @@ enum Join {
     Paragraph,
 }
 
-/// The text of `lines`, which come in reading order.
+/// The text of `lines`, which come in reading order. A table has a line for each row, and a tab
+/// between the cells.
 #[must_use]
 pub fn text_of(lines: &[Line]) -> UserText {
+    text_of_page(lines, &tables(lines))
+}
+
+/// Each of `tables` goes where the first of its lines is.
+pub(crate) fn text_of_page(lines: &[Line], tables: &[Table]) -> UserText {
     let mut text = String::new();
     let mut before: Option<&Line> = None;
     let mut is_cell = false;
-    for line in lines {
+    for (at, line) in lines.iter().enumerate() {
+        if let Some(table) = tables
+            .iter()
+            .find(|table| table.lines.binary_search(&at).is_ok())
+        {
+            if table.lines.first() == Some(&at) {
+                if !text.is_empty() {
+                    text.push_str("\n\n");
+                }
+                text.push_str(&table.text);
+            }
+            before = None;
+            continue;
+        }
         let (written, is_item) = item(line.text.expose().trim());
         if written.is_empty() {
             continue;
@@ -71,6 +92,10 @@ pub fn text_of(lines: &[Line]) -> UserText {
                 Join::Line => text.push('\n'),
                 Join::Paragraph => text.push_str("\n\n"),
             }
+        }
+        // After a table.
+        if before.is_none() && !text.is_empty() {
+            text.push_str("\n\n");
         }
         if is_item && !starts_with_number(written) {
             text.push_str("- ");
@@ -232,7 +257,7 @@ mod tests {
             (0.0, 60.0, 100.0, 40.0, "Cadeira"),
             (300.0, 60.0, 100.0, 40.0, "Madeira"),
         ]);
-        assert_eq!(table, "Mesa\n\n4 lugares\n\nCadeira\n\nMadeira");
+        assert_eq!(table, "Mesa\t4 lugares\nCadeira\tMadeira");
         let list = read(&[
             (0.0, 0.0, 300.0, 40.0, "- Rever os preços"),
             (0.0, 50.0, 300.0, 40.0, "- Ligar para o banco"),

@@ -20,6 +20,14 @@ pub(crate) fn open_settings(app: &AppHandle) {
     }
 }
 
+pub(crate) fn close_settings(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(SETTINGS)
+        && let Err(error) = window.close()
+    {
+        tracing::error!(%error, "could not close the settings window");
+    }
+}
+
 fn try_open(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(SETTINGS) {
         window.unminimize()?;

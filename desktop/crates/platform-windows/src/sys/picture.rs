@@ -14,7 +14,7 @@ use windows::core::Result;
 
 use super::com::Apartment;
 use super::failed;
-use crate::picture::{Picture, is_misread};
+use crate::picture::{Picture, Readings};
 
 /// How soon a stop is noticed.
 const LOOK: Duration = Duration::from_millis(30);
@@ -28,6 +28,7 @@ pub(crate) fn lines(
     let failed = |error| failed("the picture was not read", &error);
     let _com = Apartment::multithreaded();
     let bitmap = bitmap(&picture.with_margin()).map_err(failed)?;
+    let mut readings = Readings::default();
     for engine in engines().map_err(failed)? {
         let Some(lines) = read(&engine, &bitmap, is_cancelled).map_err(failed)? else {
             return Ok(None);
@@ -36,12 +37,15 @@ pub(crate) fn lines(
             .RecognizerLanguage()
             .and_then(|language| language.LanguageTag())
             .map_err(failed)?;
-        if !is_misread(&tag.to_string_lossy(), &lines) {
+        if let Some(lines) = readings.settle(&tag.to_string_lossy(), lines) {
             return Ok(Some(lines));
         }
-        tracing::info!(%tag, "the text is in another language");
+        tracing::info!(%tag, "the text may be in another language");
     }
-    Err(PlatformError::NoLanguage)
+    readings
+        .into_doubtful()
+        .map(Some)
+        .ok_or(PlatformError::NoLanguage)
 }
 
 /// One for each language Windows can read here, the ones of the person first. A Windows in English

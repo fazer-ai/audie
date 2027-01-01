@@ -62,12 +62,26 @@ export function App() {
 function Settings({ hasProCard }: { hasProCard: boolean }) {
   const { t } = useTranslation();
   const { current, canGoBack, canGoForward, move, goTo } = useVisits("reading");
-  const isMac = useBackend().info.platform === "macos";
+  const { info, status } = useBackend();
+  const isMac = info.platform === "macos";
+  // Said beside the download, in the reading screen.
+  const isForModel = status.notice?.code === "picture_model_missing";
+  const before = useRef(current.section);
   const scroller = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useNavigationKeys(isMac, move);
   useScrollMemory(current.id, scroller);
   const update = useLive("update", commands.updateState);
+  useEffect(() => {
+    if (isForModel) goTo("reading");
+  }, [isForModel, goTo]);
+  useEffect(() => {
+    const hasLeft =
+      before.current === "reading" && current.section !== "reading";
+    before.current = current.section;
+    // It was seen, and the next one has to bring the person back.
+    if (isForModel && hasLeft) void commands.dismissNotice();
+  }, [isForModel, current.section]);
   const sections: {
     key: SectionKey;
     label: string;
@@ -182,7 +196,7 @@ function Settings({ hasProCard }: { hasProCard: boolean }) {
                 key={current.id}
                 className="mx-auto flex max-w-2xl flex-col gap-8 px-6 py-6"
               >
-                <NoticeBar />
+                {!isForModel && <NoticeBar />}
                 <Screen />
               </div>
             </ScrollArea>

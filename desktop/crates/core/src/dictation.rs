@@ -275,7 +275,10 @@ impl EngineThread {
             self.reporter.report(Event::TranscriptEmpty(run));
             return;
         }
-        let (text, as_is) = match options.tidy.map(|tidy| guarded(|| tidy(&text, cancel))) {
+        let (text, as_is) = match options
+            .tidy
+            .map(|tidy| guarded(|| tidy(&text.clone().into(), cancel)))
+        {
             None => (text, None),
             Some(Ok(tidy)) if !tidy.is_blank() => (tidy, None),
             Some(Ok(_)) => (text, None),

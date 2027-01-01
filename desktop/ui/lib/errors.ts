@@ -44,6 +44,12 @@ export function errorText({ code, params }: AppError): string {
         "desktop.errors.screenNotAllowed",
         "audie needs permission to read text in images. See the steps in Reading.",
       );
+    case "screen_refused":
+    case "screen_refused_shared":
+      return t(
+        "desktop.errors.screenRefused",
+        "audie doesn't have permission to see your screen.",
+      );
     case "no_text_in_picture":
       return t(
         "desktop.errors.noTextInPicture",
@@ -53,6 +59,11 @@ export function errorText({ code, params }: AppError): string {
       return t(
         "desktop.errors.noPictureLanguage",
         "Windows can't read text in this language yet. Add it in Settings, Time & language.",
+      );
+    case "picture_model_missing":
+      return t(
+        "desktop.errors.pictureModelMissing",
+        "The model is in Reading, under Text in images.",
       );
     case "protected_field":
       return t(

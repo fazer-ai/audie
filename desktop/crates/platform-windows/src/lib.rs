@@ -10,7 +10,6 @@
     allow(dead_code, reason = "a few things are used only by `sys`")
 )]
 
-mod area;
 mod bar;
 mod clipboard;
 mod focus;

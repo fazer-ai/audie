@@ -1,6 +1,6 @@
 //! What this crate does in the session it runs in, one thing at a time, to be seen by a person.
 //!
-//! `cargo run -p audie-platform-linux --example try -- <command>`: `state`, `read`, `around`, `ask`,
+//! `cargo run -p audie-platform-linux --example try -- <command>`: `state`, `read`, `screen`, `around`, `ask`,
 //! `insert <text>`, `bar`, `portal-shortcuts`, `set-shortcut <keys>`, `remove-shortcut`. The ones
 //! about another app wait three seconds first, to put it in focus, or what `WAIT` says.
 #![allow(
@@ -26,10 +26,12 @@ mod linux {
     use std::{env, fs, path::PathBuf, thread};
 
     use audie_overlay::{BarWindow as _, Picture, Spot};
-    use audie_platform::{Permission, Permissions as _, SelectionReader as _, TextInserter as _};
+    use audie_platform::{
+        Permission, Permissions as _, ScreenReader as _, SelectionReader as _, TextInserter as _,
+    };
     use audie_platform_linux::{
-        Action, Consent, ConsentStore, CustomShortcuts, LinuxBar, LinuxPlatform, PortalShortcuts,
-        Shortcut, ShortcutRoute, current_session,
+        Action, Consent, ConsentStore, CustomShortcuts, FindLines, LinuxBar, LinuxPlatform,
+        LinuxScreenReader, PortalShortcuts, Shortcut, ShortcutRoute, current_session, reads_screen,
     };
     use audie_user_text::UserText;
 
@@ -78,6 +80,18 @@ mod linux {
                 let (read, time) = timed(|| reader.read());
                 let shown = read.map(|read| (read.text.into_exposed(), read.process));
                 println!("{shown:?} in {time:?}");
+            }
+            "screen" => {
+                println!("works {}", reads_screen());
+                let find: FindLines = Box::new(|picture, _| {
+                    println!("{picture:?}");
+                    Ok(Some(Vec::new()))
+                });
+                let start = Instant::now();
+                let given_up = || start.elapsed() > Duration::from_secs(20);
+                let read =
+                    LinuxScreenReader::new(APP, find).read(&given_up, &|| println!("chosen"));
+                println!("{read:?} in {:?}", start.elapsed());
             }
             "around" => {
                 wait();

@@ -7,8 +7,26 @@ use audie_contract::AppError;
 use audie_speech::{Cancel, SpeechError};
 use audie_user_text::UserText;
 
+/// A text to rewrite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Passage {
+    pub text: UserText,
+    /// The names of the columns of the table the text goes on from. They are not to be said as a row:
+    /// that was in a passage before.
+    pub columns: Option<UserText>,
+}
+
+impl From<UserText> for Passage {
+    fn from(text: UserText) -> Self {
+        Self {
+            text,
+            columns: None,
+        }
+    }
+}
+
 /// Rewrites a text. It returns soon after it is cancelled.
-pub type Rewrite = Arc<dyn Fn(&UserText, &Cancel) -> Result<UserText, NotRewritten> + Send + Sync>;
+pub type Rewrite = Arc<dyn Fn(&Passage, &Cancel) -> Result<UserText, NotRewritten> + Send + Sync>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotRewritten {
@@ -51,7 +69,7 @@ impl Ahead {
         Self(None)
     }
 
-    pub(crate) fn start(rewrite: Rewrite, parts: Vec<UserText>, cancel: Cancel) -> Self {
+    pub(crate) fn start(rewrite: Rewrite, parts: Vec<Passage>, cancel: Cancel) -> Self {
         let (done, results) = sync_channel(1);
         let started = std::thread::Builder::new()
             .name("rewriting".to_owned())
