@@ -14,6 +14,7 @@ use windows::core::Result;
 
 use super::com::Apartment;
 use super::failed;
+use crate::missed::{self, Word};
 use crate::picture::{Picture, Readings};
 
 /// How soon a stop is noticed.
@@ -27,25 +28,46 @@ pub(crate) fn lines(
 ) -> std::result::Result<Option<Vec<Line>>, PlatformError> {
     let failed = |error| failed("the picture was not read", &error);
     let _com = Apartment::multithreaded();
-    let bitmap = bitmap(&picture.with_margin()).map_err(failed)?;
+    let picture = picture.with_margin();
+    let drawn = bitmap(&picture).map_err(failed)?;
+    let mut doubted = None;
     let mut readings = Readings::default();
     for engine in engines().map_err(failed)? {
-        let Some(lines) = read(&engine, &bitmap, is_cancelled).map_err(failed)? else {
+        let Some(found) = read(&engine, &drawn, is_cancelled).map_err(failed)? else {
             return Ok(None);
         };
+        let lines = found.iter().map(line).collect::<Result<_>>();
+        let lines = lines.map_err(failed)?;
         let tag = engine
             .RecognizerLanguage()
             .and_then(|language| language.LanguageTag())
             .map_err(failed)?;
         if let Some(lines) = readings.settle(&tag.to_string_lossy(), lines) {
-            return Ok(Some(lines));
+            return Ok(with_missed(&engine, &picture, lines, is_cancelled));
         }
         tracing::info!(%tag, "the text may be in another language");
+        // The reading that is kept is the first one in doubt.
+        if readings.has_doubtful() {
+            doubted.get_or_insert(engine);
+        }
     }
-    readings
-        .into_doubtful()
-        .map(Some)
-        .ok_or(PlatformError::NoLanguage)
+    let (Some(engine), Some(lines)) = (doubted, readings.into_doubtful()) else {
+        return Err(PlatformError::NoLanguage);
+    };
+    Ok(with_missed(&engine, &picture, lines, is_cancelled))
+}
+
+/// With the cells of a table that were left out. `None` after a stop.
+fn with_missed(
+    engine: &OcrEngine,
+    picture: &Picture,
+    lines: Vec<Line>,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Option<Vec<Line>> {
+    missed::with_missed(picture, lines, |packed| {
+        let found = read(engine, &bitmap(packed)?, is_cancelled)?;
+        found.map(|found| words(&found)).transpose()
+    })
 }
 
 /// One for each language Windows can read here, the ones of the person first. A Windows in English
@@ -89,7 +111,7 @@ fn read(
     engine: &OcrEngine,
     bitmap: &SoftwareBitmap,
     is_cancelled: &dyn Fn() -> bool,
-) -> Result<Option<Vec<Line>>> {
+) -> Result<Option<Vec<OcrLine>>> {
     let reading = engine.RecognizeAsync(bitmap)?;
     let (tell, read) = channel();
     reading.when(move |found| {
@@ -99,12 +121,7 @@ fn read(
     loop {
         match read.recv_timeout(LOOK) {
             Ok(found) => {
-                return found?
-                    .Lines()?
-                    .into_iter()
-                    .map(line)
-                    .collect::<Result<_>>()
-                    .map(Some);
+                return Ok(Some(found?.Lines()?.into_iter().collect()));
             }
             Err(RecvTimeoutError::Timeout) if is_cancelled() => {
                 reading.Cancel()?;
@@ -118,8 +135,25 @@ fn read(
     }
 }
 
+fn words(found: &[OcrLine]) -> Result<Vec<Word>> {
+    let mut words = Vec::new();
+    for line in found {
+        for word in line.Words()? {
+            let place = word.BoundingRect()?;
+            words.push(Word {
+                text: word.Text()?.to_string_lossy(),
+                left: place.X.into(),
+                top: place.Y.into(),
+                width: place.Width.into(),
+                height: place.Height.into(),
+            });
+        }
+    }
+    Ok(words)
+}
+
 /// Windows says where each word is, and not the line.
-fn line(found: OcrLine) -> Result<Line> {
+fn line(found: &OcrLine) -> Result<Line> {
     let (mut left, mut top) = (f32::MAX, f32::MAX);
     let (mut right, mut bottom) = (0.0_f32, 0.0_f32);
     for word in found.Words()? {

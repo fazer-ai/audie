@@ -7,6 +7,7 @@ mod insertion;
 mod keys;
 mod menu;
 mod microphone;
+mod missed;
 mod picture;
 mod private;
 mod selection;
