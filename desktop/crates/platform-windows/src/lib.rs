@@ -31,6 +31,7 @@ mod reach;
 #[cfg(target_os = "windows")]
 mod screen;
 mod selection;
+mod slant;
 mod startup;
 #[cfg(target_os = "windows")]
 pub mod store;
