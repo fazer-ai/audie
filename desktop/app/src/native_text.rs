@@ -204,6 +204,7 @@ fn cause(code: &str) -> Option<&'static str> {
         "no_text_in_picture" => "noTextInPicture",
         "no_picture_language" => "noPictureLanguage",
         "screen_not_allowed" => "screenNotAllowed",
+        "screen_refused" | "screen_refused_shared" => "screenRefused",
         "not_allowed" => "notAllowed",
         "no_audio_device" => "noDevice",
         "audio_device_busy" => "deviceBusy",

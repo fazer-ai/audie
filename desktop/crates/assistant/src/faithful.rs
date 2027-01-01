@@ -13,26 +13,46 @@ use std::collections::{HashMap, HashSet};
 /// - less than half of its words;
 /// - more than a quarter of new words, other than the ones that spelling out brings.
 ///
+/// `columns` are the names of the columns of a table `original` goes on from: the rewrite says them at
+/// its values, but they are no part of what it has to say, nor a row of it.
+///
 /// Words are compared in lower case and without accents.
-pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'static str> {
+pub(crate) fn faithful(
+    original: &str,
+    columns: Option<&str>,
+    candidate: &str,
+) -> Result<String, &'static str> {
     let text = crate::answer::result(candidate, "passage");
     let text = text.as_str();
     if text.is_empty() {
         return Err("empty");
     }
+    let names = columns.unwrap_or_default();
+    if is_said_as_a_row(names, text) {
+        return Err("names as a row");
+    }
+    let named = named_by(names, text);
     let limit = length_limit(original);
     let len = text.chars().count();
     // A table is read with the name of the column again at each value.
-    let again = if is_table(original) {
-        said_again(original, text)
+    let again = if columns.is_some() || is_table(original) {
+        said_again(original, &named, text)
     } else {
         0
     };
-    if len - again > limit || len > limit * 3 {
+    let rows = original.split("; ").count();
+    if len - again > limit || len > limit * 3 + names.chars().count() * rows {
         return Err("too long");
     }
     let original_alnum = alphanumeric_count(original);
-    let output_alnum = alphanumeric_count(text);
+    let mut output_alnum = alphanumeric_count(text);
+    if columns.is_some() {
+        // The names alone are not the values.
+        output_alnum -= again;
+        if leaves_out_a_row(original, text) {
+            return Err("a row is missing");
+        }
+    }
     if output_alnum * 2 < original_alnum {
         return Err("too short");
     }
@@ -45,7 +65,7 @@ pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'stat
             return Err("other words");
         }
     }
-    let exempt = Expandable::of(original);
+    let exempt = Expandable::of(&format!("{names} {original}"));
     let counted: Vec<&String> = output.iter().filter(|w| !exempt.covers(w)).collect();
     if counted.len() >= MIN_GROUNDING_WORDS {
         let mut known = rejoined_words(original);
@@ -53,7 +73,7 @@ pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'stat
         let mut short = short_forms(original, text);
         let new = counted
             .iter()
-            .filter(|w| !source.contains(**w) && !known.contains(**w))
+            .filter(|w| !source.contains(**w) && !known.contains(**w) && !named.contains(**w))
             .filter(|word| {
                 let found = short.iter().position(|short| abbreviates(short, word));
                 found.map(|at| short.swap_remove(at)).is_none()
@@ -66,6 +86,67 @@ pub(crate) fn faithful(original: &str, candidate: &str) -> Result<String, &'stat
     Ok(text.to_string())
 }
 
+/// The words that say the names of the columns, folded: as they are written, or in full.
+fn named_by(names: &str, output: &str) -> HashSet<String> {
+    let mut named: HashSet<String> = words(names).map(fold_word).collect();
+    named.extend(acronym_words(names, output));
+    for short in short_forms(names, output) {
+        let full = words(output)
+            .map(fold_word)
+            .find(|word| abbreviates(&short, word) && !named.contains(word));
+        named.extend(full);
+    }
+    named
+}
+
+/// A row whose words are all gone: a model takes the first one for the names of the columns.
+fn leaves_out_a_row(rows: &str, output: &str) -> bool {
+    let said = grounding_words(output);
+    let short = short_forms(rows, output);
+    rows.split("; ").any(|row| {
+        let words = grounding_words(row);
+        !words.is_empty()
+            && words
+                .iter()
+                .all(|word| !said.contains(word) && !short.contains(word))
+            && !is_spelled_in(row, output)
+    })
+}
+
+/// Whether an acronym of `row` is said letter by letter: "i cê eme esse" for ICMS.
+fn is_spelled_in(row: &str, output: &str) -> bool {
+    // "agá", "dáblio" and "ípsilon" do not have the letter, and the other names are short.
+    let says = |word: &str, letter: char| {
+        (word.chars().count() < MIN_GROUNDING_WORD_CHARS || LETTER_WORDS.contains(&word))
+            && (word.contains(letter) || matches!(letter, 'h' | 'w' | 'y'))
+    };
+    let said: Vec<String> = words(output).map(fold_word).collect();
+    words(row)
+        .filter(|word| word.chars().count() >= 2 && word.chars().all(char::is_uppercase))
+        .any(|acronym| {
+            let letters: Vec<char> = fold_word(acronym).chars().collect();
+            said.windows(letters.len()).any(|run| {
+                run.iter()
+                    .zip(&letters)
+                    .all(|(word, letter)| says(word, *letter))
+            })
+        })
+}
+
+/// The names one after the other, with no value between them, which may be in digits.
+fn is_said_as_a_row(names: &str, output: &str) -> bool {
+    let tokens = |text: &str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(fold_word)
+            .collect()
+    };
+    let columns = names.split(", ").filter(|name| !tokens(name).is_empty());
+    let is_row = columns.count() >= 2;
+    let names = tokens(names);
+    is_row && tokens(output).windows(names.len()).any(|run| run == names)
+}
+
 /// Mostly numbers, with or without the signs around the cells: a PDF gives none.
 fn is_table(text: &str) -> bool {
     let cells = || {
@@ -76,16 +157,33 @@ fn is_table(text: &str) -> bool {
     let numbers = cells()
         .filter(|word| word.starts_with(|c: char| c.is_ascii_digit()))
         .count();
-    numbers >= 6 && numbers * 4 >= all
+    (numbers >= 6 && numbers * 4 >= all) || has_rows(text)
 }
 
-/// Characters of what the output says again: the words of the original, and the ones that spell out
-/// its numbers.
-fn said_again(original: &str, output: &str) -> usize {
+/// Three rows or more with as many cells as the first, as the display text has a copied table. A row
+/// may have less, when its last cells are empty.
+fn has_rows(text: &str) -> bool {
+    let cells = |row: &str| row.split(", ").count();
+    let mut rows = text.split("; ");
+    let columns = rows.next().map_or(0, cells);
+    let rows: Vec<usize> = rows.map(cells).collect();
+    let whole = rows.iter().filter(|&&cells| cells == columns).count();
+    columns >= 2
+        && rows.len() >= 2
+        && rows.iter().all(|&cells| cells <= columns)
+        && whole * 2 >= rows.len()
+}
+
+/// Characters of what the output says again: the words of the original, the ones that spell out its
+/// numbers, and the ones in `named`, which it never had to say.
+fn said_again(original: &str, named: &HashSet<String>, output: &str) -> usize {
     let exempt = Expandable::of(original);
     let mut left: HashMap<String, usize> = HashMap::new();
     for word in words(original) {
         *left.entry(fold_word(word)).or_default() += 1;
+    }
+    for word in named {
+        left.entry(word.clone()).or_default();
     }
     words(output)
         .filter(|word| {
@@ -942,6 +1040,10 @@ const ABBREVIATION_WORDS: &[&str] = &[
 mod tests {
     use super::*;
 
+    fn faithful(original: &str, candidate: &str) -> Result<String, &'static str> {
+        super::faithful(original, None, candidate)
+    }
+
     #[test]
     fn short_forms_said_in_full_are_not_new_words() {
         for (original, read) in [
@@ -1079,6 +1181,88 @@ mod tests {
         assert!(faithful("Oi.", &runaway).is_err());
         // Expanding numbers and acronyms legitimately grows the text a lot.
         assert!(faithful("US$ 139", "cento e trinta e nove dólares").is_ok());
+    }
+
+    #[test]
+    fn a_table_of_words_is_read_with_its_columns_said_at_each_value() {
+        let table = "Turma, Segunda, Quarta, Sexta; Azul, Dança, -, Vôlei; Verde, -, Judô, Coral; Branca, Dança, Judô.";
+        let read = "Turma: Azul. Segunda: Dança. Quarta: vazio. Sexta: Vôlei.\nTurma: Verde. Segunda: vazio. Quarta: Judô. Sexta: Coral.\nTurma: Branca. Segunda: Dança. Quarta: Judô. Sexta: vazio.";
+        assert!(faithful(table, read).is_ok());
+        assert!(faithful(table, &read.repeat(6)).is_err());
+        assert!(
+            faithful(
+                table,
+                &format!("{read} O professor faltou ontem, avisou os pais e remarcou a apresentação para outro mês.")
+            )
+            .is_err()
+        );
+        // Sentences with commas are no table.
+        assert!(!has_rows(
+            "Ele chegou cedo, sentou e leu; ela veio depois; ninguém falou nada."
+        ));
+    }
+
+    #[test]
+    fn the_names_of_the_columns_of_a_table_it_goes_on_from_are_said_and_not_a_sentence() {
+        let names = "Produto, Qtd, Peso, Corredor";
+        let rows = "Inhame, 177, 13,11, B; Jiló, 24, 2,5, C; Quiabo, 31, 4,2, A.";
+        let read = "Produto: Inhame. Quantidade: cento e setenta e sete. Peso: treze vírgula onze. Corredor: B.\nProduto: Jiló. Quantidade: vinte e quatro. Peso: dois vírgula cinco. Corredor: C.\nProduto: Quiabo. Quantidade: trinta e um. Peso: quatro vírgula dois. Corredor: A.";
+        let check = |read: &str| super::faithful(rows, Some(names), read).map(drop);
+        assert_eq!(check(read), Ok(()));
+        // Without them it is another text.
+        assert!(faithful(rows, read).is_err());
+        let invented =
+            "O gerente avisou ontem que vai fechar a loja mais cedo durante todo o feriado.";
+        assert_eq!(check(&format!("{read} {invented}")), Err("words added"));
+        assert_eq!(
+            check(&format!("Produto, Qtd, Peso, Corredor.\n{read}")),
+            Err("names as a row")
+        );
+        assert_eq!(check(&read.repeat(6)), Err("too long"));
+        let (_, but_the_first) = read.split_once('\n').unwrap();
+        assert_eq!(check(but_the_first), Err("a row is missing"));
+        let only_names = "Produto. Quantidade. Peso. Corredor. ".repeat(3);
+        assert!(check(&only_names).is_err());
+        assert_eq!(
+            super::faithful("12, 45, 7, 3; 13, 46, 8, 4.", Some(names), &only_names),
+            Err("too short")
+        );
+
+        // Digits that stay as they are come between the names.
+        let digits = |names: &str, rows: &str, read: &str| {
+            super::faithful(rows, Some(names), read).map(drop)
+        };
+        let read = "Quantidade: 12. Preço: 310. Quantidade: 15. Preço: 420.";
+        assert_eq!(
+            digits("Quantidade, Preço", "12, 310; 15, 420.", read),
+            Ok(())
+        );
+        let read = "Preço unitário: 310. Preço unitário: 420.";
+        assert_eq!(digits("-, Preço unitário", "1, 310; 2, 420.", read), Ok(()));
+        // The letters of an acronym are its row.
+        let taxes = "ICMS, 18; Frete, 40.";
+        let read = "Imposto: i cê eme esse. Alíquota: dezoito. Imposto: Frete. Alíquota: quarenta.";
+        assert_eq!(digits("Imposto, Alíquota", taxes, read), Ok(()));
+        let read = "Imposto: Frete. Alíquota: quarenta.";
+        assert_eq!(
+            digits("Imposto, Alíquota", taxes, read),
+            Err("a row is missing")
+        );
+
+        // Words alone, as a row of a Markdown table.
+        let check = |read: &str| {
+            super::faithful(
+                "Azul, Dança, Vôlei.",
+                Some("Turma, Segunda-feira, Quarta-feira"),
+                read,
+            )
+            .map(drop)
+        };
+        assert_eq!(
+            check("Turma: Azul. Segunda-feira: Dança. Quarta-feira: Vôlei."),
+            Ok(())
+        );
+        assert!(check("Turma: Azul. A professora cancelou todas as aulas desta semana.").is_err());
     }
 
     /// As Preview copies it, from the Brazilian table of food composition (TACO, Unicamp).

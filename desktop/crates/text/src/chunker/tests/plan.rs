@@ -525,3 +525,24 @@ fn every_corpus_text_plans_back_to_its_display_text() {
         }
     }
 }
+
+#[test]
+fn a_table_is_cut_only_after_a_row_and_its_first_chunk_has_more_than_the_header() {
+    let mut table = "Cidade, Área, População, Escolas;".to_string();
+    for i in 0..20 {
+        table.push_str(&format!("\nVila Serena {i}, 3{i}, 12.4{i}, 1{i};"));
+    }
+    table.push_str("\nRio Manso, 455, 27.900, 31.");
+    let plan = plan_read(
+        &table,
+        &SpeechRules::new(ReadLanguages::only(Lang::PtBr)),
+        &ChunkOptions::new(ChunkLimits::BUFFERED),
+    );
+    assert_plan_holds(&plan, false);
+    assert!(plan.chunks.len() > 1);
+    assert!(plan.chunks[0].text.len() > 200, "{:?}", plan.chunks[0].text);
+    for chunk in &plan.chunks {
+        assert!(chunk.text.ends_with([';', '.']), "{:?}", chunk.text);
+        assert!(chunk.text.len() <= ChunkLimits::BUFFERED.hard_limit);
+    }
+}

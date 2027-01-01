@@ -77,6 +77,25 @@ pub(super) fn draw(canvas: &mut Canvas, icon: Icon, area: Area, color: Rgba) {
             canvas.round(square(4.0, 3.5, 3.0, 9.0), 1.0, color);
             canvas.round(square(9.0, 3.5, 3.0, 9.0), 1.0, color);
         }
+        Icon::Text => {
+            canvas.stroke_all(
+                [
+                    line(&[(2.75, 4.0), (13.25, 4.0)]),
+                    line(&[(2.75, 8.0), (13.25, 8.0)]),
+                    line(&[(2.75, 12.0), (9.25, 12.0)]),
+                ],
+                color,
+            );
+        }
+        Icon::Fold => {
+            canvas.stroke_all(
+                [
+                    line(&[(4.75, 2.75), (8.0, 6.0), (11.25, 2.75)]),
+                    line(&[(4.75, 13.25), (8.0, 10.0), (11.25, 13.25)]),
+                ],
+                color,
+            );
+        }
         Icon::Play => {
             let triangle = path(|path| {
                 path.move_to(5.25, 3.75);

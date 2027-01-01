@@ -6,6 +6,8 @@ use crate::{Catalog, CatalogError};
 pub const DICTATION: &str = "dictation";
 /// The kind of the models that turn text into speech.
 pub const READING: &str = "reading";
+/// The kind of the models that find the text in a picture. macOS and Windows do it by themselves.
+pub const PICTURES: &str = "pictures";
 
 /// Models the app offered once. What is left of them is deleted.
 pub const RETIRED: [&str; 1] = ["canora-portuguese"];
@@ -25,10 +27,10 @@ mod tests {
     }
 
     #[test]
-    fn the_catalog_is_valid_and_has_the_two_models() {
+    fn the_catalog_is_valid_and_has_the_models_of_the_app() {
         let catalog = audie_catalog().unwrap();
         let ids: Vec<_> = catalog.models().iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["parakeet-ultra", "kokoro"]);
+        assert_eq!(ids, ["parakeet-ultra", "kokoro", "pp-ocrv5"]);
         assert!(!ids.iter().any(|id| RETIRED.contains(id)));
     }
 
@@ -40,6 +42,7 @@ mod tests {
         );
         assert_eq!(recommended(READING, "pt-BR").as_deref(), Some("kokoro"));
         assert_eq!(recommended(READING, "en-US").as_deref(), Some("kokoro"));
+        assert_eq!(recommended(PICTURES, "pt-BR").as_deref(), Some("pp-ocrv5"));
         assert_eq!(recommended(DICTATION, "ja"), None);
     }
 

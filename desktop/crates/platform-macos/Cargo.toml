@@ -67,6 +67,7 @@ objc2-vision = { version = "0.3.2", default-features = false, features = [
     "VNTypes",
     "objc2-core-foundation",
 ] }
+png = "0.18"
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = [

@@ -283,7 +283,7 @@ pub(crate) fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             let reading = ReadingPipeline::start(
                 ReadingParts {
                     selection: system.selection_reader(),
-                    screen: system.screen_reader(),
+                    screen: system.screen_reader(&models),
                     synthesizer: Box::new(AnyVoice(Arc::clone(&voices))),
                     player: player.clone(),
                     highlighter: Box::new(Follow::new(Arc::clone(&over_apps))),

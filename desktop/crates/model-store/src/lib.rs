@@ -28,7 +28,7 @@ mod retry;
 mod state;
 mod store;
 
-pub use audie::{DICTATION, READING, RETIRED, audie_catalog};
+pub use audie::{DICTATION, PICTURES, READING, RETIRED, audie_catalog};
 pub use catalog::{Catalog, CatalogError, Licence, ModelEntry, ModelFile};
 pub use digest::Sha256Digest;
 pub use disk::{DiskSpace, SystemDisk};

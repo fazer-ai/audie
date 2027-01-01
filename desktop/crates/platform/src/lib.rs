@@ -3,7 +3,9 @@
 
 use audie_user_text::UserText;
 
+pub mod area;
 pub mod picture;
+mod table;
 
 /// Reads the text selected in the app in focus.
 pub trait SelectionReader: Send {
@@ -115,6 +117,10 @@ pub enum PlatformError {
     /// Seeing what is on the screen has a permission of its own.
     #[error("the system did not let the app see the screen")]
     ScreenNotAllowed,
+    /// The person said no to the question of the system, which keeps the answer. It is shared when
+    /// the system does not know which app asked, and the answer is of all of them.
+    #[error("the person did not let the app see the screen")]
+    ScreenRefused { is_shared: bool },
     #[error("there is no text in the picture")]
     NoText,
     /// The system reads pictures, but not in the language of this one.
@@ -139,6 +145,8 @@ impl PlatformError {
             Self::NothingSelected => "nothing_selected",
             Self::NotAllowed => "not_allowed",
             Self::ScreenNotAllowed => "screen_not_allowed",
+            Self::ScreenRefused { is_shared: false } => "screen_refused",
+            Self::ScreenRefused { is_shared: true } => "screen_refused_shared",
             Self::NoText => "no_text_in_picture",
             Self::NoLanguage => "no_picture_language",
             Self::Protected => "protected_field",

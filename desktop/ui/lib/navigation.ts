@@ -1,4 +1,10 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 export type SectionKey =
   | "reading"
@@ -32,7 +38,7 @@ export function useVisits(first: SectionKey) {
     setState((state) =>
       state.visits[state.at + by] ? { ...state, at: state.at + by } : state,
     );
-  const goTo = (section: SectionKey) =>
+  const goTo = useCallback((section: SectionKey) => {
     setState((state) => {
       const current = state.visits[state.at];
       if (!current || current.section === section) return state;
@@ -40,6 +46,7 @@ export function useVisits(first: SectionKey) {
       const id = Math.max(...state.visits.map((visit) => visit.id)) + 1;
       return { visits: [...past, { id, section }], at: past.length };
     });
+  }, []);
   return {
     current: visits[at] ?? { id: 0, section: first },
     canGoBack: at > 0,

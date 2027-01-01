@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::stage::{METER_BARS, Subject};
 use crate::text::{Block, Fonts, Limit, TextStyle};
-use crate::view::{Action, Notice, Passage, Tone, View};
+use crate::view::{Action, Notice, Passage, Tone, View, Words};
 
 pub(crate) const BAR_HEIGHT: f32 = 36.0;
 pub(crate) const RADIUS: f32 = 18.0;
@@ -58,6 +58,8 @@ pub(crate) enum Icon {
     Stop,
     Pause,
     Play,
+    Text,
+    Fold,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,13 +142,18 @@ impl Content {
                 row.working(label, fonts, scale);
                 row.gap(END);
             }
-            Subject::View(View::Reading { paused, passage }) => {
-                let block = passage.as_ref().map(|passage| {
-                    before
-                        .and_then(|(subject, content)| content.passage_of(subject, passage))
-                        .unwrap_or_else(|| set(passage, fonts, scale))
-                });
-                row.reading(*paused, block, scale);
+            Subject::View(View::Reading { paused, words }) => {
+                let (block, fold) = match words {
+                    Words::Elsewhere => (None, None),
+                    Words::Closed => (None, Some((Action::OpenText, Icon::Text))),
+                    Words::Open(passage) => {
+                        let block = before
+                            .and_then(|(subject, content)| content.passage_of(subject, passage))
+                            .unwrap_or_else(|| set(passage, fonts, scale));
+                        (Some(block), Some((Action::CloseText, Icon::Fold)))
+                    }
+                };
+                row.reading(*paused, block, fold, scale);
             }
         }
         row.end()
@@ -168,7 +175,7 @@ impl Content {
 
     fn passage_of(&self, subject: &Subject, wanted: &Passage) -> Option<Arc<Block>> {
         let Subject::View(View::Reading {
-            passage: Some(passage),
+            words: Words::Open(passage),
             ..
         }) = subject
         else {
@@ -292,7 +299,13 @@ impl Row {
         self.label(label(text, 1, fonts, scale), scale);
     }
 
-    fn reading(&mut self, paused: bool, passage: Option<Arc<Block>>, scale: f32) {
+    fn reading(
+        &mut self,
+        paused: bool,
+        passage: Option<Arc<Block>>,
+        fold: Option<(Action, Icon)>,
+        scale: f32,
+    ) {
         self.gap(END);
         if let Some(block) = passage {
             let line_height = block.line_height / scale;
@@ -314,6 +327,11 @@ impl Row {
             self.icon(Icon::Voice, if paused { Tint::Muted } else { Tint::Accent });
         }
         self.gap(TIGHT * 2.0);
+        // First, so the other two stay where they are at the end of the bar.
+        if let Some((action, icon)) = fold {
+            self.icon_button(action, Face::Quiet(icon));
+            self.gap(TIGHT);
+        }
         if paused {
             self.icon_button(Action::Resume, Face::Quiet(Icon::Play));
         } else {
@@ -376,7 +394,7 @@ mod tests {
     fn reading(text: &str) -> View {
         View::Reading {
             paused: false,
-            passage: Some(Passage {
+            words: Words::Open(Passage {
                 text: Arc::new(UserText::new(text)),
                 word: None,
             }),
@@ -396,7 +414,11 @@ mod tests {
         let label = String::from("Transcrevendo");
         let reading = |paused| View::Reading {
             paused,
-            passage: None,
+            words: Words::Elsewhere,
+        };
+        let closed = View::Reading {
+            paused: true,
+            words: Words::Closed,
         };
         for (view, expected) in [
             (held, vec![]),
@@ -410,6 +432,11 @@ mod tests {
             (View::Inserting { label }, vec![]),
             (reading(false), vec![Action::Pause, Action::Stop]),
             (reading(true), vec![Action::Resume, Action::Stop]),
+            (closed, vec![Action::OpenText, Action::Resume, Action::Stop]),
+            (
+                self::reading("o texto"),
+                vec![Action::CloseText, Action::Pause, Action::Stop],
+            ),
         ] {
             assert_eq!(actions(&lay_out(view)), expected);
         }
@@ -419,7 +446,7 @@ mod tests {
     fn a_button_answers_inside_its_area_only() {
         let content = lay_out(View::Reading {
             paused: false,
-            passage: None,
+            words: Words::Elsewhere,
         });
         let middle = BAR_HEIGHT / 2.0;
         assert_eq!(content.button_at(4.0, middle), None);
@@ -453,6 +480,20 @@ mod tests {
         assert_eq!(passage.first_line(&middle), Some(line - 1));
         assert_eq!(passage.first_line(&word("palavra59")), Some(lines - 3));
         assert_eq!(passage.first_line(&(9_000..9_001)), None);
+    }
+
+    #[test]
+    fn a_closed_text_takes_the_room_of_a_button_and_no_more() {
+        let bar = |words| {
+            lay_out(View::Reading {
+                paused: false,
+                words,
+            })
+        };
+        let (plain, closed) = (bar(Words::Elsewhere), bar(Words::Closed));
+        assert!(closed.passage().is_none());
+        assert_eq!(closed.height, BAR_HEIGHT);
+        assert!(closed.width <= plain.width + BUTTON + TIGHT + 1.0);
     }
 
     #[test]

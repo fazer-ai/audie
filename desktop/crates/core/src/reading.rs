@@ -18,14 +18,14 @@ use audie_session::{Device, Event, ReadingEffect, RunId};
 use audie_speech::{Cancel, Flow, SpeechError, Speed, Synthesizer, TtsRequest, TtsSink, WordMark};
 use audie_text::chunker::{ChunkLimits, ChunkOptions, plan_read};
 use audie_text::language::{Lang, ReadLanguages, main_language};
-use audie_text::markdown::to_display_text;
+use audie_text::markdown::to_display;
 use audie_text::pronunciation::PronunciationRule;
 use audie_text::speech::{ChunkPreparer, PreparedChunk, SpeechRules};
 use audie_text::timing::{ChunkIds, ChunkTimelineBuilder, PlanChunk, PreparedSpeech, ReadPace};
 use audie_timeline::{ChunkTimeline, ReadingProgress, Utf16Index};
 use audie_user_text::UserText;
 
-use crate::rewrite::{Ahead, Part};
+use crate::rewrite::{Ahead, Part, Passage};
 use crate::thread::{guarded, send};
 use crate::{ReadingDriver, Reporter, Rewrite};
 use edges::Edges;
@@ -305,6 +305,10 @@ impl Control {
     fn stop(&self) {
         // Before the lock: a playback that is put here later sees it.
         self.cancel.cancel();
+        self.silence();
+    }
+
+    fn silence(&self) {
         if let Some(playback) = lock(&self.playback).take() {
             playback.stop();
         }
@@ -344,13 +348,16 @@ impl Control {
     }
 }
 
-/// Silences a reading that fails, or panics, halfway.
-struct StopUnlessDone<'a>(Option<&'a Control>);
+/// Silences what fails, or panics, halfway. It goes away before the feed does: a feed that ends says
+/// that everything was heard.
+struct UnlessDone<'a>(Option<Ending<'a>>);
 
-impl Drop for StopUnlessDone<'_> {
+type Ending<'a> = (&'a Control, fn(&Control));
+
+impl Drop for UnlessDone<'_> {
     fn drop(&mut self) {
-        if let Some(control) = self.0 {
-            control.stop();
+        if let Some((control, end)) = self.0 {
+            end(control);
         }
     }
 }
@@ -445,11 +452,14 @@ impl Reader {
         };
         let (playback, mut feed) = self.player.play(play_options(device), on_event)?;
         control.hold(playback);
+        // Not stopped: only the person does that, and then there is no failure to tell.
+        let mut unfinished = UnlessDone(Some((control, Control::silence)));
         let languages = ReadLanguages::only(sample.language);
         let chunk =
             ChunkPreparer::new(SpeechRules::new(languages)).prepare(0, sample.text.expose());
         let track = Mutex::new(Track::default());
         let spoken = self.speak(&chunk, &options, &mut feed, &track, None, &control.cancel)?;
+        unfinished.0 = None;
         if spoken.is_continue() {
             feed.finish();
         }
@@ -484,7 +494,8 @@ impl Reader {
             return Ok(());
         };
         let options = (self.options)();
-        let display = to_display_text(selection.text.expose());
+        let shown = to_display(selection.text.expose());
+        let display = shown.text.as_str();
         if !display.chars().any(char::is_alphanumeric) {
             return Err(match place {
                 Place::Selection => PlatformError::NothingSelected,
@@ -492,28 +503,27 @@ impl Reader {
             }
             .into());
         }
-        let Some(languages) = languages_of(&display, &options.voices) else {
+        let Some(languages) = languages_of(display, &options.voices) else {
             return Err(SpeechError::ModelMissing.into());
         };
         let tape = (self.on_read)(ReadText {
-            text: UserText::new(display.as_str()),
+            text: UserText::new(display),
             language: languages.primary,
             voice: voice_of(&options.voices, languages.primary).map(str::to_owned),
         });
 
         let (playback, mut feed) = self.play(run, control, options.output.clone())?;
         control.hold(playback.clone());
-        // Goes away before the feed does. A feed that ends says the reading went to its end.
-        let mut unfinished = StopUnlessDone(Some(control));
+        let mut unfinished = UnlessDone(Some((control, Control::stop)));
         let track = Arc::new(Mutex::new(Track::default()));
-        let mut taping = Taping::new(tape, Arc::clone(&track), &display);
+        let mut taping = Taping::new(tape, Arc::clone(&track), display);
         self.follow(
             run,
             control,
             playback,
             &track,
             selection,
-            UserText::new(display.as_str()),
+            UserText::new(display),
         );
 
         let rules = SpeechRules {
@@ -521,13 +531,16 @@ impl Reader {
             dictionary: options.dictionary.clone(),
             ..SpeechRules::new(languages)
         };
-        let plan = plan_read(&display, &rules, &ChunkOptions::new(ChunkLimits::BUFFERED));
+        let plan = plan_read(display, &rules, &ChunkOptions::new(ChunkLimits::BUFFERED));
         let display_utf16 = Utf16Index::new(&plan.display);
         let mut preparer = ChunkPreparer::new(rules);
         let mut pace = ReadPace::new(options.speed.factor(), TRACK_RATE);
         let mut ahead = match &options.rewrite {
             Some(rewrite) => {
-                let parts = plan.chunks.iter().map(|chunk| UserText::new(&*chunk.text));
+                let parts = plan.chunks.iter().map(|chunk| Passage {
+                    text: UserText::new(&*chunk.text),
+                    columns: shown.columns_at(chunk.display.start).map(UserText::new),
+                });
                 Ahead::start(Arc::clone(rewrite), parts.collect(), control.cancel.clone())
             }
             None => Ahead::none(),

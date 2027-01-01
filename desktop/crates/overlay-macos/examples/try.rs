@@ -25,7 +25,7 @@ mod mac {
     use std::time::Duration;
 
     use audie_overlay::{
-        Bar, BarWindow, Look, Notice, Passage, Picture, PointerSender, Spot, Tone, View,
+        Bar, BarWindow, Look, Notice, Passage, Picture, PointerSender, Spot, Tone, View, Words,
     };
     use audie_overlay_macos::MacBar;
     use dispatch2::run_on_main;
@@ -179,7 +179,7 @@ mod mac {
     fn reading(passage: Option<Passage>) -> View {
         View::Reading {
             paused: false,
-            passage,
+            words: passage.map_or(Words::Elsewhere, Words::Open),
         }
     }
 

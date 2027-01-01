@@ -350,7 +350,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "audie-app"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "audie-assistant",
  "audie-audio",
@@ -366,6 +366,7 @@ dependencies = [
  "audie-inplace-windows",
  "audie-media",
  "audie-model-store",
+ "audie-ocr-onnx",
  "audie-overlay",
  "audie-overlay-macos",
  "audie-platform",
@@ -613,6 +614,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "audie-ocr-onnx"
+version = "0.0.0"
+dependencies = [
+ "audie-platform",
+ "audie-user-text",
+ "audie-worker",
+ "ort",
+ "png",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "audie-overlay"
 version = "0.0.0"
 dependencies = [
@@ -661,6 +675,7 @@ dependencies = [
  "audie-platform",
  "audie-user-text",
  "futures-lite",
+ "png",
  "serde",
  "thiserror 2.0.21",
  "tracing",
@@ -685,6 +700,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "objc2-vision",
+ "png",
  "tracing",
 ]
 

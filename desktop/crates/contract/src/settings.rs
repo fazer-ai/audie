@@ -47,6 +47,9 @@ pub struct Settings {
     pub launch_at_login: bool,
     pub check_for_updates: bool,
     pub bar: BarPlace,
+    /// The bar has the text being read, when the words cannot be marked where they are. A button of
+    /// the bar changes it too.
+    pub bar_text: bool,
     pub reading: ReadingSettings,
     pub dictation: DictationSettings,
     pub assistant: AssistantSettings,
@@ -133,6 +136,7 @@ impl Default for Settings {
             launch_at_login: false,
             check_for_updates: true,
             bar: BarPlace::default(),
+            bar_text: false,
             reading: ReadingSettings::default(),
             dictation: DictationSettings::default(),
             assistant: AssistantSettings::default(),
@@ -520,6 +524,7 @@ mod tests {
         .unwrap_or_default();
         assert_eq!(settings.reading.speed, 250);
         assert!(settings.reading.highlight.enabled);
+        assert!(!settings.bar_text);
         assert_eq!(settings.dictation.fillers, Fillers::Keep);
         assert_eq!(settings.dictation.tidy.prompt, "clean");
         assert_eq!(settings.history.keep, HistoryKeep::Week);

@@ -4,6 +4,7 @@ use audie_platform::PlatformError;
 use audie_platform::picture::Line;
 use audie_user_text::UserText;
 use objc2::AnyThread as _;
+use objc2::available;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSError, NSLocale, NSString};
 use objc2_vision::{
@@ -16,6 +17,17 @@ pub(crate) fn lines(png: &[u8]) -> Result<Vec<Line>, PlatformError> {
     let (width, height) = size(png).ok_or_else(|| PlatformError::Failed {
         detail: "the picture is not a PNG".to_owned(),
     })?;
+    // macOS 27 reads the whole picture well, and there the crop can lose a cell near the edge.
+    let cropped = if available!(macos = 27.0) {
+        None
+    } else {
+        crate::crop::cropped(png)
+    };
+    let (png, left, top) = match &cropped {
+        Some(part) => (part.png.as_slice(), part.left as f64, part.top as f64),
+        None => (png, 0.0, 0.0),
+    };
+    let (width, height) = size(png).unwrap_or((width, height));
     autoreleasepool(|_| {
         let request = VNRecognizeTextRequest::new();
         request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
@@ -40,9 +52,9 @@ pub(crate) fn lines(png: &[u8]) -> Result<Vec<Line>, PlatformError> {
             let place = unsafe { line.boundingBox() };
             Some(Line {
                 text: UserText::new(text.to_string()),
-                left: place.origin.x * width,
+                left: left + place.origin.x * width,
                 // Vision counts from the bottom.
-                top: (1.0 - place.origin.y - place.size.height) * height,
+                top: top + (1.0 - place.origin.y - place.size.height) * height,
                 width: place.size.width * width,
                 height: place.size.height * height,
             })

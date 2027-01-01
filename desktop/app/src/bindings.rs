@@ -13,6 +13,7 @@ pub(crate) fn builder() -> Builder<tauri::Wry> {
     Builder::new()
         .commands(collect_commands![
             commands::app_info,
+            commands::ask_about_screen_again,
             commands::assistant_key,
             commands::assistant_models,
             commands::assistant_set_key,

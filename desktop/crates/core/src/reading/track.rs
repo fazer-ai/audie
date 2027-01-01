@@ -185,10 +185,18 @@ impl Track {
     /// What is spoken at a moment.
     pub(super) fn spoken(&mut self, moment: Moment) -> Option<Spoken> {
         let timeline = self.timeline(moment)?;
-        Some(Spoken {
-            word: last_started(&timeline.words, moment.at),
-            sentence: last_started(&timeline.sentences, moment.at),
-        })
+        let word = last_started(&timeline.words, moment.at);
+        let mut sentence = last_started(&timeline.sentences, moment.at);
+        // A table is one sentence over many parts, and with no word the part is what says where it is.
+        if word.is_none()
+            && let Some(whole) = &mut sentence
+        {
+            let part = whole.start.max(timeline.text_start)..whole.end.min(timeline.text_end);
+            if !part.is_empty() {
+                *whole = part;
+            }
+        }
+        Some(Spoken { word, sentence })
     }
 }
 

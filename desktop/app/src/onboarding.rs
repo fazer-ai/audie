@@ -36,7 +36,7 @@ pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
         return false;
     }
     if !is_missing(&state, wanted) {
-        return wanted == Use::ReadingScreen && ask_screen(app, &state);
+        return wanted == Use::ReadingScreen && (ask_model(app, &state) || ask_screen(app, &state));
     }
     permissions::refresh(app);
     let saved = state.settings().update(|settings| {
@@ -48,6 +48,25 @@ pub(crate) fn takes_over(app: &AppHandle, wanted: Use) -> bool {
     }
     commands::announce(app, Topic::Settings);
     windows::open_settings(app);
+    true
+}
+
+/// Where the text of a picture comes from a model, nobody has it before asking for this. The window
+/// opens on where it is downloaded, and one that is already open says where that is. Says whether it
+/// had to.
+fn ask_model(app: &AppHandle, state: &AppState) -> bool {
+    if !system::READS_WITH_MODEL {
+        return false;
+    }
+    let (code, cause) = if !system::reads_screen() {
+        ("speech_failed", "unsupported")
+    } else if state.models().pictures_folder().is_none() {
+        windows::open_settings(app);
+        ("picture_model_missing", "picture_model_missing")
+    } else {
+        return false;
+    };
+    state.core().reporter().notice(code, AppError::new(cause));
     true
 }
 

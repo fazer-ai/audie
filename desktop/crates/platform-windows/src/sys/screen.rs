@@ -8,6 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use audie_platform::PlatformError;
+use audie_platform::area::{Area, Drawing};
 use windows::Win32::Foundation::{
     ERROR_CLASS_ALREADY_EXISTS, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM,
 };
@@ -33,7 +34,6 @@ use super::bar::dpi::InPixels;
 use super::bar::native::{dispatch, next_message};
 use super::bar::surface::Surface;
 use super::failed;
-use crate::area::{Area, Drawing};
 use crate::picture::Picture;
 
 /// For the menu the person clicked to fade away, or it would be in the picture.

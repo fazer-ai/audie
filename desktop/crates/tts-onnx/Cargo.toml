@@ -9,14 +9,7 @@ publish.workspace = true
 
 [dependencies]
 audie-speech.workspace = true
-# A release candidate, so the version is exact. Only what the CPU needs: no ndarray, no dylibs.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = [
-    "api-17",
-    "download-binaries",
-    "std",
-    "tls-native",
-    "tracing",
-] }
+ort.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 audie-stretch.workspace = true

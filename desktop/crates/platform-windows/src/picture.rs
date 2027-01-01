@@ -37,13 +37,58 @@ impl Picture {
     }
 }
 
+/// What the English of Windows makes of "ã", "õ", "ç" and the like. One may be in a name, as in "Müller".
+const NOT_ENGLISH: [char; 10] = ['ä', 'å', 'ö', 'ø', 'ü', 'Ä', 'Å', 'Ö', 'Ø', 'Ü'];
+
+/// Picks one of the readings of a picture, each in another language.
+#[derive(Default)]
+pub(crate) struct Readings {
+    doubtful: Option<Vec<Line>>,
+}
+
+impl Readings {
+    /// Gives the reading back when it is the one. Otherwise the next language is worth a try.
+    pub(crate) fn settle(&mut self, tag: &str, lines: Vec<Line>) -> Option<Vec<Line>> {
+        if is_misread(tag, &lines) {
+            return None;
+        }
+        // Few words of a table have an accent, so one is enough to ask another language. When that
+        // one sees the same letter, it is there.
+        let is_doubtful = lines
+            .iter()
+            .any(|line| line.text.expose().contains(NOT_ENGLISH));
+        let is_worse = self.doubtful.is_some() && (is_doubtful || !is_latin(&lines));
+        if is_worse || is_doubtful && is_english(tag) {
+            self.doubtful.get_or_insert(lines);
+            return None;
+        }
+        Some(lines)
+    }
+
+    /// What is left when no reading was the one.
+    pub(crate) fn into_doubtful(self) -> Option<Vec<Line>> {
+        self.doubtful
+    }
+}
+
+/// A language of another alphabet writes the words of this one with letters that look alike.
+fn is_latin(lines: &[Line]) -> bool {
+    lines
+        .iter()
+        .flat_map(|line| line.text.expose().chars())
+        .filter(|c| c.is_alphabetic())
+        .all(|c| matches!(c, '\0'..='\u{24f}' | '\u{1e00}'..='\u{1eff}'))
+}
+
+fn is_english(tag: &str) -> bool {
+    tag.split('-')
+        .next()
+        .is_some_and(|language| language.eq_ignore_ascii_case("en"))
+}
+
 /// Whether what knows only the language `tag` read a text in another. Windows does not say so: with
 /// only its English, "começou" comes out as "comeqou" and "não" as "näo".
-pub(crate) fn is_misread(tag: &str, lines: &[Line]) -> bool {
-    let is_english = tag
-        .split('-')
-        .next()
-        .is_some_and(|language| language.eq_ignore_ascii_case("en"));
+fn is_misread(tag: &str, lines: &[Line]) -> bool {
     let words = || {
         lines
             .iter()
@@ -53,5 +98,5 @@ pub(crate) fn is_misread(tag: &str, lines: &[Line]) -> bool {
         .filter(|word| word.chars().any(|c| c.is_alphabetic() && !c.is_ascii()))
         .count();
     // One is not enough to tell: "Meet me at the café".
-    is_english && accented > 1 && accented * 100 > words().count() * ACCENTED_IN_ENGLISH
+    is_english(tag) && accented > 1 && accented * 100 > words().count() * ACCENTED_IN_ENGLISH
 }

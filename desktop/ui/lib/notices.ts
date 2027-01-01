@@ -45,6 +45,11 @@ export function noticeText({ code }: Notice): string {
         "desktop.notices.typedAsIs",
         "AI failed. audie typed your dictation without edits.",
       );
+    case "picture_model_missing":
+      return t(
+        "desktop.notices.pictureModelMissing",
+        "Download a model to read text in images.",
+      );
     case "speech_failed":
       return t(
         "desktop.notices.speechFailed",

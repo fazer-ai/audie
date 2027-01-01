@@ -10,7 +10,7 @@ use audie_contract::{
     AppError, AssistantKey, AssistantSettings, AssistantTexts, AssistantUse, Effort, Language,
     Preset, Settings, Tidy,
 };
-use audie_core::{NotRewritten, Rewrite};
+use audie_core::{NotRewritten, Passage, Rewrite};
 use audie_speech::Cancel;
 use audie_user_text::UserText;
 
@@ -51,8 +51,8 @@ impl Assistance {
     fn rewrite(self: &Arc<Self>, settings: &Settings, wanted: AssistantUse) -> Rewrite {
         let this = Arc::clone(self);
         let settings = settings.clone();
-        Arc::new(move |text, cancel| {
-            this.ask(&settings, wanted, text, false, cancel)
+        Arc::new(move |passage, cancel| {
+            this.ask(&settings, wanted, passage, false, cancel)
                 .map_err(|failure| match failure {
                     Failure::Assistant(
                         error @ (AssistantError::Unfinished
@@ -72,14 +72,15 @@ impl Assistance {
         wanted: AssistantUse,
         text: &UserText,
     ) -> Result<UserText, AppError> {
-        Ok(self.ask(settings, wanted, text, true, &Cancel::new())?)
+        let passage = text.clone().into();
+        Ok(self.ask(settings, wanted, &passage, true, &Cancel::new())?)
     }
 
     fn ask(
         &self,
         settings: &Settings,
         wanted: AssistantUse,
-        text: &UserText,
+        passage: &Passage,
         is_test: bool,
         cancel: &Cancel,
     ) -> Result<UserText, Failure> {
@@ -88,16 +89,17 @@ impl Assistance {
             service.model.clone_from(model);
         }
         let texts = texts_in(settings.language);
+        let (text, columns) = (&passage.text, passage.columns.as_ref());
         let answer = match wanted {
             AssistantUse::Reading => {
                 let saved = settings.reading.rewrite.instructions.as_deref();
                 let instructions = for_reading(saved, texts);
                 if is_test {
                     self.assistant
-                        .for_reading_anew(&service, instructions, text, cancel)
+                        .for_reading_anew(&service, instructions, text, columns, cancel)
                 } else {
                     self.assistant
-                        .for_reading(&service, instructions, text, cancel)
+                        .for_reading(&service, instructions, text, columns, cancel)
                 }
             }
             AssistantUse::Dictation => {
@@ -291,8 +293,8 @@ mod tests {
         let assistance = Arc::new(Assistance::new(keys));
         let text = UserText::new("Deu certo.");
         let read = assistance.for_reading(&settings).unwrap();
-        assert!(read(&text, &Cancel::new()).is_err());
-        assert!(read(&text, &Cancel::new()).is_err());
+        assert!(read(&text.clone().into(), &Cancel::new()).is_err());
+        assert!(read(&text.clone().into(), &Cancel::new()).is_err());
         let tested = assistance.try_on(&settings, AssistantUse::Reading, &text);
         assert_eq!(tested.unwrap().expose(), "Deu certo.");
     }
@@ -352,7 +354,7 @@ mod tests {
         let rewrite = assistance.for_reading(&settings).unwrap();
         // With no address there is nobody to ask, and the keychain is left alone.
         assert_eq!(
-            rewrite(&UserText::new("oi"), &Cancel::new()),
+            rewrite(&UserText::new("oi").into(), &Cancel::new()),
             Err(NotRewritten::Any(AppError::new("assistant_not_set_up")))
         );
     }

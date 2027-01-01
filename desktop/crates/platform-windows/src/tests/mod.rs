@@ -1,4 +1,3 @@
-mod area;
 mod bar;
 mod clipboard;
 mod fake;

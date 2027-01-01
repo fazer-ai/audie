@@ -19,6 +19,8 @@ use crate::system;
 const BUILD: &str = env!("CARGO_PKG_VERSION");
 const VOICE: &str = "--speech-worker=tts";
 const DICTATION: &str = "--speech-worker=stt";
+#[cfg(target_os = "linux")]
+const PICTURES: &str = "--picture-worker";
 
 /// More than this and the voice gets no faster, but the computer gets slower.
 const MAX_THREADS: usize = 8;
@@ -52,6 +54,11 @@ pub(crate) fn serve_if_asked() {
             log_to_the_app();
             serve_transcriber(BUILD, load_dictation)
         }
+        #[cfg(target_os = "linux")]
+        Some(PICTURES) => {
+            log_to_the_app();
+            audie_ocr_onnx::serve(BUILD)
+        }
         _ => {}
     }
 }
@@ -78,6 +85,11 @@ fn threads(all: usize) -> usize {
         .clamp(1, MAX_THREADS)
 }
 
+/// How many processors of this computer to use.
+fn processors() -> usize {
+    threads(std::thread::available_parallelism().map_or(1, std::num::NonZero::get))
+}
+
 fn load_voices(load: Load<VoiceModel>) -> Result<Loaded<dyn Synthesizer>, SpeechError> {
     let VoiceModel { folder, espeak } = load.config;
     let runtime = OnnxRuntime::start()?;
@@ -85,8 +97,7 @@ fn load_voices(load: Load<VoiceModel>) -> Result<Loaded<dyn Synthesizer>, Speech
         Espeak::new(&espeak.program, &espeak.data).map_err(|error| SpeechError::LoadFailed {
             detail: error.to_string(),
         })?;
-    let threads = threads(std::thread::available_parallelism().map_or(1, std::num::NonZero::get));
-    let engine = OnnxSynthesizer::load(&runtime, &folder, Box::new(espeak), threads)?;
+    let engine = OnnxSynthesizer::load(&runtime, &folder, Box::new(espeak), processors())?;
     Ok(Loaded {
         engine: Box::new(engine),
         on_gpu: false,
@@ -136,6 +147,33 @@ pub(crate) fn start_dictation(
         &load(model),
         cancel,
     )
+}
+
+/// The lines of text in a picture, from the model in `folder`. The process ends with the answer.
+#[cfg(target_os = "linux")]
+pub(crate) fn read_picture(
+    folder: &std::path::Path,
+    picture: &audie_platform_linux::Picture,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Option<Vec<audie_platform::picture::Line>>, audie_platform::PlatformError> {
+    use audie_ocr_onnx::OcrError;
+    use audie_platform::PlatformError;
+
+    let failed = |detail| PlatformError::Failed { detail };
+    let program = Program::this_app(PICTURES, BUILD).map_err(|error| failed(error.to_string()))?;
+    let read = audie_ocr_onnx::read_apart(
+        Box::new(program),
+        folder,
+        processors(),
+        (picture.width, picture.height),
+        picture.points.clone(),
+        is_cancelled,
+    );
+    match read {
+        Ok(lines) => Ok(Some(lines)),
+        Err(OcrError::Cancelled) => Ok(None),
+        Err(error) => Err(failed(error.to_string())),
+    }
 }
 
 fn load<C>(config: C) -> Load<C> {

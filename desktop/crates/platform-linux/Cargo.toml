@@ -13,6 +13,7 @@ audie-inplace.workspace = true
 audie-overlay.workspace = true
 audie-platform.workspace = true
 audie-user-text.workspace = true
+png = "0.18"
 thiserror.workspace = true
 tracing.workspace = true
 
@@ -23,6 +24,7 @@ ashpd = { version = "0.14.3", default-features = false, features = [
     "global_shortcuts",
     "remote_desktop",
     "screencast",
+    "screenshot",
 ] }
 async-io = "2.7.0"
 futures-lite = "2.7.0"

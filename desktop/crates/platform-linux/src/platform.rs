@@ -3,14 +3,16 @@ use std::sync::Arc;
 use std::thread;
 
 use audie_platform::{
-    PlatformError, Selection, SelectionReader, SendKey, Surroundings, TextInserter,
+    PlatformError, ScreenReader, Selection, SelectionReader, SendKey, Surroundings, TextInserter,
 };
 use audie_user_text::UserText;
 
 use crate::clipboard::Clipboard;
 use crate::consent::ConsentStore;
 use crate::permissions::LinuxPermissions;
+use crate::screen::{FindLines, Reader};
 use crate::session::Session;
+use crate::sys::screen::UbuntuScreen;
 use crate::sys::{Hands, Portal, Ubuntu};
 use crate::{focus, insertion, selection};
 
@@ -21,6 +23,30 @@ pub fn current_session() -> Session {
         text("XDG_SESSION_TYPE").as_deref(),
         text("WAYLAND_DISPLAY").as_deref(),
     )
+}
+
+/// Whether a part of the screen can be read here: only on GNOME, with its portal, and where a window
+/// over the others can be shown. Asks other programs, so it does not belong on the main thread.
+#[must_use]
+pub fn reads_screen() -> bool {
+    crate::sys::screen::works(current_session())
+}
+
+/// Whether the person refused the pictures of the screen, which GNOME keeps for good: a
+/// [`PlatformError::ScreenRefused`]. Not for the main thread either.
+#[must_use]
+pub fn screen_refusal(app_id: &str) -> Option<PlatformError> {
+    crate::sys::screen::refusal(app_id)
+}
+
+/// Forgets that refusal, so that the next picture asks again. Where it is shared, the other apps ask
+/// again too, so only for a button that says it.
+///
+/// # Errors
+///
+/// [`PlatformError::Failed`] when GNOME does not take it.
+pub fn ask_about_screen_again(app_id: &str) -> Result<(), PlatformError> {
+    crate::sys::screen::ask_again(app_id)
 }
 
 /// Reading and typing in other apps. One for the whole app: two would not know about each other's
@@ -98,6 +124,29 @@ pub struct LinuxSelectionReader {
 impl SelectionReader for LinuxSelectionReader {
     fn read(&mut self) -> Result<Selection, PlatformError> {
         selection::read(&self.desktop.ubuntu)
+    }
+}
+
+/// Reads a part of the screen that the person draws around. Blocks while they choose, so it does not
+/// belong on the main thread.
+pub struct LinuxScreenReader(Reader<UbuntuScreen>);
+
+impl LinuxScreenReader {
+    /// `app_id` is the one of [`LinuxPlatform::new`].
+    #[must_use]
+    pub fn new(app_id: &str, find: FindLines) -> Self {
+        let screen = UbuntuScreen::new(app_id.to_owned(), current_session());
+        Self(Reader::new(screen, find))
+    }
+}
+
+impl ScreenReader for LinuxScreenReader {
+    fn read(
+        &mut self,
+        is_cancelled: &dyn Fn() -> bool,
+        on_chosen: &dyn Fn(),
+    ) -> Result<Option<UserText>, PlatformError> {
+        self.0.read(is_cancelled, on_chosen)
     }
 }
 

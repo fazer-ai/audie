@@ -36,11 +36,11 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 </picture>
 </p>
 
-- **Marcação.** Acompanhe cada palavra no próprio texto com marca-texto ou sublinhado em seis cores. Se o app ou o sistema impedir, o texto aparece na barra com a palavra em destaque.
+- **Marcação.** Acompanhe cada palavra no próprio texto com marca-texto ou sublinhado em seis cores. Se o app ou o sistema impedir, abra o texto na barra para ver a palavra em destaque.
 - **Velocidade.** Ajuste de 0,5x a 3x sem mudar o tom da voz. Veja também a velocidade em palavras por minuto (1x ≈ 250 WPM).
 - **Vozes.** A escolha automática usa a voz mais natural disponível no idioma do texto. Você pode fixar uma por idioma.
 - **Preparo do texto.** O audie consulta sua lista de pronúncia e, em português do Brasil, fala números, datas e símbolos por extenso. Se você usar IA para preparar abreviações, tabelas, código e links, o audie passa a marcar uma frase por vez.
-- **Texto em imagens.** O audie também lê em voz alta textos em imagens, vídeos e outros lugares onde você não consegue selecionar o texto. Por enquanto, só no macOS e no Windows. No menu do audie, escolha “Ler texto de imagem” e arraste o mouse em volta do texto.
+- **Texto em imagens.** O audie também lê em voz alta textos em imagens, vídeos e outros lugares onde você não consegue selecionar o texto. No Ubuntu, baixe antes o modelo em **Leitura**. No menu do audie, escolha “Ler texto de imagem” e arraste o mouse em volta do texto.
 
 ### Ditar
 
@@ -75,7 +75,7 @@ O audie lê em voz alta o texto selecionado em qualquer app e marca cada palavra
 | Ação | macOS | Windows e Ubuntu |
 | --- | --- | --- |
 | Ler a seleção ou parar a leitura | Option+Shift+S | Ctrl+Shift+S |
-| Ler texto de imagem | Sem atalho padrão | Sem atalho padrão no Windows. Não disponível no Ubuntu |
+| Ler texto de imagem | Sem atalho padrão | Sem atalho padrão |
 | Pausar ou retomar a leitura | Sem atalho padrão | Sem atalho padrão |
 | Ditar | Option+Space | Ctrl+Space |
 | Ditar com IA | Option+Shift+Space | Ctrl+Shift+Space |
@@ -103,7 +103,7 @@ No macOS, as vozes do sistema também leem sem baixar nada.
 
 - **macOS 13.4 ou mais novo, com Apple silicon ou Intel.** O audie pede permissão de Acessibilidade para ler a seleção e digitar. Para ditar, permita o acesso ao microfone. O macOS só pede permissão de Gravação da Tela se você usar o audie para ler texto de imagens.
 - **Windows 10 e 11, 64 bits.** O ditado usa a placa de vídeo via Vulkan quando possível. Caso contrário, usa o processador.
-- **Ubuntu 24.04 ou mais novo com GNOME.** No 24.04, os atalhos ficam nas Configurações do GNOME e você toca uma vez para começar o ditado e outra para terminar. No 26.04, a barra e a marcação de palavras ficam desligadas até o XWayland 24.1.11. Versões anteriores da série 24.1 podem encerrar sua sessão quando uma dessas janelas abre.
+- **Ubuntu 24.04 ou mais novo com GNOME.** No 24.04, os atalhos ficam nas Configurações do GNOME e você toca uma vez para começar o ditado e outra para terminar. No 26.04, a barra, a marcação de palavras e a leitura de imagens ficam desligadas até o XWayland 24.1.11. Versões anteriores da série 24.1 podem encerrar sua sessão quando uma dessas janelas abre.
 
 ## Compilar
 

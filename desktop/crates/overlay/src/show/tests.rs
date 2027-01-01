@@ -5,7 +5,7 @@ use audie_inplace::palette::Appearance;
 use audie_user_text::UserText;
 
 use super::*;
-use crate::view::{Passage, Tone};
+use crate::view::{Passage, Tone, Words};
 use crate::window::{Picture, Spot};
 
 #[derive(Default)]
@@ -141,14 +141,14 @@ fn listening() -> View {
 fn reading(paused: bool) -> View {
     View::Reading {
         paused,
-        passage: None,
+        words: Words::Elsewhere,
     }
 }
 
 fn aloud(text: &str) -> View {
     View::Reading {
         paused: false,
-        passage: Some(Passage {
+        words: Words::Open(Passage {
             text: Arc::new(UserText::new(text)),
             word: None,
         }),
@@ -404,4 +404,25 @@ fn a_bar_told_to_come_back_while_leaving_does() {
     bench.show(listening());
     assert_eq!(bench.picture(), there);
     assert_eq!(bench.screen.lock().unwrap().hidden, 0);
+}
+
+#[test]
+fn opening_the_text_asks_and_the_same_button_closes_it() {
+    let mut bench = Bench::new();
+    bench.show(View::Reading {
+        paused: false,
+        words: Words::Closed,
+    });
+    let small = bench.picture().unwrap();
+    let open = bench.button(Action::OpenText);
+    bench.press(open);
+    bench.release(open);
+    assert_eq!(bench.actions.try_recv(), Ok(Action::OpenText));
+    bench.send(Message::Pointer(PointerEvent::Left));
+    bench.show(aloud(&"palavra ".repeat(60)));
+    assert!(bench.picture().unwrap().height > small.height);
+    let close = bench.button(Action::CloseText);
+    bench.press(close);
+    bench.release(close);
+    assert_eq!(bench.actions.try_recv(), Ok(Action::CloseText));
 }

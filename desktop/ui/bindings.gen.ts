@@ -9,6 +9,11 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo_Serialize>("app_info", undefined, options),
+	/**
+	 * Undoes the refusal to see the screen and reads it, which asks the person again. The window goes,
+	 * or it would be over what they want to read.
+	 */
+	askAboutScreenAgain: (options?: InvokeOptions) => __TAURI_INVOKE<null>("ask_about_screen_again", undefined, options),
 	assistantKey: (options?: InvokeOptions) => __TAURI_INVOKE<AssistantKey_Serialize>("assistant_key", undefined, options),
 	/** The models the server says it has. */
 	assistantModels: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("assistant_models", undefined, options),
@@ -572,7 +577,9 @@ export type Loudness = "off" | "low" | "medium" | "high";
 /**  A model the app can download: what it is, and how it is on this computer. */
 export type Model = Model_Serialize | Model_Deserialize;
 
-export type ModelKind = "transcription" | "voices";
+export type ModelKind = "transcription" | "voices" | 
+/**  Finds the text in a picture. */
+"pictures";
 
 export type ModelState = ModelState_Serialize | ModelState_Deserialize;
 
@@ -841,6 +848,11 @@ export type Settings_Deserialize = {
 	launchAtLogin?: boolean,
 	checkForUpdates?: boolean,
 	bar?: BarPlace_Deserialize,
+	/**
+	 *  The bar has the text being read, when the words cannot be marked where they are. A button of
+	 *  the bar changes it too.
+	 */
+	barText?: boolean,
 	reading?: ReadingSettings_Deserialize,
 	dictation?: DictationSettings_Deserialize,
 	assistant?: AssistantSettings_Deserialize,
@@ -856,6 +868,11 @@ export type Settings_Serialize = {
 	launchAtLogin: boolean,
 	checkForUpdates: boolean,
 	bar: BarPlace_Serialize,
+	/**
+	 *  The bar has the text being read, when the words cannot be marked where they are. A button of
+	 *  the bar changes it too.
+	 */
+	barText: boolean,
 	reading: ReadingSettings_Serialize,
 	dictation: DictationSettings_Serialize,
 	assistant: AssistantSettings_Serialize,

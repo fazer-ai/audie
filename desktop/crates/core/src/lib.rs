@@ -36,5 +36,5 @@ pub use reading::{
     Highlighter, OnRead, Previewer, ReadText, ReadingOptions, ReadingParts, ReadingPipeline,
     Spoken, TAPE_RATE, Tape,
 };
-pub use rewrite::{NotRewritten, Rewrite};
+pub use rewrite::{NotRewritten, Passage, Rewrite};
 pub use voices::{InstalledVoice, voices_to_read};

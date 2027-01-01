@@ -93,6 +93,17 @@ export function GeneralScreen() {
             />
           </SettingsRow>
         )}
+        {hasBar && settings.bar !== "nowhere" && (
+          <SwitchRow
+            label={t("desktop.general.barText", "Show the text in the bar")}
+            description={t(
+              "desktop.general.barTextHint",
+              "Only when the words can't be highlighted in the app itself.",
+            )}
+            checked={settings.barText}
+            onChange={(barText) => change((s) => ({ ...s, barText }))}
+          />
+        )}
       </SettingsSection>
       <SettingsSection title={t("desktop.general.startup", "Startup")}>
         <LoginRow />

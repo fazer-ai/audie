@@ -47,6 +47,33 @@
           "sha256": "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
         }
       ]
+    },
+    {
+      "id": "pp-ocrv5",
+      "kind": "pictures",
+      "name": "PP-OCRv5",
+      "source": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx",
+      "languages": ["en", "pt", "es", "fr", "de", "it", "nl", "pl", "cs", "sk", "sl", "hr", "hu", "ro", "da", "sv", "no", "fi", "et", "lv", "lt", "tr", "id", "ca"],
+      "recommendedFor": ["en", "pt", "es", "fr", "de", "it", "nl", "pl", "cs", "sk", "sl", "hr", "hu", "ro", "da", "sv", "no", "fi", "et", "lv", "lt", "tr", "id", "ca"],
+      "licence": {
+        "id": "Apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "credit": "PP-OCRv5 by the PaddleOCR project of PaddlePaddle: the small models that find the lines and read Latin letters."
+      },
+      "files": [
+        {
+          "name": "detection.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
+          "size": 4826518,
+          "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"
+        },
+        {
+          "name": "recognition.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/resolve/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f/inference.onnx",
+          "size": 8042023,
+          "sha256": "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498"
+        }
+      ]
     }
   ]
 }
