@@ -109,7 +109,7 @@ const COUNTS: [&str; 44] = [
 fn short_date_words(text: &str, start: usize, end: usize) -> Option<String> {
     // The one before in a list or in a period, which says what this one is.
     static JOINED: LazyLock<Regex> =
-        LazyLock::new(|| re(r"\b(\d{1,2}/\d{1,2})(?:\s*,|\s+(?:e|a|até))\s+$"));
+        LazyLock::new(|| re(r"\b(\d{1,2}/\d{1,2})(?:\s*,|\s+(?:e|ou|a|até))\s+$"));
     static UNTIL: LazyLock<Regex> = LazyLock::new(|| re(r"^\s+(?:a|até)\s+\d{1,2}/\d{2}\b"));
     let (before, after) = (text.get(..start)?, text.get(end..)?);
     let (day, month) = text.get(start..end)?.split_once('/')?;
@@ -182,9 +182,11 @@ fn counts_what_follows(after: &str) -> bool {
     let Some(found) = NEXT.captures(after) else {
         return false;
     };
-    // There is no 25 out of 12, so "9/10 e 25/12" is a list of dates.
+    // There is no 25 out of 12, nor 2 written as 02, so "9/10 e 25/12" is a list of dates.
     let are_parts = LISTED.captures_iter(&found[1]).all(|listed| {
-        matches!((listed[1].parse::<u8>(), listed[2].parse::<u8>()), (Ok(part), Ok(whole)) if part <= whole)
+        let (part, whole) = (&listed[1], &listed[2]);
+        let is_padded = part.starts_with('0') || whole.starts_with('0');
+        !is_padded && part.parse::<u8>().ok() <= whole.parse::<u8>().ok()
     });
     let next = &found[2];
     are_parts && !OTHERS.contains(&next) && !VERBS.iter().any(|ending| next.ends_with(ending))
