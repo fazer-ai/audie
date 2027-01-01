@@ -6,8 +6,9 @@
 //! ```
 //!
 //! and go back to the app within five seconds, with the text still selected. It is marked word by
-//! word, with no sound, at three words a second. Any argument draws the underline instead of the
-//! marker.
+//! word, with no sound, at three words a second. With `screen` there is nothing to copy: it marks the
+//! text in the part of the screen that is drawn around. Any other argument draws the underline instead
+//! of the marker.
 #![allow(clippy::print_stdout, reason = "it is a program for the terminal")]
 
 #[cfg(not(target_os = "windows"))]
@@ -23,17 +24,21 @@ fn main() -> std::io::Result<()> {
 #[cfg(target_os = "windows")]
 mod windows {
     use std::io::{self, Read};
+    use std::sync::Arc;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use audie_inplace::palette::HighlightStyle;
     use audie_inplace::{HighlightOptions, ReadingEvent};
     use audie_inplace_windows::{capability, start};
+    use audie_platform::{ScreenReader, Selection};
+    use audie_platform_windows::WindowsScreenReader;
     use audie_text::markdown::to_display_text;
     use audie_timeline::{
         ChunkTimeline, Granularity, PlaybackState, ReadingEndReason, ReadingEnded, ReadingProgress,
         ReadingSegment, TimedSpan, TimingSource,
     };
+    use audie_user_text::UserText;
 
     /// Samples in a second, and in a word.
     const RATE: u32 = 24_000;
@@ -41,19 +46,37 @@ mod windows {
 
     pub fn run() -> io::Result<()> {
         println!("{:?}", capability());
-        let mut text = String::new();
-        io::stdin().read_to_string(&mut text)?;
-        let text = text.trim();
+        let args: Vec<String> = std::env::args().skip(1).collect();
         let mut options = HighlightOptions::default();
-        if std::env::args().nth(1).is_some() {
+        if args.iter().any(|arg| arg != "screen") {
             options.style = HighlightStyle::Underline;
         }
-        println!("go to the app, five seconds");
-        thread::sleep(Duration::from_secs(5));
-        let highlight = start(options, |change| {
-            println!("over the app: {}", change.active)
+        let selection = if args.iter().any(|arg| arg == "screen") {
+            println!("draw around a text");
+            let chosen = || println!("looking for the text");
+            match WindowsScreenReader.read(&|| false, &chosen) {
+                Ok(Some(selection)) => selection,
+                other => {
+                    println!("{other:?}");
+                    return Ok(());
+                }
+            }
+        } else {
+            let mut text = String::new();
+            io::stdin().read_to_string(&mut text)?;
+            println!("go to the app, five seconds");
+            thread::sleep(Duration::from_secs(5));
+            Selection::new(UserText::new(text.trim()), None)
+        };
+        let text = selection.text.expose();
+        let begin = Instant::now();
+        let highlight = start(options, move |change| {
+            println!("{:?}: over the app: {}", begin.elapsed(), change.active);
         })?;
-        highlight.capture(None, text);
+        match &selection.picture {
+            Some(picture) => highlight.capture_picture(text, Arc::clone(picture)),
+            None => highlight.capture(None, text),
+        }
         // The time a voice takes to say the first word.
         thread::sleep(Duration::from_millis(500));
         let shown = to_display_text(text);

@@ -1,8 +1,9 @@
 //! Reading a part of the screen: the person draws around it, and Windows finds the text in it, on
 //! this computer. The picture is never on the disk nor on the clipboard.
 
-use audie_platform::{PlatformError, ScreenReader, picture};
-use audie_user_text::UserText;
+use std::sync::Arc;
+
+use audie_platform::{PlatformError, ScreenReader, Selection, picture};
 
 use crate::keys::wait_for_release;
 use crate::sys::{self, Windows};
@@ -16,7 +17,7 @@ impl ScreenReader for WindowsScreenReader {
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         // The keys of the shortcut would be for the app in front.
         wait_for_release(&Windows::default());
         let Some(picture) = sys::screen::choose(is_cancelled)? else {
@@ -26,10 +27,14 @@ impl ScreenReader for WindowsScreenReader {
         let Some(lines) = sys::picture::lines(&picture, is_cancelled)? else {
             return Ok(None);
         };
-        let text = picture::text_of(&lines);
+        let (text, words) = picture::words_of(&lines);
         if text.is_blank() {
             return Err(PlatformError::NoText);
         }
-        Ok(Some(text))
+        let mut selection = Selection::new(text, None);
+        if !words.is_empty() {
+            selection.picture = Some(Arc::new(picture.with_words(words)));
+        }
+        Ok(Some(selection))
     }
 }

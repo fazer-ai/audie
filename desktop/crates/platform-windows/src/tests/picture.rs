@@ -10,6 +10,7 @@ fn lines(texts: &[&str]) -> Vec<Line> {
         top: 0.0,
         width: 100.0,
         height: 10.0,
+        words: Vec::new(),
     };
     texts.iter().map(line).collect()
 }

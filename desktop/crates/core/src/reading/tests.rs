@@ -71,10 +71,9 @@ impl OutputStream for FakeStream {}
 struct FakeSelection(Result<&'static str, PlatformError>);
 impl SelectionReader for FakeSelection {
     fn read(&mut self) -> Result<Selection, PlatformError> {
-        self.0.clone().map(|text| Selection {
-            text: UserText::new(text),
-            process: None,
-        })
+        self.0
+            .clone()
+            .map(|text| Selection::new(UserText::new(text), None))
     }
 }
 
@@ -85,7 +84,7 @@ impl ScreenReader for FakeScreen {
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         let Some(text) = self.0 else {
             while !is_cancelled() {
                 std::thread::sleep(Duration::from_millis(1));
@@ -93,7 +92,7 @@ impl ScreenReader for FakeScreen {
             return Ok(None);
         };
         on_chosen();
-        Ok(Some(UserText::new(text)))
+        Ok(Some(Selection::new(UserText::new(text), None)))
     }
 }
 

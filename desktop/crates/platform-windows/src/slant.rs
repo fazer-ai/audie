@@ -5,7 +5,7 @@
 //! second looks as good as what makes it line up with its own. Where the letters are says which it is,
 //! because the letters of one word are always in one line.
 
-use audie_platform::picture::Line;
+use audie_platform::picture::{self, Line};
 use audie_user_text::UserText;
 
 use crate::missed::Word;
@@ -37,7 +37,8 @@ impl Reading {
         let mut turned = turned.into_iter();
         let lines = straight.lines.into_iter().map(|(text, words)| {
             let seen: Vec<Word> = turned.by_ref().take(words.len()).collect();
-            line(text, if is_slanted { &seen } else { &words })
+            let words = if is_slanted { &seen } else { &words };
+            with_places(line(text, words), words)
         });
         (lines.collect(), if is_slanted { angle } else { 0.0 })
     }
@@ -207,6 +208,26 @@ fn side_by_side<'a>(words: impl IntoIterator<Item = &'a Word>) -> f64 {
     heights.iter().enumerate().map(beside).sum()
 }
 
+/// Each of `words`, which are in the order of the text, as tall as the line: the place Windows gives
+/// is as tall as the letters in it.
+pub(crate) fn with_places(mut line: Line, words: &[Word]) -> Line {
+    let text = line.text.expose();
+    let mut at = 0;
+    let places = words.iter().filter_map(|word| {
+        let start = at + text.get(at..)?.find(word.text.as_str())?;
+        at = start + word.text.len();
+        Some(picture::Word {
+            range: start..at,
+            left: word.left,
+            top: line.top,
+            width: word.width,
+            height: line.height,
+        })
+    });
+    line.words = places.collect();
+    line
+}
+
 /// Windows says where each word is, and not the line.
 fn line(text: String, words: &[Word]) -> Line {
     let least = |side: fn(&Word) -> f64| words.iter().map(side).fold(f64::MAX, f64::min);
@@ -218,5 +239,6 @@ fn line(text: String, words: &[Word]) -> Line {
         top,
         width: most(|word| word.left + word.width) - left,
         height: most(|word| word.top + word.height) - top,
+        words: Vec::new(),
     }
 }

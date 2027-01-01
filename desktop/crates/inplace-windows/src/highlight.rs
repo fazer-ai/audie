@@ -8,10 +8,11 @@ use audie_inplace::palette::Appearance;
 use audie_inplace::{
     HighlightOptions, Highlighter, InPlaceHighlight, ReadingEvent, TextSurface, space,
 };
+use audie_platform::picture::Picture;
 
 use crate::locate::{Located, locate};
 use crate::surface::Surface;
-use crate::sys::{Computer, LayeredPanel, UiaElement};
+use crate::sys::{Computer, LayeredPanel, UiaElement, WindowsScreens};
 use crate::tone;
 
 /// The space of the coordinates on Windows.
@@ -67,6 +68,24 @@ impl Highlight {
             return;
         }
         self.capture_with(text, move |computer, text| locate(computer, process, text));
+    }
+
+    /// Remembers a text that was read from a part of the screen, and looks for where that part is. It
+    /// returns at once.
+    pub fn capture_picture(&self, text: &str, picture: Arc<Picture>) {
+        if !self.highlighter.options().enabled {
+            self.highlighter.capture_copy(text);
+            return;
+        }
+        // The text of a picture is not drawn again, so only the system says how dark it is.
+        *self
+            .appearance
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        let screens = Arc::new(WindowsScreens);
+        self.highlighter.capture(text, move |text| {
+            audie_inplace::picture::locate(&screens, text, &picture)
+        });
     }
 
     /// `find` runs on another thread.

@@ -14,6 +14,7 @@ fn read(pieces: &[Piece<'_>]) -> String {
             top,
             width,
             height,
+            words: Vec::new(),
         })
         .collect();
     text_of(&lines).into_exposed()

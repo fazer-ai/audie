@@ -1,7 +1,7 @@
 use audie_platform::picture::{Line, text_of};
 
 use crate::missed::Word;
-use crate::picture::Picture;
+use crate::picture::{Picture, put_back};
 use crate::slant::Reading;
 
 const PAPER: u32 = 0x00FF_FFFF;
@@ -268,4 +268,35 @@ fn a_slanted_picture_is_put_straight() {
         assert_eq!(straight.pixels[160 * 400 + x], PAPER);
     }
     assert_eq!(straight.pixels[2 * 400 + 399], PAPER);
+}
+
+/// Windows gives a place as tall as the letters of each word.
+#[test]
+fn each_word_has_a_place_as_tall_as_its_line() {
+    let mut read = reading(&[("sem erro", [30.0, 44.0, 30.0, 10.0])], 0.0);
+    let (_, words) = &mut read.lines[0];
+    words[0].text = "sem".to_owned();
+    words.push(Word {
+        text: "erro".to_owned(),
+        left: 66.0,
+        top: 40.0,
+        width: 36.0,
+        height: 18.0,
+    });
+    let (lines, _) = read.placed(&paper(200, 100));
+    let places = |lines: &[Line]| {
+        let words = lines[0].words.iter();
+        let places = words.map(|word| (word.range.clone(), word.left, word.top, word.height));
+        places.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        places(&lines),
+        [(0..3, 30.0, 40.0, 18.0), (4..8, 66.0, 40.0, 18.0)]
+    );
+    // And there is a margin of 16 around what was read.
+    assert_eq!(
+        places(&put_back(lines.clone(), 0.0)),
+        [(0..3, 14.0, 24.0, 18.0), (4..8, 50.0, 24.0, 18.0)]
+    );
+    assert!(places(&put_back(lines, 5.0)).is_empty());
 }

@@ -1,12 +1,14 @@
 //! Reading a part of the screen: macOS lets the person choose it, as in its own screenshots, and finds
 //! the text in the picture, on this Mac.
 
+use std::io::Cursor;
+use std::sync::Arc;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use audie_platform::{PlatformError, ScreenReader, picture};
-use audie_user_text::UserText;
+use audie_platform::picture::{self, Picture, Word};
+use audie_platform::{PlatformError, ScreenReader, Selection};
 
 use crate::keys::wait_for_release;
 use crate::sys::picture::lines;
@@ -38,14 +40,39 @@ impl MacScreenReader {
         }
     }
 
-    /// What is written in a PNG.
-    pub fn text_in(png: &[u8]) -> Result<UserText, PlatformError> {
-        let text = picture::text_of(&lines(png)?);
+    /// What is written in a PNG, and the picture to find it on the screen by.
+    pub fn text_in(png: &[u8]) -> Result<Selection, PlatformError> {
+        let (text, words) = picture::words_of(&lines(png)?);
         if text.is_blank() {
             return Err(PlatformError::NoText);
         }
-        Ok(text)
+        let mut selection = Selection::new(text, None);
+        if !words.is_empty() {
+            selection.picture = decoded(png, words).map(Arc::new);
+        }
+        Ok(selection)
     }
+}
+
+/// `None` when it cannot be read here: nothing is marked on the screen then.
+fn decoded(png: &[u8], words: Vec<Word>) -> Option<Picture> {
+    let mut decoder = png::Decoder::new(Cursor::new(png));
+    decoder.set_transformations(
+        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
+    );
+    let mut reader = decoder.read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut pixels).ok()?;
+    if info.color_type != png::ColorType::Rgba {
+        return None;
+    }
+    pixels.truncate(info.buffer_size());
+    Some(Picture {
+        width: info.width as usize,
+        height: info.height as usize,
+        pixels,
+        words,
+    })
 }
 
 impl ScreenReader for MacScreenReader {
@@ -53,7 +80,7 @@ impl ScreenReader for MacScreenReader {
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         // Without it the picture has the desktop and none of the windows.
         if !screen::is_allowed() {
             return Err(PlatformError::ScreenNotAllowed);

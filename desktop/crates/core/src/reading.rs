@@ -477,13 +477,9 @@ impl Reader {
             Place::Selection => self.selection.read().map(Some),
             Place::Screen => {
                 let reporter = &self.reporter;
-                let text = self.screen.read(&|| control.cancel.is_cancelled(), &|| {
+                self.screen.read(&|| control.cancel.is_cancelled(), &|| {
                     reporter.report(Event::ScreenChosen(run));
-                })?;
-                Ok(text.map(|text| Selection {
-                    text,
-                    process: None,
-                }))
+                })
             }
         }
     }

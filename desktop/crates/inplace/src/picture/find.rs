@@ -1,0 +1,219 @@
+//! Finds a picture of a part of the screen on the screen.
+
+use audie_platform::picture::{Picture, Word};
+
+use crate::space::{InPanel, Rect};
+
+/// A light this close to another is the same: the screen and the picture may go through different
+/// color tables.
+const SAME: u8 = 12;
+/// How much of the edges of the letters may differ, at most.
+const DIFFERENT: f64 = 0.05;
+/// What has to be the same around a word, in heights of it, so that it is not taken for the same word
+/// in another sentence.
+const AROUND: f64 = 0.5;
+/// And around one with the mark over it.
+const AROUND_MARK: f64 = 4.0;
+/// How many pixels in a row are looked for at first.
+const RUN: usize = 32;
+/// How many words are looked for before giving up: what is in the place of one may have changed.
+const TRIES: usize = 5;
+
+/// What is on a part of the screen: red, green, blue and alpha, a byte each. Alpha is zero where this
+/// app draws over it, and what is under that is not known.
+#[derive(Clone)]
+pub struct Pixels {
+    pub width: usize,
+    pub height: usize,
+    pub bytes: Vec<u8>,
+}
+
+impl Pixels {
+    /// Says that this app draws over `area`, counted in pixels from the corner.
+    pub fn hide(&mut self, area: &Rect<InPanel>) {
+        let side = |place: f64, end: usize| (place.max(0.0) as usize).min(end);
+        for y in side(area.y, self.height)..side(area.max_y().ceil(), self.height) {
+            for x in side(area.x, self.width)..side(area.max_x().ceil(), self.width) {
+                if let Some(alpha) = self.bytes.get_mut((y * self.width + x) * 4 + 3) {
+                    *alpha = 0;
+                }
+            }
+        }
+    }
+}
+
+type Pixel = [u8; 4];
+
+fn pixel(bytes: &[u8], width: usize, x: usize, y: usize) -> Option<Pixel> {
+    let at = (y * width + x) * 4;
+    bytes.get(at..at + 4)?.try_into().ok()
+}
+
+fn is_same(a: Pixel, b: Pixel) -> bool {
+    a.iter().zip(b).take(3).all(|(a, b)| a.abs_diff(b) <= SAME)
+}
+
+/// A word and the space around it, in pixels of the picture.
+struct Patch {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+}
+
+impl Patch {
+    /// `lines` is how much around it, in heights of the word.
+    fn around(word: &Word, picture: &Picture, lines: f64) -> Self {
+        let pad = word.height * lines;
+        let at = |place: f64, end: usize| (place.max(0.0) as usize).min(end);
+        Self {
+            left: at(word.left - pad, picture.width),
+            top: at(word.top - pad, picture.height),
+            right: at((word.left + word.width + pad).ceil(), picture.width),
+            bottom: at((word.top + word.height + pad).ceil(), picture.height),
+        }
+    }
+}
+
+/// Whether `word` is on `screen` as it is in `picture`, whose top left corner is at `at`.
+pub(super) fn is_there(
+    picture: &Picture,
+    word: &Word,
+    screen: &Pixels,
+    at: (usize, usize),
+) -> bool {
+    match is_same_around(picture, word, screen, at, AROUND) {
+        // What is around the mark says whether the word is still under it.
+        Found::Hidden(_) => matches!(
+            is_same_around(picture, word, screen, at, AROUND_MARK),
+            Found::Hidden(true)
+        ),
+        Found::Seen(is_same) => is_same,
+    }
+}
+
+enum Found {
+    Seen(bool),
+    /// This app draws over a part of it, and whether the rest is the same.
+    Hidden(bool),
+}
+
+fn is_same_around(
+    picture: &Picture,
+    word: &Word,
+    screen: &Pixels,
+    at: (usize, usize),
+    lines: f64,
+) -> Found {
+    let patch = Patch::around(word, picture, lines);
+    if at.0 + patch.right > screen.width || at.1 + patch.bottom > screen.height {
+        return Found::Seen(false);
+    }
+    let (mut edges, mut different) = (0_usize, 0_usize);
+    let mut is_hidden = false;
+    for y in patch.top..patch.bottom {
+        let mut before = None;
+        for x in patch.left..patch.right {
+            let seen = pixel(&picture.pixels, picture.width, x, y);
+            let now = pixel(&screen.bytes, screen.width, at.0 + x, at.1 + y);
+            let (Some(seen), Some(now)) = (seen, now) else {
+                return Found::Seen(false);
+            };
+            let is_covered = now[3] == 0;
+            is_hidden |= is_covered;
+            // The other is outside the round corner of a window.
+            if is_covered || seen[3] < u8::MAX {
+                before = None;
+                continue;
+            }
+            edges += usize::from(before.is_some_and(|before| !is_same(before, seen)));
+            before = Some(seen);
+            different += usize::from(!is_same(seen, now));
+        }
+    }
+    let is_same = different as f64 <= edges as f64 * DIFFERENT;
+    if is_hidden {
+        Found::Hidden(is_same)
+    } else {
+        Found::Seen(is_same && edges > 0)
+    }
+}
+
+/// Where the top left corner of `picture` is on `screen`, for each place where at least half of its
+/// words are as they were.
+pub(super) fn places(picture: &Picture, screen: &Pixels) -> Vec<(usize, usize)> {
+    let step = picture.words.len().div_ceil(TRIES).max(1);
+    for word in picture.words.iter().step_by(step) {
+        let Some(run) = Run::of(word, picture) else {
+            continue;
+        };
+        let found: Vec<_> = run
+            .places(screen)
+            .filter(|&at| has_half(picture, screen, at))
+            .collect();
+        if !found.is_empty() {
+            return found;
+        }
+    }
+    Vec::new()
+}
+
+fn has_half(picture: &Picture, screen: &Pixels, at: (usize, usize)) -> bool {
+    let may_miss = picture.words.len() / 2;
+    let missing = picture
+        .words
+        .iter()
+        .filter(|word| !is_there(picture, word, screen, at));
+    missing.take(may_miss + 1).count() <= may_miss
+}
+
+/// Some pixels side by side, that start where a letter does.
+struct Run {
+    left: usize,
+    top: usize,
+    pixels: Vec<Pixel>,
+}
+
+impl Run {
+    /// The one across `word` with the most edges.
+    fn of(word: &Word, picture: &Picture) -> Option<Self> {
+        let patch = Patch::around(word, picture, AROUND);
+        let row = |y: usize| {
+            let row = (patch.left..patch.right).map(move |x| (x, y));
+            let row = row.map_while(|(x, y)| pixel(&picture.pixels, picture.width, x, y));
+            row.collect::<Vec<_>>()
+        };
+        let edges = |row: &[Pixel]| {
+            row.windows(2)
+                .filter(|two| !is_same(two[0], two[1]))
+                .count()
+        };
+        let top = (patch.top..patch.bottom).max_by_key(|&y| edges(&row(y)))?;
+        let pixels = row(top);
+        let start = pixels.windows(2).position(|two| !is_same(two[0], two[1]))?;
+        let pixels: Vec<_> = pixels.into_iter().skip(start).take(RUN).collect();
+        let is_solid = pixels.iter().all(|pixel| pixel[3] == u8::MAX);
+        is_solid.then_some(Self {
+            left: patch.left + start,
+            top,
+            pixels,
+        })
+    }
+
+    /// Each place of the picture where these pixels are on the screen.
+    fn places<'a>(&'a self, screen: &'a Pixels) -> impl Iterator<Item = (usize, usize)> + 'a {
+        let rows = self.top..screen.height;
+        rows.flat_map(move |y| {
+            let row = screen
+                .bytes
+                .get(y * screen.width * 4..(y + 1) * screen.width * 4)
+                .unwrap_or_default();
+            let (row, _) = row.as_chunks::<4>();
+            row.windows(self.pixels.len())
+                .enumerate()
+                .skip(self.left)
+                .filter(|(_, seen)| seen.iter().zip(&self.pixels).all(|(a, b)| is_same(*a, *b)))
+                .map(move |(x, _)| (x - self.left, y - self.top))
+        })
+    }
+}

@@ -43,10 +43,12 @@ pub type Space = audie_inplace::space::Stage;
 #[cfg(target_os = "linux")]
 mod app {
     use std::io;
+    use std::sync::Arc;
 
     use audie_inplace::{
         Capability, HighlightOptions, Highlighter, InPlaceHighlight, ReadingEvent, TextSurface,
     };
+    use audie_platform::picture::Picture;
 
     use super::Space;
     use crate::panel::panel;
@@ -102,6 +104,11 @@ mod app {
                 let found = AppText::find(host, process, text)?;
                 Some(Box::new(found) as Box<dyn TextSurface<Space>>)
             });
+        }
+
+        /// What finds text in a picture here does not say where its words are, so nothing marks them.
+        pub fn capture_picture(&self, text: &str, _: Arc<Picture>) {
+            self.highlighter.capture_copy(text);
         }
 
         pub fn reading(&self, event: ReadingEvent) {

@@ -19,6 +19,7 @@ mod selection;
 mod sys;
 #[cfg(test)]
 mod tests;
+mod words;
 
 use std::sync::Arc;
 use std::thread;

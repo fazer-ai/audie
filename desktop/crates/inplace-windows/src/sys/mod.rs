@@ -4,6 +4,7 @@ mod canvas;
 mod com;
 mod letters;
 mod panel;
+mod screen;
 #[cfg(test)]
 mod tests;
 mod uia;
@@ -18,6 +19,7 @@ use audie_inplace::WindowState;
 use audie_inplace::space::{Physical, Rect, Scale};
 
 pub(crate) use panel::LayeredPanel;
+pub(crate) use screen::WindowsScreens;
 pub(crate) use uia::UiaElement;
 
 use crate::face::Face;

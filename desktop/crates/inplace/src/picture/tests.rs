@@ -1,0 +1,332 @@
+use std::sync::atomic::AtomicU32;
+
+use super::*;
+use crate::space::AxPoints;
+
+type Area = Rect<AxPoints>;
+
+/// A screen of 300 by 200 points with two pixels in each, and a window on it.
+struct Desk {
+    bytes: Mutex<Vec<u8>>,
+    window: Mutex<Area>,
+    scrolls: AtomicU32,
+}
+
+const WIDTH: usize = 600;
+const HEIGHT: usize = 400;
+const SCREEN: Area = Rect::new(-100.0, 50.0, 300.0, 200.0);
+const WINDOW: WindowNumber = WindowNumber(7);
+
+#[derive(Debug, PartialEq)]
+struct WindowNumber(u32);
+
+impl Desk {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            bytes: Mutex::new([255; 4].repeat(WIDTH * HEIGHT)),
+            window: Mutex::new(Rect::new(0.0, 60.0, 180.0, 180.0)),
+            scrolls: AtomicU32::new(0),
+        })
+    }
+
+    /// Draws `picture` with its corner at a pixel, as an app would.
+    fn draw(&self, picture: &Picture, at: (usize, usize)) {
+        let mut bytes = self.bytes.lock().unwrap();
+        for y in 0..picture.height {
+            let from = y * picture.width * 4;
+            let to = ((at.1 + y) * WIDTH + at.0) * 4;
+            let row = &picture.pixels[from..from + picture.width * 4];
+            bytes[to..to + row.len()].copy_from_slice(row);
+        }
+    }
+
+    /// Something of this app is over the screen there.
+    fn cover(&self, area: Area) {
+        let mut bytes = self.bytes.lock().unwrap();
+        let (left, top) = (area.x - SCREEN.x, area.y - SCREEN.y);
+        for y in (top * 2.0) as usize..((top + area.h) * 2.0) as usize {
+            for x in (left * 2.0) as usize..((left + area.w) * 2.0) as usize {
+                bytes[(y * WIDTH + x) * 4..][..4].copy_from_slice(&[255, 214, 10, 0]);
+            }
+        }
+    }
+
+    fn clear(&self) {
+        self.bytes.lock().unwrap().fill(255);
+    }
+}
+
+impl Screens<AxPoints> for Desk {
+    fn displays(&self) -> Vec<Display<AxPoints>> {
+        vec![Display {
+            frame: SCREEN,
+            pixels: 2.0,
+            scale: Scale::ONE,
+        }]
+    }
+
+    fn pixels(&self, display: &Display<AxPoints>, area: Area) -> Option<Pixels> {
+        let pixel = |place: f64| {
+            assert_eq!(place.fract(), 0.0, "a system takes whole points");
+            (place * 2.0) as usize
+        };
+        let (left, top) = (
+            pixel(area.x - display.frame.x),
+            pixel(area.y - display.frame.y),
+        );
+        let (width, height) = (pixel(area.w), pixel(area.h));
+        let bytes = self.bytes.lock().unwrap();
+        let row = |y: usize| {
+            let from = ((top + y) * WIDTH + left) * 4;
+            bytes[from..from + width * 4].to_vec()
+        };
+        Some(Pixels {
+            width,
+            height,
+            bytes: (0..height).flat_map(row).collect(),
+        })
+    }
+
+    fn window_on(&self, area: &Area) -> Option<WindowRef> {
+        let window = self.window.lock().unwrap();
+        window.intersects(area).then(|| WindowRef::new(WINDOW))
+    }
+
+    fn window_state(&self, window: &WindowRef) -> WindowState<AxPoints> {
+        assert_eq!(window.get(), Some(&WINDOW));
+        WindowState {
+            frame: Some(*self.window.lock().unwrap()),
+            onscreen: true,
+            occluders: Vec::new(),
+        }
+    }
+
+    fn scrolls(&self) -> u32 {
+        self.scrolls.load(Ordering::Relaxed)
+    }
+}
+
+/// Lines of `text` in a made up writing: each letter is five pixels wide, and has the bits of its
+/// code in it. A word with an `_` has no place.
+fn picture(text: &str) -> Arc<Picture> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let longest = lines.iter().map(|line| line.len()).max().unwrap();
+    let (width, height) = (longest * 6 + 20, lines.len() * 20 + 10);
+    let mut pixels = [255; 4].repeat(width * height);
+    let mut words = Vec::new();
+    for (row, line) in lines.iter().enumerate() {
+        let top = row * 20 + 10;
+        for (at, letter) in line
+            .bytes()
+            .enumerate()
+            .filter(|(_, letter)| *letter != b' ')
+        {
+            for bit in 0..32 {
+                let (x, y) = (at * 6 + 10 + bit % 4, top + bit / 4);
+                if letter.wrapping_mul(37) >> (bit % 8) & 1 == 1 {
+                    pixels[(y * width + x) * 4..][..3].fill(0);
+                }
+            }
+        }
+        for word in line.split(' ').filter(|word| !word.contains('_')) {
+            let in_line = word.as_ptr() as usize - line.as_ptr() as usize;
+            let start = word.as_ptr() as usize - text.as_ptr() as usize;
+            words.push(Word {
+                range: start..start + word.len(),
+                left: (in_line * 6 + 10) as f64,
+                top: top as f64,
+                width: (word.len() * 6) as f64,
+                height: 8.0,
+            });
+        }
+    }
+    Arc::new(Picture {
+        width,
+        height,
+        pixels,
+        words,
+    })
+}
+
+const TEXT: &str = "one two three\nfour five six\nseven eight nine";
+
+fn found(desk: &Arc<Desk>, text: &str, picture: &Arc<Picture>) -> PictureText<AxPoints, Desk> {
+    PictureText::find(desk, text, picture).expect("it is on the screen")
+}
+
+fn place(of: &PictureText<AxPoints, Desk>, words: &str) -> Result<Area, SurfaceError> {
+    let text = String::from_utf16(&of.text).unwrap();
+    let start = u32::try_from(text.find(words).unwrap()).unwrap();
+    of.bounds(start..start + u32::try_from(words.len()).unwrap())
+}
+
+#[test]
+fn a_word_is_where_the_picture_is_on_the_screen() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (221, 133));
+    let text = found(&desk, TEXT, &picture);
+    // The corner of the picture, the place of the word in it, and two pixels in a point.
+    let (left, top) = (221.0 + 40.0, 133.0 + 30.0);
+    let wanted = Rect::new(left / 2.0 - 100.0, top / 2.0 + 50.0, 12.0, 4.0);
+    assert_eq!(place(&text, "five"), Ok(wanted));
+    assert_eq!(text.string(14..18), Ok("four".to_owned()));
+    assert_eq!(text.window_ref(), WindowRef::new(WINDOW));
+}
+
+#[test]
+fn what_moved_on_the_screen_has_no_place_until_it_is_back() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (200, 100));
+    let text = found(&desk, TEXT, &picture);
+    assert!(place(&text, "two").is_ok());
+    // A page that goes up by one pixel.
+    desk.clear();
+    desk.draw(&picture, (200, 99));
+    text.watch.look();
+    for word in ["one", "two", "five", "nine"] {
+        assert_eq!(place(&text, word), Err(SurfaceError::Failed), "{word}");
+    }
+    desk.clear();
+    desk.draw(&picture, (200, 100));
+    text.watch.look();
+    assert!(place(&text, "two").is_ok());
+}
+
+#[test]
+fn only_what_is_covered_has_no_place() {
+    let (desk, page) = (Desk::new(), picture(TEXT));
+    desk.draw(&page, (200, 100));
+    let text = found(&desk, TEXT, &page);
+    desk.draw(&picture("x"), (200, 100));
+    text.watch.look();
+    assert_eq!(place(&text, "one"), Err(SurfaceError::Failed));
+    assert!(place(&text, "three").is_ok());
+}
+
+#[test]
+fn another_word_in_the_same_place_is_not_the_one_that_was_read() {
+    let (desk, page) = (Desk::new(), picture("total 120 pages"));
+    desk.draw(&page, (200, 100));
+    let text = found(&desk, "total 120 pages", &page);
+    desk.draw(&picture("total 129 pages"), (200, 100));
+    text.watch.look();
+    assert_eq!(place(&text, "120"), Err(SurfaceError::Failed));
+}
+
+/// The next look at the screen is not there yet.
+#[test]
+fn a_scroll_and_a_window_that_moves_are_known_at_once() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (200, 100));
+    let text = found(&desk, TEXT, &picture);
+    desk.scrolls.store(1, Ordering::Relaxed);
+    assert_eq!(place(&text, "two"), Err(SurfaceError::Failed));
+    text.watch.look();
+    assert!(place(&text, "two").is_ok());
+    desk.window.lock().unwrap().x += 1.0;
+    assert_eq!(place(&text, "two"), Err(SurfaceError::Failed));
+}
+
+/// The system may take long to say what is on the screen.
+#[test]
+fn what_was_seen_a_while_ago_says_nothing() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (200, 100));
+    let text = found(&desk, TEXT, &picture);
+    thread::sleep(OLD);
+    assert_eq!(place(&text, "two"), Err(SurfaceError::Failed));
+    text.watch.look();
+    assert!(place(&text, "two").is_ok());
+}
+
+#[test]
+fn a_word_with_no_letter_in_the_picture_is_nowhere() {
+    let (desk, mut picture) = (Desk::new(), picture("one"));
+    Arc::get_mut(&mut picture).unwrap().pixels.fill(255);
+    assert!(PictureText::find(&desk, "one", &picture).is_none());
+    let screen = desk.pixels(&desk.displays()[0], SCREEN).unwrap();
+    assert!(!find::is_there(
+        &picture,
+        &picture.words[0],
+        &screen,
+        (0, 0)
+    ));
+}
+
+#[test]
+fn a_word_under_the_mark_is_there_while_what_is_around_it_is() {
+    let (desk, page) = (Desk::new(), picture(TEXT));
+    desk.draw(&page, (200, 100));
+    let text = found(&desk, TEXT, &page);
+    let place_of_mark = place(&text, "five").unwrap().outset(1.0, 1.0);
+    desk.cover(place_of_mark);
+    text.watch.look();
+    assert!(place(&text, "five").is_ok());
+    assert!(place(&text, "six").is_ok());
+    desk.clear();
+    desk.draw(&page, (200, 99));
+    desk.cover(place_of_mark);
+    text.watch.look();
+    assert_eq!(place(&text, "five"), Err(SurfaceError::Failed));
+}
+
+#[test]
+fn a_picture_that_is_twice_or_not_at_all_on_the_screen_is_not_found() {
+    let (desk, picture) = (Desk::new(), picture("one two three"));
+    let find = || PictureText::find(&desk, "one two three", &picture).is_some();
+    assert!(!find());
+    desk.draw(&picture, (220, 20));
+    assert!(find());
+    desk.draw(&picture, (220, 220));
+    assert!(!find());
+}
+
+#[test]
+fn a_picture_is_found_with_a_part_of_it_covered() {
+    let (desk, page) = (Desk::new(), picture(TEXT));
+    desk.draw(&page, (200, 100));
+    desk.draw(&picture("xx"), (200, 100));
+    let text = found(&desk, TEXT, &page);
+    assert_eq!(place(&text, "one"), Err(SurfaceError::Failed));
+    assert!(place(&text, "nine").is_ok());
+}
+
+#[test]
+fn what_is_said_at_once_is_marked_at_once_when_it_is_in_one_line() {
+    let (desk, words) = (Desk::new(), "one two thr_ee ten\nfour five six");
+    let picture = picture(words);
+    desk.draw(&picture, (200, 100));
+    let text = found(&desk, words, &picture);
+    let two = place(&text, "one two").unwrap();
+    assert_eq!(
+        two,
+        place(&text, "one")
+            .unwrap()
+            .union(&place(&text, "two").unwrap())
+    );
+    // One of them has no sure place, and two are in different lines.
+    assert_eq!(place(&text, "two thr_ee"), Err(SurfaceError::Failed));
+    assert_eq!(place(&text, "two thr_ee ten"), Err(SurfaceError::Failed));
+    assert_eq!(place(&text, "thr_ee"), Err(SurfaceError::Failed));
+    assert_eq!(place(&text, "four five six").map(|all| all.h), Ok(4.0));
+    assert_eq!(text.bounds(15..23), Err(SurfaceError::Failed));
+}
+
+#[test]
+fn the_screen_is_looked_at_for_as_long_as_the_text_is_read() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (200, 100));
+    let text = locate(&desk, TEXT, &picture).expect("it is on the screen");
+    assert!(text.bounds(0..3).is_ok());
+    desk.clear();
+    let until = Instant::now() + Duration::from_secs(5);
+    while text.bounds(0..3).is_ok() {
+        assert!(Instant::now() < until, "nobody looked");
+        thread::sleep(Duration::from_millis(5));
+    }
+    drop(text);
+    while Arc::strong_count(&picture) > 1 {
+        assert!(Instant::now() < until, "the picture is still in memory");
+        thread::sleep(Duration::from_millis(5));
+    }
+}

@@ -644,6 +644,7 @@ dependencies = [
 name = "audie-inplace"
 version = "0.0.0"
 dependencies = [
+ "audie-platform",
  "audie-text",
  "audie-timeline",
  "audie-user-text",
@@ -657,6 +658,7 @@ name = "audie-inplace-linux"
 version = "0.0.0"
 dependencies = [
  "audie-inplace",
+ "audie-platform",
  "audie-text",
  "audie-timeline",
  "audie-user-text",
@@ -674,17 +676,22 @@ dependencies = [
  "audie-inplace",
  "audie-platform",
  "audie-platform-macos",
+ "audie-text",
  "audie-timeline",
  "audie-user-text",
+ "block2 0.6.2",
  "dispatch2",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-application-services",
  "objc2-core-foundation",
  "objc2-core-graphics",
+ "objc2-core-media",
  "objc2-core-text",
+ "objc2-core-video",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "objc2-screen-capture-kit",
  "tracing",
 ]
 
@@ -693,6 +700,8 @@ name = "audie-inplace-windows"
 version = "0.0.0"
 dependencies = [
  "audie-inplace",
+ "audie-platform",
+ "audie-platform-windows",
  "audie-text",
  "audie-timeline",
  "audie-user-text",
@@ -4240,6 +4249,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-core-media"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05ec576860167a15dd9fce7fbee7512beb4e31f532159d3482d1f9c6caedf31d"
+dependencies = [
+ "bitflags",
+ "dispatch2",
+ "objc2 0.6.5",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-core-video",
+]
+
+[[package]]
 name = "objc2-core-text"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4249,6 +4273,19 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-graphics",
+]
+
+[[package]]
+name = "objc2-core-video"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d425caf1df73233f29fd8a5c3e5edbc30d2d4307870f802d18f00d83dc5141a6"
+dependencies = [
+ "bitflags",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-io-surface",
 ]
 
 [[package]]
@@ -4349,6 +4386,22 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-core-graphics",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
+name = "objc2-screen-capture-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74b7c5390f477482f001bc354d6571a70db7e4f8d5288e860c45521fbce11394"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
  "objc2-foundation 0.3.2",
 ]
 
