@@ -237,6 +237,114 @@ fn a_short_cell_in_the_middle_of_a_tall_one_is_in_its_row() {
     );
 }
 
+/// As Vision gave it, without the last number, and the reader of Ubuntu the next one.
+#[test]
+fn a_number_in_the_middle_of_cells_of_two_lines_is_in_their_row() {
+    let text = read(&[
+        (74.0, 67.0, 153.0, 40.0, "Pintura da"),
+        (69.0, 104.0, 165.0, 43.0, "frente toda"),
+        (71.0, 183.0, 174.0, 41.0, "Limpeza do"),
+        (71.0, 223.0, 107.0, 42.0, "quintal"),
+        (69.0, 299.0, 167.0, 40.0, "Jardim dos"),
+        (69.0, 338.0, 108.0, 39.0, "fundos"),
+        (71.0, 415.0, 134.0, 41.0, "Troca do"),
+        (71.0, 452.0, 154.0, 42.0, "piso velho"),
+        (310.0, 88.0, 24.0, 36.0, "2"),
+        (310.0, 205.0, 24.0, 31.0, "5"),
+        (310.0, 319.0, 43.0, 36.0, "12"),
+        (546.0, 69.0, 317.0, 33.0, "Duas demãos de tinta"),
+        (546.0, 107.0, 231.0, 36.0, "clara por dentro"),
+        (546.0, 183.0, 308.0, 41.0, "Só depois que a tinta"),
+        (543.0, 229.0, 281.0, 31.0, "secar por completo"),
+        (546.0, 302.0, 257.0, 34.0, "Poda das árvores"),
+        (545.0, 339.0, 204.0, 38.0, "e grama nova"),
+        (546.0, 417.0, 284.0, 33.0, "Retirada do entulho"),
+        (546.0, 457.0, 207.0, 31.0, "no mesmo dia"),
+    ]);
+    assert_eq!(
+        text,
+        "Pintura da frente toda\t2\tDuas demãos de tinta clara por dentro\n\
+         Limpeza do quintal\t5\tSó depois que a tinta secar por completo\n\
+         Jardim dos fundos\t12\tPoda das árvores e grama nova\n\
+         Troca do piso velho\t\tRetirada do entulho no mesmo dia"
+    );
+    let text = read(&[
+        (27.0, 30.0, 149.0, 24.0, "O que falta fazer"),
+        (40.0, 84.0, 79.0, 20.0, "Pintura da"),
+        (198.0, 85.0, 158.0, 19.0, "Duas demãos de tinta"),
+        (149.0, 95.0, 15.0, 20.0, "2"),
+        (39.0, 107.0, 83.0, 20.0, "frente toda"),
+        (197.0, 108.0, 117.0, 20.0, "clara por dentro"),
+        (39.0, 149.0, 89.0, 23.0, "Limpeza do"),
+        (197.0, 150.0, 154.0, 22.0, "Só depois que a tinta"),
+        (38.0, 172.0, 56.0, 24.0, "quintal"),
+        (150.0, 162.0, 14.0, 19.0, "5"),
+        (196.0, 174.0, 141.0, 20.0, "secar por completo"),
+        (39.0, 216.0, 85.0, 21.0, "Jardim dos"),
+        (149.0, 226.0, 26.0, 23.0, "12"),
+        (196.0, 217.0, 131.0, 20.0, "Poda das árvores"),
+        (38.0, 239.0, 56.0, 21.0, "fundos"),
+        (195.0, 242.0, 105.0, 20.0, "e grama nova"),
+        (
+            25.0,
+            289.0,
+            778.0,
+            22.0,
+            "A feira abre cedo no sábado, e quem chega antes das oito encontra as frutas mais frescas. Depois das dez o",
+        ),
+        (
+            26.0,
+            313.0,
+            515.0,
+            21.0,
+            "movimento cresce, as filas ficam longas e os preços começam a mudar.",
+        ),
+    ]);
+    assert_eq!(
+        text,
+        "O que falta fazer\n\n\
+         Pintura da frente toda\t2\tDuas demãos de tinta clara por dentro\n\
+         Limpeza do quintal\t5\tSó depois que a tinta secar por completo\n\
+         Jardim dos fundos\t12\tPoda das árvores e grama nova\n\n\
+         A feira abre cedo no sábado, e quem chega antes das oito encontra as frutas mais frescas. Depois das dez o movimento cresce, as filas ficam longas e os preços começam a mudar."
+    );
+}
+
+/// Two tables that are slanted, as Vision gave them. The rows say less than the columns there.
+#[test]
+fn a_slanted_table_has_no_cell_between_the_lines_of_another() {
+    let apart = read(&[
+        (105.0, 89.0, 45.0, 19.0, "Arroz"),
+        (104.0, 122.0, 48.0, 20.0, "Feijão"),
+        (98.0, 154.0, 63.0, 25.0, "Lentilha"),
+        (264.0, 102.0, 28.0, 24.0, "2,0"),
+        (260.0, 136.0, 28.0, 24.0, "0,0"),
+        (256.0, 170.0, 30.0, 22.0, "3,5"),
+        (420.0, 122.0, 30.0, 18.0, "Sul"),
+        (416.0, 154.0, 45.0, 22.0, "Norte"),
+        (412.0, 187.0, 48.0, 24.0, "Leste"),
+    ]);
+    assert!(!apart.contains('\t'), "{apart}");
+    let off_center = read(&[
+        (112.0, 76.0, 48.0, 26.0, "Arroz"),
+        (108.0, 112.0, 48.0, 22.0, "Feijão"),
+        (102.0, 145.0, 64.0, 26.0, "Lentilha"),
+        (98.0, 178.0, 46.0, 23.0, "Milho"),
+        (94.0, 214.0, 44.0, 20.0, "Aveia"),
+        (268.0, 100.0, 28.0, 20.0, "2,0"),
+        (264.0, 132.0, 30.0, 24.0, "0,0"),
+        (260.0, 166.0, 30.0, 22.0, "3,5"),
+        (256.0, 200.0, 28.0, 22.0, "1,0"),
+        (252.0, 234.0, 28.0, 22.0, "0,5"),
+        (426.0, 122.0, 30.0, 18.0, "Sul"),
+        (422.0, 136.0, 44.0, 42.0, "Note"),
+        (416.0, 189.0, 45.0, 24.0, "Leste"),
+        (411.0, 223.0, 51.0, 24.0, "Oeste"),
+        (406.0, 254.0, 57.0, 28.0, "Centro"),
+    ]);
+    assert!(!off_center.contains('\t'), "{off_center}");
+}
+
 /// Its rows are as close as the lines of a cell.
 #[test]
 fn a_tight_table_has_a_row_for_each_line() {

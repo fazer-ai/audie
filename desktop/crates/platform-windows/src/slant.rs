@@ -201,7 +201,7 @@ fn side_by_side<'a>(words: impl IntoIterator<Item = &'a Word>) -> f64 {
         let below = heights.iter().skip(index + 1);
         below
             .map(|other| 1.0 - (other.0 - middle) / (height.min(other.1) * SAME_ROW))
-            .take_while(|closeness| *closeness > 0.0)
+            .filter(|closeness| *closeness > 0.0)
             .sum::<f64>()
     };
     heights.iter().enumerate().map(beside).sum()

@@ -97,7 +97,7 @@ fn table_at(lines: &[Line], rows: &[Vec<usize>]) -> Option<(Table, usize)> {
     let mut taken = 0;
     let mut wide = 0;
     let mut bottom = f64::MAX;
-    for row in rows {
+    for (at, row) in rows.iter().enumerate() {
         let height = row.iter().map(|&i| lines[i].height).fold(0.0, f64::max);
         let top = row.iter().map(|&i| lines[i].top).fold(f64::MAX, f64::min);
         if top - bottom > height * ROW_GAP {
@@ -105,8 +105,11 @@ fn table_at(lines: &[Line], rows: &[Vec<usize>]) -> Option<(Table, usize)> {
         }
         let with_row = joined(&columns, lines, row);
         let is_wide = has_cells(lines, row);
-        // Another cell never makes two columns one, and only a row with cells makes a column.
-        if with_row.len() < columns.len() || (!is_wide && with_row.len() > columns.len()) {
+        // Another cell never makes two columns one. Only a row with cells makes a column, or a cell in
+        // the middle of the two lines of another, which is at the height of neither.
+        let is_new = with_row.len() > columns.len();
+        let makes_column = || is_wide || is_between_lines(lines, rows, at);
+        if with_row.len() < columns.len() || (is_new && !makes_column()) {
             break;
         }
         columns = with_row;
@@ -141,6 +144,29 @@ fn table_at(lines: &[Line], rows: &[Vec<usize>]) -> Option<(Table, usize)> {
         },
         taken,
     ))
+}
+
+/// Whether the row `at` is one piece, in the middle of two lines of a cell: one in the row above and
+/// one in the row below. Those touch, or nearly. In a slanted table one or the other is not so.
+fn is_between_lines(lines: &[Line], rows: &[Vec<usize>], at: usize) -> bool {
+    let around = at.checked_sub(1).and_then(|from| rows.get(from..from + 3));
+    let Some([above, row, below]) = around else {
+        return false;
+    };
+    let &[piece] = row.as_slice() else {
+        return false;
+    };
+    let piece = &lines[piece];
+    above.iter().map(|&i| &lines[i]).any(|first| {
+        below.iter().map(|&i| &lines[i]).any(|second| {
+            let end = first.top + first.height;
+            let center = f64::midpoint(first.top, second.top + second.height);
+            first.left < second.left + second.width
+                && second.left < first.left + first.width
+                && second.top - end < second.height * 2.0 * SLACK
+                && (center - middle(piece)).abs() < piece.height * SLACK
+        })
+    })
 }
 
 type Columns = Vec<Range<f64>>;

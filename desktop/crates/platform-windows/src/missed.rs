@@ -48,7 +48,7 @@ struct Moved {
 }
 
 /// A word, and where it is in the picture that was read.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
 pub(crate) struct Word {
     pub text: String,
     pub left: f64,

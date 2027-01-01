@@ -158,6 +158,35 @@ fn a_straight_table_with_cells_that_were_not_read_keeps_its_rows() {
     );
 }
 
+/// A dash is at the height of no other word, and the words of its row are still beside each other.
+#[test]
+fn a_straight_table_with_dashes_after_its_words_keeps_its_rows() {
+    let seen = [
+        ("Arroz", [28.5, 114.1, 56.0, 20.0]),
+        ("12", [422.0, 70.5, 24.0, 20.0]),
+        ("Milho", [33.5, 153.8, 56.0, 20.0]),
+        ("30", [427.0, 110.2, 24.0, 20.0]),
+        ("Trigo", [38.5, 193.5, 56.0, 20.0]),
+        ("25", [432.0, 149.8, 24.0, 20.0]),
+    ];
+    let dashes = [
+        ("-", [111.3, 117.1, 10.0, 3.0]),
+        ("-", [116.3, 156.8, 10.0, 3.0]),
+        ("-", [121.3, 196.5, 10.0, 3.0]),
+    ];
+    let mut read = reading(&seen, 7.2);
+    let words = read.lines.iter_mut().step_by(2);
+    for ((text, words), (_, dash)) in words.zip(reading(&dashes, 7.2).lines) {
+        text.push_str(" -");
+        words.extend(dash);
+    }
+    let (lines, _) = read.placed(&paper(500, 280));
+    assert_eq!(
+        text_of(&lines).expose(),
+        "Arroz -\t12\nMilho -\t30\nTrigo -\t25"
+    );
+}
+
 /// White letters say as much as black ones, and a word out of the picture says nothing.
 #[test]
 fn the_letters_say_if_a_picture_is_slanted() {
