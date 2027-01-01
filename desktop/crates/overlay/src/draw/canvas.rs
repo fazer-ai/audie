@@ -7,7 +7,7 @@ use tiny_skia::{
     Transform,
 };
 
-use crate::content::Area;
+use crate::window::Area;
 
 /// Where the control points of a curve go for it to be a quarter of a circle.
 const ARC: f32 = 0.552_285;

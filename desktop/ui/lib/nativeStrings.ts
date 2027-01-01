@@ -33,6 +33,7 @@
 // t('desktop.menu.zoom', 'Zoom')
 //
 // t('desktop.bar.copy', 'Copy text')
+// t('desktop.bar.hideText', 'Hide the text in the bar')
 // t('desktop.bar.inserting', 'Typing')
 // t('desktop.bar.noSound', 'No microphone sound')
 // t('desktop.bar.openingMicrophone', 'Starting microphone')

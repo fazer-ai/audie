@@ -4,7 +4,8 @@ use audie_inplace::color::Rgba;
 use tiny_skia::{Path, PathBuilder};
 
 use super::canvas::{Canvas, rounded};
-use crate::content::{Area, Icon};
+use crate::content::Icon;
+use crate::window::Area;
 
 const LINE: f32 = 1.5;
 

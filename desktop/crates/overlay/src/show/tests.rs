@@ -6,12 +6,13 @@ use audie_user_text::UserText;
 
 use super::*;
 use crate::view::{Passage, Tone, Words};
-use crate::window::{Picture, Spot};
+use crate::window::{Control, Picture, Spot};
 
 #[derive(Default)]
 struct Screen {
     scale: f64,
     up: Option<Picture>,
+    controls: Vec<Control>,
     shown: usize,
     hidden: usize,
 }
@@ -23,9 +24,10 @@ impl BarWindow for FakeWindow {
         self.0.lock().unwrap().scale
     }
 
-    fn show(&mut self, picture: Picture, _spot: Spot) {
+    fn show(&mut self, picture: Picture, controls: Vec<Control>, _spot: Spot) {
         let mut screen = self.0.lock().unwrap();
         screen.up = Some(picture);
+        screen.controls = controls;
         screen.shown += 1;
     }
 
@@ -55,12 +57,13 @@ impl Bench {
         }));
         let (sender, actions) = mpsc::channel();
         let now = Instant::now();
-        let show = Show::new(
+        let mut show = Show::new(
             Box::new(FakeWindow(Arc::clone(&screen))),
             look,
             Box::new(move |action| sender.send(action).unwrap()),
             now,
         );
+        show.receive(Message::Names(names("")), now);
         Self {
             show,
             screen,
@@ -103,6 +106,17 @@ impl Bench {
         self.screen.lock().unwrap().up.clone()
     }
 
+    /// What a screen reader is told.
+    fn controls(&self) -> Vec<(Action, String)> {
+        let screen = self.screen.lock().unwrap();
+        let controls = screen.controls.iter();
+        controls.map(|c| (c.action, c.name.clone())).collect()
+    }
+
+    fn choose(&mut self, action: Action) {
+        self.send(Message::Pointer(PointerEvent::Chosen(action)));
+    }
+
     /// The middle of a button, in pixels of the picture up.
     fn button(&self, action: Action) -> (f64, f64) {
         let scene = self.show.scene.as_ref().unwrap();
@@ -128,6 +142,19 @@ impl Bench {
 
     fn release(&mut self, (x, y): (f64, f64)) {
         self.send(Message::Pointer(PointerEvent::Released { x, y }));
+    }
+}
+
+fn names(language: &str) -> Names {
+    let name = |name: &str| format!("{name}{language}");
+    Names {
+        pause: name("pause"),
+        resume: name("resume"),
+        stop: name("stop"),
+        finish: name("finish"),
+        cancel: name("cancel"),
+        open_text: name("open"),
+        close_text: name("close"),
     }
 }
 
@@ -425,4 +452,120 @@ fn opening_the_text_asks_and_the_same_button_closes_it() {
     bench.press(close);
     bench.release(close);
     assert_eq!(bench.actions.try_recv(), Ok(Action::CloseText));
+}
+
+#[test]
+fn a_screen_reader_is_told_the_buttons_of_each_view_by_name() {
+    let label = || String::from("Transcrevendo");
+    let hands_free = View::Listening {
+        hands_free: true,
+        hint: None,
+    };
+    let closed = View::Reading {
+        paused: true,
+        words: Words::Closed,
+    };
+    let mut bench = Bench::new();
+    for (view, expected) in [
+        (listening(), vec![]),
+        (
+            hands_free,
+            vec![(Action::Cancel, "cancel"), (Action::Stop, "finish")],
+        ),
+        (
+            View::Transcribing { label: label() },
+            vec![(Action::Cancel, "cancel")],
+        ),
+        (View::Inserting { label: label() }, vec![]),
+        (
+            reading(false),
+            vec![(Action::Pause, "pause"), (Action::Stop, "stop")],
+        ),
+        (
+            closed,
+            vec![
+                (Action::OpenText, "open"),
+                (Action::Resume, "resume"),
+                (Action::Stop, "stop"),
+            ],
+        ),
+        (
+            aloud("o texto"),
+            vec![
+                (Action::CloseText, "close"),
+                (Action::Pause, "pause"),
+                (Action::Stop, "stop"),
+            ],
+        ),
+    ] {
+        bench.show(view);
+        let expected = expected.into_iter().map(|(a, name)| (a, name.to_owned()));
+        assert_eq!(bench.controls(), expected.collect::<Vec<_>>());
+    }
+    let refused = Notice {
+        copy: Some("Copiar texto".into()),
+        ..copied()
+    };
+    bench.send(Message::Notice(refused, Duration::from_secs(2)));
+    bench.settle();
+    assert_eq!(
+        bench.controls(),
+        [(Action::Copy, "Copiar texto".to_owned())]
+    );
+}
+
+#[test]
+fn a_button_is_told_where_it_is_drawn() {
+    let mut bench = Bench::new();
+    for scale in [1.0, 2.0] {
+        bench.screen.lock().unwrap().scale = scale;
+        bench.show(reading(false));
+        let stop = bench.button(Action::Stop);
+        let controls = bench.screen.lock().unwrap().controls.clone();
+        let area = controls.last().unwrap().area;
+        assert_eq!(
+            (area.width, area.height),
+            (24.0 * scale as f32, 24.0 * scale as f32)
+        );
+        let middle = (area.x + area.width / 2.0, area.y + area.height / 2.0);
+        assert_eq!((f64::from(middle.0), f64::from(middle.1)), stop);
+    }
+}
+
+#[test]
+fn the_names_change_with_the_language_of_the_app() {
+    let mut bench = Bench::new();
+    bench.show(reading(false));
+    bench.send(Message::Names(names(" em português")));
+    bench.settle();
+    assert_eq!(bench.controls()[0].1, "pause em português");
+}
+
+#[test]
+fn a_button_chosen_with_no_pointer_asks_as_a_click_does() {
+    let mut bench = Bench::new();
+    bench.show(reading(false));
+    bench.choose(Action::Pause);
+    assert_eq!(bench.actions.try_recv(), Ok(Action::Pause));
+    bench.show(reading(true));
+    // The one that was there a moment ago.
+    bench.choose(Action::Pause);
+    assert!(bench.actions.try_recv().is_err());
+    bench.choose(Action::Resume);
+    assert_eq!(bench.actions.try_recv(), Ok(Action::Resume));
+}
+
+#[test]
+fn a_bar_going_away_has_no_button_left() {
+    let mut bench = Bench::new();
+    bench.choose(Action::Stop);
+    bench.show(reading(false));
+    bench.send(Message::Hide);
+    bench.run(Duration::from_millis(60));
+    assert!(bench.picture().is_some());
+    assert_eq!(bench.controls(), []);
+    bench.choose(Action::Stop);
+    bench.settle();
+    bench.choose(Action::Stop);
+    assert!(bench.actions.try_recv().is_err());
 }

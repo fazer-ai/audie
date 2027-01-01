@@ -25,7 +25,7 @@ fn open() -> (Panel, Receiver<PointerEvent>) {
         // The test may have ended.
         let _unheard = send.send(event);
     };
-    let panel = Panel::open(Box::new(on_pointer)).unwrap();
+    let panel = Panel::open(Arc::new(on_pointer)).unwrap();
     (panel, events)
 }
 
@@ -36,6 +36,14 @@ fn half(width: i32, height: i32) -> Image {
         width,
         height,
         pixels: row.cycle().take((width * height) as usize).collect(),
+    }
+}
+
+fn shown(image: Image, corner: (i32, i32)) -> Order {
+    Order::Show {
+        image,
+        controls: Vec::new(),
+        corner,
     }
 }
 
@@ -82,8 +90,7 @@ fn it_shows_the_last_picture_where_it_was_told_and_never_takes_the_focus() {
     assert!(!is_visible(window));
 
     for (size, corner) in [((40, 10), (20, 30)), ((60, 20), (12, 14))] {
-        let image = half(size.0, size.1);
-        panel.order(Order::Show { image, corner });
+        panel.order(shown(half(size.0, size.1), corner));
         catch_up(window, &events);
         assert!(is_visible(window));
         let (left, top) = corner;
@@ -107,9 +114,7 @@ fn the_pointer_is_heard_and_leaves_when_the_bar_hides() {
     let _turn = station::enter();
     let (panel, events) = open();
     let window = panel.handle.window();
-    let image = half(40, 10);
-    let corner = (20, 30);
-    panel.order(Order::Show { image, corner });
+    panel.order(shown(half(40, 10), (20, 30)));
     post(window, WM_LBUTTONDOWN, (3, 4));
     post(window, WM_LBUTTONUP, (-3, 4));
     let next = || events.recv_timeout(PATIENCE).unwrap();

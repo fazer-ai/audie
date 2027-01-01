@@ -2,12 +2,16 @@
 
 use std::sync::{Condvar, Mutex, PoisonError};
 
-use audie_overlay::Spot;
+use audie_overlay::{Control, Spot};
 
 use super::image::Image;
 
 pub(crate) enum Order {
-    Show { image: Image, spot: Spot },
+    Show {
+        image: Image,
+        controls: Vec<Control>,
+        spot: Spot,
+    },
     Hide,
 }
 
@@ -63,6 +67,7 @@ mod tests {
         mailbox.write(|orders| {
             orders.next = Some(Order::Show {
                 image,
+                controls: Vec::new(),
                 spot: Spot::TOP,
             });
         });

@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
-use audie_overlay::{BarWindow, Picture, PointerEvent, Spot};
+use audie_overlay::{BarWindow, Control, Picture, PointerEvent, Spot};
 use audie_platform::PlatformError;
 
+use super::access::{Access, Tell};
 use super::image::Image;
 use super::orders::{Mailbox, Order};
 use super::place::Screen;
@@ -35,13 +36,14 @@ impl Scale {
 
 impl LinuxBar {
     /// The window starts hidden. This can wait a few seconds for GNOME, so it is not for the thread
-    /// of the app's own windows. `on_pointer` runs on a thread of its own.
+    /// of the app's own windows. `on_pointer` runs on threads of its own.
     ///
     /// `Unsupported` where there is no such window: a session with no XWayland, or with the version
     /// that ends the whole desktop when a window is shown (Ubuntu 26.04 before the correction).
     pub fn open(
-        on_pointer: impl FnMut(PointerEvent) + Send + 'static,
+        on_pointer: impl Fn(PointerEvent) + Send + Sync + 'static,
     ) -> Result<Self, PlatformError> {
+        let tell: Tell = Arc::new(on_pointer);
         let panel = Panel::open(crate::current_session())?;
         let screen = panel.screen().map_err(|error| PlatformError::Failed {
             detail: format!("the screens: {error}"),
@@ -50,26 +52,27 @@ impl LinuxBar {
             mailbox: Arc::default(),
             scale: Arc::new(Scale::of(&screen)),
         };
-        bar.listen(Arc::clone(&panel), on_pointer)?;
-        bar.draw(panel, screen)?;
+        bar.listen(Arc::clone(&panel), Arc::clone(&tell))?;
+        bar.draw(panel, screen, Access::new(tell))?;
         Ok(bar)
     }
 
-    fn listen(
-        &self,
-        panel: Arc<Panel>,
-        on_pointer: impl FnMut(PointerEvent) + Send + 'static,
-    ) -> Result<(), PlatformError> {
+    fn listen(&self, panel: Arc<Panel>, tell: Tell) -> Result<(), PlatformError> {
         let mailbox = Arc::clone(&self.mailbox);
         spawn("audie-bar-pointer", move || {
             let on_screens = || mailbox.write(|orders| orders.screens_changed = true);
-            if let Err(error) = panel.listen(on_pointer, on_screens) {
+            if let Err(error) = panel.listen(|event| tell(event), on_screens) {
                 tracing::warn!(%error, "the bar no longer sees the pointer");
             }
         })
     }
 
-    fn draw(&self, panel: Arc<Panel>, mut screen: Screen) -> Result<(), PlatformError> {
+    fn draw(
+        &self,
+        panel: Arc<Panel>,
+        mut screen: Screen,
+        mut access: Access,
+    ) -> Result<(), PlatformError> {
         let mailbox = Arc::clone(&self.mailbox);
         let scale = Arc::clone(&self.scale);
         spawn("audie-bar", move || {
@@ -90,13 +93,20 @@ impl LinuxBar {
                     scale.set(&screen);
                 }
                 match orders.next {
-                    Some(Order::Show { image, spot }) => {
+                    Some(Order::Show {
+                        image,
+                        controls,
+                        spot,
+                    }) => {
                         let size = (image.width.into(), image.height.into());
-                        log("show", panel.show(&image, screen.corner(size, spot)));
+                        let corner = screen.corner(size, spot);
+                        log("show", panel.show(&image, corner));
+                        access.show(controls, corner, size);
                         up = true;
                     }
                     Some(Order::Hide) => {
                         log("hide", panel.hide());
+                        access.hide();
                         up = false;
                     }
                     None => {}
@@ -111,13 +121,17 @@ impl BarWindow for LinuxBar {
         self.scale.get()
     }
 
-    fn show(&mut self, picture: Picture, spot: Spot) {
+    fn show(&mut self, picture: Picture, controls: Vec<Control>, spot: Spot) {
         let Some(image) = Image::new(&picture) else {
             tracing::warn!(?picture, "a picture of the wrong size");
             return;
         };
-        self.mailbox
-            .write(|orders| orders.next = Some(Order::Show { image, spot }));
+        let next = Order::Show {
+            image,
+            controls,
+            spot,
+        };
+        self.mailbox.write(|orders| orders.next = Some(next));
     }
 
     fn hide(&mut self) {

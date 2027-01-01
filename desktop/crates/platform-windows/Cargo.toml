@@ -8,7 +8,9 @@ license.workspace = true
 publish.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
+accesskit_windows = "0.35.3"
 audie-overlay.workspace = true
+audie-overlay-access.workspace = true
 audie-platform.workspace = true
 audie-user-text.workspace = true
 tracing.workspace = true

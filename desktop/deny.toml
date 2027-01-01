@@ -12,7 +12,7 @@ targets = [
 
 [advisories]
 ignore = [
-    { id = "RUSTSEC-2026-0752", reason = "zbus stops only in a service that adds or removes objects while it answers a call. The one service here, of tauri-plugin-single-instance, has one object for as long as the app is open; the others only make calls. 5.19.3 and 6.12.0 fix it and came out on 2026-12-31, inside the waiting window. Look again on 2027-01-04" },
+    { id = "RUSTSEC-2026-0752", reason = "zbus stops only in a service that adds or removes objects while it answers a call. Of the two services here, the one of tauri-plugin-single-instance has one object for as long as the app is open, and the one of accesskit_unix changes its objects in a loop of its own, never from a call; the others only make calls. 5.19.3 and 6.12.0 fix it and came out on 2026-12-31, inside the waiting window. Look again on 2027-01-04" },
 ]
 
 [bans]

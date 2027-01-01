@@ -25,7 +25,8 @@ mod mac {
     use std::time::Duration;
 
     use audie_overlay::{
-        Bar, BarWindow, Look, Notice, Passage, Picture, PointerSender, Spot, Tone, View, Words,
+        Bar, BarWindow, Control, Look, Notice, Passage, Picture, PointerSender, Spot, Tone, View,
+        Words,
     };
     use audie_overlay_macos::MacBar;
     use dispatch2::run_on_main;
@@ -44,9 +45,9 @@ mod mac {
             self.0.scale()
         }
 
-        fn show(&mut self, mut picture: Picture, spot: Spot) {
+        fn show(&mut self, mut picture: Picture, controls: Vec<Control>, spot: Spot) {
             picture.pixels.fill(0);
-            self.0.show(picture, spot);
+            self.0.show(picture, controls, spot);
         }
 
         fn hide(&mut self) {

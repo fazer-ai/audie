@@ -9,7 +9,9 @@ use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use audie_overlay::PointerEvent;
+use accesskit_windows::SubclassingAdapter;
+use audie_overlay::{Control, PointerEvent};
+use audie_overlay_access::{Buttons, Place};
 use audie_platform::PlatformError;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::WindowsAndMessaging::{WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE};
@@ -22,11 +24,15 @@ use super::failed;
 use crate::bar::image::Image;
 use crate::bar::pointer::{Input, Pointer};
 
-pub(crate) type OnPointer = Box<dyn FnMut(PointerEvent) + Send>;
+pub(crate) type OnPointer = Arc<dyn Fn(PointerEvent) + Send + Sync>;
 
 /// What the window has to do next.
 pub(crate) enum Order {
-    Show { image: Image, corner: (i32, i32) },
+    Show {
+        image: Image,
+        controls: Vec<Control>,
+        corner: (i32, i32),
+    },
     Hide,
     Close,
 }
@@ -92,6 +98,9 @@ impl Drop for Panel {
 
 /// The side of the thread.
 struct Bar {
+    buttons: Buttons,
+    /// Lets go of the window before it closes, so it comes first.
+    adapter: SubclassingAdapter,
     window: Window,
     surface: Option<Surface>,
     visible: bool,
@@ -101,7 +110,12 @@ struct Bar {
 
 impl Bar {
     fn new(window: Window, on_pointer: OnPointer) -> Self {
+        let buttons = Buttons::default();
+        let pressed = Arc::clone(&on_pointer);
+        let presses = buttons.presses(move |event| pressed(event));
         Self {
+            adapter: SubclassingAdapter::new(window.raw(), buttons.clone(), presses),
+            buttons,
             window,
             surface: None,
             visible: false,
@@ -119,7 +133,11 @@ impl Bar {
             // Taken before it is used, so the lock is free while the window is drawn.
             let order = orders.lock().take();
             match order {
-                Some(Order::Show { image, corner }) => self.show(&image, corner),
+                Some(Order::Show {
+                    image,
+                    controls,
+                    corner,
+                }) => self.show(&image, controls, corner),
                 Some(Order::Hide) => self.hide(),
                 Some(Order::Close) => break,
                 None => {}
@@ -127,7 +145,7 @@ impl Bar {
         }
     }
 
-    fn show(&mut self, image: &Image, corner: (i32, i32)) {
+    fn show(&mut self, image: &Image, controls: Vec<Control>, corner: (i32, i32)) {
         if let Err(error) = self.draw(image, corner) {
             // With the screen locked, for one. The next picture tries again.
             tracing::debug!(%error, "the bar was not drawn");
@@ -136,6 +154,17 @@ impl Bar {
         if !self.visible {
             self.window.show_above_all();
             self.visible = true;
+        }
+        self.name(controls);
+    }
+
+    /// Nothing is done for it until something asks for the buttons the first time.
+    fn name(&mut self, controls: Vec<Control>) {
+        if !self.buttons.set(controls, Place::WHOLE) {
+            return;
+        }
+        if let Some(events) = self.adapter.update_if_active(|| self.buttons.tree()) {
+            events.raise();
         }
     }
 
@@ -153,6 +182,7 @@ impl Bar {
         self.window.hide();
         self.visible = false;
         self.surface = None;
+        self.name(Vec::new());
         self.tell(Input::Left);
     }
 

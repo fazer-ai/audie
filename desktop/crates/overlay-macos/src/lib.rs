@@ -7,6 +7,9 @@
 //! of a window and what is in it reach the screen separately, so a window that follows the bar shows
 //! it cut. The empty part takes no click: the panel ignores the mouse unless the pointer is over the
 //! bar itself, which it learns from the moves of the mouse, only while the bar is up.
+//!
+//! VoiceOver finds the buttons under the view of the panel, and pressing one brings no app to the
+//! front.
 #![cfg(target_os = "macos")]
 
 mod inbox;
@@ -18,7 +21,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use audie_overlay::{BarWindow, Picture, PointerEvent, Spot};
+use audie_overlay::{BarWindow, Control, Picture, PointerEvent, Spot};
 use dispatch2::{DispatchQueue, MainThreadBound};
 use objc2::MainThreadMarker;
 
@@ -70,7 +73,7 @@ impl BarWindow for MacBar {
         choice.display(&Displays).scale
     }
 
-    fn show(&mut self, picture: Picture, spot: Spot) {
+    fn show(&mut self, picture: Picture, controls: Vec<Control>, spot: Spot) {
         let choice = self
             .choice
             .get_mut()
@@ -78,6 +81,7 @@ impl BarWindow for MacBar {
         let display = choice.keep(&Displays);
         self.order(Order::Show {
             picture,
+            controls,
             spot,
             display,
         });
@@ -106,13 +110,14 @@ impl Canvas {
         match self.inbox.take() {
             Some(Order::Show {
                 picture,
+                controls,
                 spot,
                 display,
             }) => {
                 let surface = self.surface.get_or_init(|| {
                     MainThreadBound::new(Surface::new(Arc::clone(&self.pointer), main), main)
                 });
-                Surface::show(surface.get(main), picture, spot, display);
+                Surface::show(surface.get(main), picture, controls, spot, display);
             }
             Some(Order::Hide) => {
                 if let Some(surface) = self.surface.get() {

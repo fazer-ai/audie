@@ -10,7 +10,7 @@ use crate::draw::{Drawn, draw};
 use crate::motion::FRAME;
 use crate::stage::{Animation, Frame, Moving, Program, Subject};
 use crate::text::Fonts;
-use crate::view::{Action, Look, Notice, View};
+use crate::view::{Action, Look, Names, Notice, View};
 use crate::window::{BarWindow, PointerEvent};
 
 /// A notice is for a moment, and a time without end would not fit in a clock.
@@ -23,6 +23,7 @@ pub(crate) enum Message {
     Word(Option<Range<usize>>),
     Level(f32),
     Look(Look),
+    Names(Names),
     Pointer(PointerEvent),
 }
 
@@ -47,6 +48,7 @@ pub(crate) struct Show {
     window: Box<dyn BarWindow>,
     actions: Box<dyn FnMut(Action) + Send>,
     look: Look,
+    names: Names,
     fonts: Fonts,
     program: Program,
     animation: Animation,
@@ -71,6 +73,7 @@ impl Show {
             window,
             actions,
             look,
+            names: Names::default(),
             fonts: Fonts::load(),
             program: Program::default(),
             animation: Animation::new(now),
@@ -99,6 +102,12 @@ impl Show {
             Message::Look(look) => {
                 if look != self.look {
                     self.look = look;
+                    self.stale = true;
+                }
+            }
+            Message::Names(names) => {
+                if names != self.names {
+                    self.names = names;
                     self.stale = true;
                 }
             }
@@ -218,8 +227,15 @@ impl Show {
             return;
         };
         let size = (picture.width, picture.height);
+        // A bar on its way out has nothing to press.
+        let controls = if self.animation.vanishing() {
+            Vec::new()
+        } else {
+            let (content, subject) = (&scene.content, &scene.subject);
+            content.controls(subject, &self.names, origin, scene.scale)
+        };
         self.move_pointer(size);
-        self.window.show(picture, self.look.spot);
+        self.window.show(picture, controls, self.look.spot);
         self.up = Some(Up {
             frame,
             size,
@@ -261,7 +277,21 @@ impl Show {
                     (self.actions)(action);
                 }
             }
+            PointerEvent::Chosen(action) => {
+                if self.offers(action) {
+                    (self.actions)(action);
+                }
+            }
         }
+    }
+
+    /// Whether the button is still up. It may have changed since a screen reader found it.
+    fn offers(&self, action: Action) -> bool {
+        let up = self.up.is_some() && !self.animation.vanishing();
+        up && self.scene.as_ref().is_some_and(|scene| {
+            let mut items = scene.content.items.iter();
+            items.any(|item| matches!(item, Item::Button(button) if button.action == action))
+        })
     }
 
     /// The button under the pointer. A bar on its way out has none.

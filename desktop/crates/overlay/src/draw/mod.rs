@@ -12,13 +12,13 @@ use audie_inplace::palette;
 use canvas::Canvas;
 
 use crate::content::{
-    Area, Button, Content, Face, Item, METER_BAR, PASSAGE_LINES, PassageArea, RADIUS, Tint,
+    Button, Content, Face, Item, METER_BAR, PASSAGE_LINES, PassageArea, RADIUS, Tint,
 };
 use crate::stage::Frame;
 use crate::text::{Block, Fonts};
 use crate::theme::{Theme, theme};
 use crate::view::Look;
-use crate::window::Picture;
+use crate::window::{Area, Picture};
 
 /// The room around the bar, for its shadow.
 const MARGIN: f32 = 20.0;

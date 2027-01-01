@@ -8,6 +8,8 @@
 use std::cell::RefCell;
 use std::rc::Weak;
 
+use accesskit_macos::SubclassingAdapter;
+use audie_overlay_access::{BAR, Buttons};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{
@@ -18,10 +20,11 @@ use objc2_app_kit::{
     NSTrackingAreaOptions, NSView, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
     NSWindowStyleMask,
 };
-use objc2_foundation::NSRect;
+use objc2_foundation::{NSRect, NSString};
 use objc2_quartz_core::CALayer;
 
 use super::surface::{Button, Surface};
+use crate::Pointer;
 
 define_class!(
     // SAFETY: NSPanel has no rule for its subclasses that is broken here, and this one has no Drop.
@@ -92,11 +95,14 @@ impl BarView {
     }
 }
 
-/// The panel, out of sight, and the layer the picture goes on.
+/// The panel, out of sight, the layer the picture goes on, and what tells a screen reader of the
+/// buttons on it.
 pub(super) fn open(
     owner: Weak<RefCell<Surface>>,
+    pointer: Pointer,
+    buttons: &Buttons,
     main: MainThreadMarker,
-) -> (Retained<BarPanel>, Retained<CALayer>) {
+) -> (Retained<BarPanel>, Retained<CALayer>, SubclassingAdapter) {
     let nowhere = NSRect::default();
     // SAFETY: the designated initializer of NSPanel, with arguments of its types.
     let panel: Retained<BarPanel> = unsafe {
@@ -113,6 +119,8 @@ pub(super) fn open(
     panel.setOpaque(false);
     panel.setBackgroundColor(Some(&NSColor::clearColor()));
     panel.setHasShadow(false);
+    // Nobody sees it, and a screen reader says it on the way to the buttons.
+    panel.setTitle(&NSString::from_str(BAR));
     panel.setIgnoresMouseEvents(true);
     // A panel goes away with its app by default, and this app is never the one in front.
     panel.setHidesOnDeactivate(false);
@@ -129,6 +137,16 @@ pub(super) fn open(
     let view = BarView::alloc(main).set_ivars(owner);
     // SAFETY: the designated initializer of NSView, with an argument of its type.
     let view: Retained<BarView> = unsafe { msg_send![super(view), initWithFrame: nowhere] };
+    let presses = buttons.presses(move |event| pointer(event));
+    // SAFETY: the view is alive, and the adapter keeps a reference of its own to it. Nothing observes
+    // it yet, which is when its class may still change.
+    let adapter = unsafe {
+        SubclassingAdapter::new(
+            Retained::as_ptr(&view).cast_mut().cast(),
+            buttons.clone(),
+            presses,
+        )
+    };
     let layer = CALayer::new();
     // The layer first: the view then only hosts it, and AppKit draws nothing of its own.
     let host = CALayer::new();
@@ -151,5 +169,5 @@ pub(super) fn open(
     };
     view.addTrackingArea(&area);
     panel.setContentView(Some(&view));
-    (panel, layer)
+    (panel, layer, adapter)
 }
