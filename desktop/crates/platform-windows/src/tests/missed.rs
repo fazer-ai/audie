@@ -1,7 +1,7 @@
 use audie_platform::picture::{Line, text_of};
 use audie_user_text::UserText;
 
-use crate::missed::{Packed, Word, packed};
+use crate::missed::{Packed, Word, packed, with_missed};
 use crate::picture::Picture;
 
 const PAPER: u32 = 0x00FF_FFFF;
@@ -173,4 +173,187 @@ fn what_has_no_letter_or_number_stays_out() {
     let mut marks = TABLE;
     (marks[4], marks[7]) = ("-", "•");
     assert_eq!(filled(&packed, read.clone(), &marks), read);
+}
+
+/// Beside a cell of two lines there are rows one over the other, and the number is in all of them.
+#[test]
+fn a_number_beside_a_cell_of_two_lines_is_read_once() {
+    let mut page = Page::new();
+    let read = vec![
+        page.cell(30, 30, 90, "Serviço"),
+        page.cell(300, 30, 100, "Prazo"),
+        page.cell(460, 30, 90, "Detalhe"),
+        page.cell(30, 110, 70, "Pintura"),
+        page.cell(460, 98, 90, "Duas demãos"),
+        page.cell(460, 122, 60, "de tinta"),
+    ];
+    page.cell(300, 110, 30, "2,0");
+    let packed = packed(&page.0, &read).unwrap();
+    // In the row it is in, and not in the one of the first line.
+    let boxes = boxes(&packed.picture);
+    let number = boxes.iter().find(|found| found.2 == 30).unwrap();
+    assert!(
+        boxes
+            .iter()
+            .any(|found| found.2 == 70 && found.1 == number.1),
+        "{boxes:?}"
+    );
+    let lines = all_read(&packed, read, 30, "2,0");
+    assert_eq!(
+        text_of(&lines).expose(),
+        "Serviço\tPrazo\tDetalhe\nPintura\t2,0\tDuas demãos de tinta"
+    );
+    let number = lines.iter().find(|line| line.text.expose() == "2,0");
+    assert_eq!(number.unwrap().top, 110.0);
+}
+
+/// As in the middle of two cells of two lines, where no row has the whole number.
+#[test]
+fn a_number_between_two_rows_is_read_whole() {
+    let mut page = Page::new();
+    let mut read = vec![page.cell(300, 20, 100, "Prazo")];
+    for (top, text) in [(20, "Serviço"), (94, "Pintura"), (126, "da frente")] {
+        read.push(page.cell(30, top, 90, text));
+        read.push(page.cell(460, top, 90, text));
+    }
+    // Narrower above, as an "A" is, and no more than that is in the first of the rows.
+    page.fill(306, 110, 18, 14, INK);
+    page.fill(300, 124, 30, SIZE - 14, INK);
+    let packed = packed(&page.0, &read).unwrap();
+    let all = boxes(&packed.picture);
+    let whole: Vec<_> = all.iter().filter(|found| found.2 == 30).collect();
+    let [&(left, top, width)] = whole[..] else {
+        panic!("{all:?}")
+    };
+    let top = top - 14;
+    // As high as what is at its side.
+    assert!(
+        all.iter()
+            .any(|found| found.2 == 90 && found.1.abs_diff(top) < SIZE / 4),
+        "{all:?}"
+    );
+    let word = Word {
+        text: "2,0".to_owned(),
+        left: left as f64,
+        top: top as f64,
+        width: width as f64,
+        height: SIZE as f64,
+    };
+    let mut lines = read.clone();
+    packed.fill(&mut lines, &[word]);
+    assert_eq!(lines.len(), read.len() + 1);
+    let number = lines.iter().find(|line| line.text.expose() == "2,0");
+    let number = number.unwrap();
+    assert_eq!((number.left, number.top), (300.0, 110.0));
+}
+
+/// Reads as `text` each box of this width.
+fn all_read(packed: &Packed, mut lines: Vec<Line>, width: usize, text: &str) -> Vec<Line> {
+    let boxes = boxes(&packed.picture);
+    let words = boxes.iter().filter(|found| found.2 == width);
+    let words: Vec<Word> = words
+        .map(|&(left, top, width)| Word {
+            text: text.to_owned(),
+            left: left as f64,
+            top: top as f64,
+            width: width as f64,
+            height: SIZE as f64,
+        })
+        .collect();
+    packed.fill(&mut lines, &words);
+    lines
+}
+
+/// A table without its first row, and numbers at the right of a column with a short title.
+#[test]
+fn a_column_of_numbers_where_nothing_was_read_is_read() {
+    for has_title in [false, true] {
+        let mut page = Page::new();
+        let mut read = Vec::new();
+        if has_title {
+            read.push(page.cell(30, 30, 90, "Alimento"));
+            read.push(page.cell(200, 30, 60, "Fibra"));
+        }
+        for (top, text) in [(80, "Arroz"), (130, "Trigo")] {
+            read.push(page.cell(30, top, 60, text));
+            page.cell(330, top, 30, "2,0");
+        }
+        let packed = packed(&page.0, &read).unwrap();
+        // With a word after the number too.
+        let widths: Vec<usize> = boxes(&packed.picture).iter().map(|found| found.2).collect();
+        assert!(widths.ends_with(&[60, 30, 60, 60, 30, 60]), "{widths:?}");
+        let lines = all_read(&packed, read, 30, "2,0");
+        let order: Vec<&str> = lines.iter().map(|line| line.text.expose()).collect();
+        assert!(
+            order.ends_with(&["Arroz", "2,0", "Trigo", "2,0"]),
+            "{order:?}"
+        );
+    }
+}
+
+#[test]
+fn the_drawings_after_the_lines_of_a_menu_are_not_text() {
+    let mut page = Page::new();
+    let mut read = Vec::new();
+    for (top, text) in [(80, "Abrir"), (130, "Salvar"), (180, "Sair")] {
+        read.push(page.cell(30, top, 90, text));
+        page.fill(300, top, SIZE, SIZE, INK);
+    }
+    let packed = packed(&page.0, &read).unwrap();
+    assert_eq!(all_read(&packed, read.clone(), SIZE, "X"), read);
+}
+
+#[test]
+fn a_stop_while_looking_for_what_was_missed_leaves_nothing() {
+    let mut page = Page::new();
+    let read = page.table();
+    let stopped = with_missed(&page.0, read.clone(), |_| Ok::<_, &str>(None));
+    assert_eq!(stopped, None);
+    let failed = with_missed(&page.0, read.clone(), |_| Err("no memory"));
+    assert_eq!(failed, Some(read));
+}
+
+#[test]
+fn a_drawing_higher_than_a_line_is_not_a_cell() {
+    let mut page = Page::new();
+    let mut read = page.table();
+    read.push(page.cell(300, 80, 30, "2,0"));
+    read.push(page.cell(300, 130, 32, "0,5"));
+    read.push(page.cell(30, 190, 60, "Aveia"));
+    page.fill(310, 170, 50, 30, INK);
+    page.fill(320, 200, 20, 30, INK);
+    assert!(packed(&page.0, &read).is_none());
+}
+
+/// Windows straightens a slanted picture, and a line may be given a little over where it is.
+#[test]
+fn a_line_beside_two_rows_is_read_once() {
+    let mut page = Page::new();
+    let mut read = vec![
+        page.cell(30, 30, 90, "Serviço"),
+        page.cell(300, 30, 100, "Detalhe"),
+        page.cell(300, 98, 90, "Duas demãos"),
+        page.cell(300, 130, 60, "de tinta"),
+    ];
+    read.push(Line {
+        top: 102.0,
+        ..page.cell(30, 114, 70, "Pintura")
+    });
+    assert!(packed(&page.0, &read).is_none());
+}
+
+#[test]
+fn a_line_that_goes_out_of_the_picture_is_no_trouble() {
+    let mut page = Page::new();
+    let mut read = page.table();
+    read.push(Line {
+        height: 60.0,
+        ..page.cell(30, 230, 60, "Aveia")
+    });
+    page.cell(300, 230, 30, "2,0");
+    let packed = packed(&page.0, &read).unwrap();
+    assert_eq!(
+        all_read(&packed, read.clone(), 30, "2,0").len(),
+        read.len() + 2
+    );
 }

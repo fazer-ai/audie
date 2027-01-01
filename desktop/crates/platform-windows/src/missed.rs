@@ -25,6 +25,8 @@ const OVERHANG: f64 = 0.35;
 const NARROWEST: f64 = 0.1;
 /// What is wider than this is read wherever it is.
 const WIDEST: f64 = 4.0;
+/// What is higher than this is a drawing.
+const HIGHEST: f64 = 1.6;
 /// Two colors that differ less than this, adding the three lights, are the same.
 const SAME_COLOR: u32 = 90;
 
@@ -40,6 +42,7 @@ struct Moved {
     down: Range<usize>,
     left: f64,
     top: f64,
+    is_alone: bool,
 }
 
 /// A word, and where it is in the picture of [`Packed`].
@@ -58,8 +61,53 @@ struct Row {
 
 struct Cell {
     across: Range<usize>,
+    /// The one of its row, or all there is of a cell that was not read, which may go out of it.
+    down: Range<usize>,
     is_read: bool,
     is_missed: bool,
+    /// Nothing was read in its column.
+    is_alone: bool,
+}
+
+impl Row {
+    /// The cells as they are drawn again. A number at the end of a row is still read less than one
+    /// between two words, so a cell that was read comes after it once more.
+    fn in_order(&self) -> impl Iterator<Item = &Cell> {
+        let is_last_missed = self.cells.last().is_some_and(|cell| cell.is_missed);
+        let again = self.cells.iter().find(|cell| cell.is_read);
+        self.cells.iter().chain(again.filter(|_| is_last_missed))
+    }
+
+    /// What is drawn again of a cell.
+    fn drawn<'a>(&'a self, cell: &'a Cell) -> &'a Range<usize> {
+        if cell.is_missed {
+            &cell.down
+        } else {
+            &self.down
+        }
+    }
+
+    fn height(&self) -> usize {
+        let heights = self.cells.iter().map(|cell| self.drawn(cell).len());
+        heights.max().unwrap_or_default()
+    }
+}
+
+/// `lines` with the cells of a table that were left out, which `read` looks for in the picture it is
+/// given. `None` when it was stopped. When it fails there is still the rest.
+pub(crate) fn with_missed<E: std::fmt::Display>(
+    picture: &Picture,
+    mut lines: Vec<Line>,
+    read: impl FnOnce(&Picture) -> Result<Option<Vec<Word>>, E>,
+) -> Option<Vec<Line>> {
+    let Some(packed) = packed(picture, &lines) else {
+        return Some(lines);
+    };
+    match read(&packed.picture) {
+        Ok(words) => packed.fill(&mut lines, &words?),
+        Err(error) => tracing::warn!(%error, "what was missed in a table stays out"),
+    }
+    Some(lines)
 }
 
 /// `None` when `lines` has all there is in the rows of `picture`.
@@ -75,18 +123,54 @@ pub(crate) fn packed(picture: &Picture, lines: &[Line]) -> Option<Packed> {
         .filter(|cell| cell.is_read)
         .map(|cell| cell.across.clone())
         .collect();
-    let mut has_missed = false;
-    for cell in rows.iter_mut().flat_map(|row| &mut row.cells) {
-        let across = &cell.across;
-        // A column with nothing read in any row is of drawings, such as the icons of a menu.
-        let is_of_text =
-            (read.iter()).any(|read| read.start < across.end && across.start < read.end);
-        cell.is_missed = !cell.is_read
-            && is_of_text
-            && (size * NARROWEST..size * WIDEST).contains(&(across.len() as f64));
-        has_missed |= cell.is_missed;
+    for row in &mut rows {
+        let first = row.cells.iter().position(|cell| cell.is_read);
+        for (index, cell) in row.cells.iter_mut().enumerate() {
+            cell.is_alone = !read.iter().any(|read| overlap(read, &cell.across));
+            // Before the text, in a column with nothing read, are the icons of a menu.
+            let is_icon = cell.is_alone && first.is_none_or(|first| index < first);
+            cell.is_missed = !cell.is_read
+                && !is_icon
+                && (size * NARROWEST..size * WIDEST).contains(&(cell.across.len() as f64))
+                && (cell.down.len() as f64) < size * HIGHEST;
+        }
     }
+    keep_once(&mut rows);
+    let has_missed = rows
+        .iter()
+        .flat_map(|row| &row.cells)
+        .any(|cell| cell.is_missed);
     has_missed.then(|| draw(picture, &rows, size))
+}
+
+/// Beside a cell of two lines there are rows one over the other, and what is in the middle is in all
+/// of them. It stays only in one, which has it whole if there is such a row.
+fn keep_once(rows: &mut [Row]) {
+    let mut kept: Vec<(Range<usize>, Range<usize>)> = Vec::new();
+    for is_whole in [true, false] {
+        for row in rows.iter_mut() {
+            row.cells.retain(|cell| {
+                if !cell.is_missed || is_inside(&cell.down, &row.down) != is_whole {
+                    return true;
+                }
+                let is_new = !kept.iter().any(|(across, down)| {
+                    overlap(across, &cell.across) && overlap(down, &cell.down)
+                });
+                if is_new {
+                    kept.push((cell.across.clone(), cell.down.clone()));
+                }
+                is_new
+            });
+        }
+    }
+}
+
+fn overlap(a: &Range<usize>, b: &Range<usize>) -> bool {
+    a.start < b.end && b.start < a.end
+}
+
+fn is_inside(a: &Range<usize>, b: &Range<usize>) -> bool {
+    b.start <= a.start && a.end <= b.end
 }
 
 impl Packed {
@@ -96,7 +180,12 @@ impl Packed {
             let inside: Vec<&Word> = words.iter().filter(|word| cell.has(word)).collect();
             let text: Vec<&str> = inside.iter().map(|word| word.text.as_str()).collect();
             let text = text.join(" ");
-            if !text.contains(char::is_alphanumeric) {
+            // A drawing after the text may look like a letter, such as the one that closes a window.
+            let is_text = match cell.is_alone {
+                true => text.contains(char::is_numeric),
+                false => text.contains(char::is_alphanumeric),
+            };
+            if !is_text {
                 continue;
             }
             let least = |side: fn(&Word) -> f64| {
@@ -195,10 +284,27 @@ fn row_of(picture: &Picture, lines: &[Line], row: &[&Line], size: f64) -> Option
     };
     let cells: Vec<Cell> = pieces(picture, &down, size)
         .into_iter()
-        .map(|across| Cell {
-            is_read: is_read(&across),
-            is_missed: false,
-            across,
+        .map(|across| {
+            let mut cell = Cell {
+                is_read: is_read(&across),
+                is_missed: false,
+                is_alone: false,
+                across,
+                down: down.clone(),
+            };
+            if !cell.is_read {
+                let row = points(top)..points(bottom).min(picture.height);
+                (cell.across, cell.down) = whole(picture, cell.across, row, size);
+                // The line of a row a little over or under this one, which in a slanted picture is not
+                // just where the cell is.
+                cell.is_read = lines.iter().any(|line| {
+                    let across = points(line.left)..points(line.left + line.width);
+                    let end = cell.down.end.min(points(line.top + line.height));
+                    let both = end.saturating_sub(cell.down.start.max(points(line.top)));
+                    overlap(&across, &cell.across) && both * 4 > cell.down.len()
+                });
+            }
+            cell
         })
         .collect();
     (cells.len() > 1).then_some(Row { down, cells })
@@ -229,6 +335,44 @@ fn with_overhang(picture: &Picture, row: Range<usize>, size: f64) -> Option<Rang
     Some(start..end)
 }
 
+/// All there is of a cell that may go out of its `row`, with nothing drawn at the edges.
+fn whole(
+    picture: &Picture,
+    across: Range<usize>,
+    row: Range<usize>,
+    size: f64,
+) -> (Range<usize>, Range<usize>) {
+    // With the paper at its sides, up to a border, as the top of a "7" is wider than the rest of it
+    // and has one color from side to side.
+    let is_paper = |x: &usize| {
+        let mut rows = row.clone().map(|y| row_at(picture, y));
+        rows.all(|points| is_same(points[*x], points[x + 1]))
+    };
+    let most = points(size * WORD_GAP / 2.0);
+    let (left, right) = (across.start.saturating_sub(1), across.end);
+    let start = (left.saturating_sub(most)..left).rev().take_while(is_paper);
+    let end = (right..(right + most).min(picture.width - 1)).take_while(is_paper);
+    let around = start.last().unwrap_or(left)..(end.last().unwrap_or(right) + 2).min(picture.width);
+    let is_empty = |y: &usize| {
+        let points = row_at(picture, *y).get(around.clone()).unwrap_or_default();
+        points.windows(2).all(|pair| is_same(pair[0], pair[1]))
+    };
+    let is_drawn = |y: &usize| !is_empty(y);
+    let first = row.clone().find(is_drawn).unwrap_or(row.start);
+    let last = row.clone().rev().find(is_drawn).unwrap_or(row.end);
+    let most = points(size * HIGHEST);
+    let (top, bottom) = (
+        first.saturating_sub(most),
+        (last + most).min(picture.height),
+    );
+    let start = (top..first).rev().find(is_empty).unwrap_or(top);
+    let end = (last..bottom).find(is_empty).map_or(bottom, |y| y + 1);
+    // What was out of the row may be wider than what was in it.
+    let pieces = pieces(picture, &(start..end), size);
+    let piece = pieces.into_iter().find(|piece| overlap(piece, &across));
+    (piece.unwrap_or(across), start..end)
+}
+
 /// What is drawn in a row, from the left, each one apart from the next. A border of a table has one
 /// color from top to bottom, as the paper does.
 fn pieces(picture: &Picture, down: &Range<usize>, size: f64) -> Vec<Range<usize>> {
@@ -251,14 +395,9 @@ fn pieces(picture: &Picture, down: &Range<usize>, size: f64) -> Vec<Range<usize>
 
 fn draw(picture: &Picture, rows: &[Row], size: f64) -> Packed {
     let (gap, between) = (points(size * CELL_GAP), points(size * ROW_GAP));
-    let across =
-        |row: &Row| -> usize { row.cells.iter().map(|cell| cell.across.len() + gap).sum() };
+    let across = |row: &Row| -> usize { row.in_order().map(|cell| cell.across.len() + gap).sum() };
     let width = gap + rows.iter().map(across).max().unwrap_or_default();
-    let height = between
-        + rows
-            .iter()
-            .map(|row| row.down.len() + between)
-            .sum::<usize>();
+    let height = between + rows.iter().map(|row| row.height() + between).sum::<usize>();
     let paper = picture.pixels.first().copied().unwrap_or_default();
     let mut pixels = vec![paper; width * height];
     let mut missed = Vec::new();
@@ -273,31 +412,30 @@ fn draw(picture: &Picture, rows: &[Row], size: f64) -> Packed {
             })
             .copied()
             .unwrap_or(paper);
-        for (y, line) in row
-            .down
-            .clone()
-            .zip(pixels.chunks_exact_mut(width).skip(top))
-        {
-            line.fill(color);
-            let mut left = gap;
-            for cell in &row.cells {
-                let to = left..left + cell.across.len();
-                line[to].copy_from_slice(&row_at(picture, y)[cell.across.clone()]);
-                left += cell.across.len() + gap;
+        pixels[top * width..(top + row.height()) * width].fill(color);
+        for cell in row.in_order() {
+            let down = row.drawn(cell);
+            // What goes out of the row is drawn in the middle of it, beside the rest.
+            let at = match is_inside(down, &row.down) {
+                true => top + down.start - row.down.start,
+                false => top + (row.height() - down.len()) / 2,
+            };
+            let to = left..left + cell.across.len();
+            for (y, line) in down.clone().zip(pixels.chunks_exact_mut(width).skip(at)) {
+                line[to.clone()].copy_from_slice(&row_at(picture, y)[cell.across.clone()]);
             }
-        }
-        for cell in &row.cells {
             if cell.is_missed {
                 missed.push(Moved {
-                    across: left..left + cell.across.len(),
-                    down: top..top + row.down.len(),
+                    across: to,
+                    down: top..top + row.height(),
                     left: cell.across.start as f64 - left as f64,
-                    top: row.down.start as f64 - top as f64,
+                    top: down.start as f64 - at as f64,
+                    is_alone: cell.is_alone,
                 });
             }
             left += cell.across.len() + gap;
         }
-        top += row.down.len() + between;
+        top += row.height() + between;
     }
     Packed {
         picture: Picture {

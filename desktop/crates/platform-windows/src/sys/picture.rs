@@ -43,7 +43,7 @@ pub(crate) fn lines(
             .and_then(|language| language.LanguageTag())
             .map_err(failed)?;
         if let Some(lines) = readings.settle(&tag.to_string_lossy(), lines) {
-            return Ok(Some(with_missed(&engine, &picture, lines, is_cancelled)));
+            return Ok(with_missed(&engine, &picture, lines, is_cancelled));
         }
         tracing::info!(%tag, "the text may be in another language");
         // The reading that is kept is the first one in doubt.
@@ -54,27 +54,20 @@ pub(crate) fn lines(
     let (Some(engine), Some(lines)) = (doubted, readings.into_doubtful()) else {
         return Err(PlatformError::NoLanguage);
     };
-    Ok(Some(with_missed(&engine, &picture, lines, is_cancelled)))
+    Ok(with_missed(&engine, &picture, lines, is_cancelled))
 }
 
-/// With the cells of a table that were left out. When that fails there is still the rest.
+/// With the cells of a table that were left out. `None` after a stop.
 fn with_missed(
     engine: &OcrEngine,
     picture: &Picture,
-    mut lines: Vec<Line>,
+    lines: Vec<Line>,
     is_cancelled: &dyn Fn() -> bool,
-) -> Vec<Line> {
-    let Some(packed) = missed::packed(picture, &lines) else {
-        return lines;
-    };
-    let words = bitmap(&packed.picture)
-        .and_then(|drawn| read(engine, &drawn, is_cancelled))
-        .and_then(|found| words(&found.unwrap_or_default()));
-    match words {
-        Ok(words) => packed.fill(&mut lines, &words),
-        Err(error) => tracing::warn!(%error, "what was missed in a table stays out"),
-    }
-    lines
+) -> Option<Vec<Line>> {
+    missed::with_missed(picture, lines, |packed| {
+        let found = read(engine, &bitmap(packed)?, is_cancelled)?;
+        found.map(|found| words(&found)).transpose()
+    })
 }
 
 /// One for each language Windows can read here, the ones of the person first. A Windows in English
