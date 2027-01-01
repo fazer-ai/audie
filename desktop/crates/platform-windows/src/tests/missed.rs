@@ -142,6 +142,27 @@ fn nothing_is_drawn_again_when_all_was_read() {
     assert!(packed(&page.0, &[]).is_none());
 }
 
+/// Reads each of these at its place in the picture, in order.
+fn read_at(page: &Page, read: &[Line], width: usize, texts: &[&str]) -> Vec<String> {
+    let packed = packed(&page.0, read).unwrap();
+    let boxes = boxes(&packed.picture);
+    let found: Vec<_> = boxes.iter().filter(|found| found.2 == width).collect();
+    assert_eq!(found.len(), texts.len());
+    let words: Vec<Word> = (found.iter().zip(texts))
+        .map(|(&&(left, top, width), text)| Word {
+            text: (*text).to_owned(),
+            left: left as f64,
+            top: top as f64,
+            width: width as f64,
+            height: SIZE as f64,
+        })
+        .collect();
+    let mut lines = read.to_vec();
+    packed.fill(&mut lines, &words);
+    let order = lines.iter().map(|line| line.text.expose().to_owned());
+    order.collect()
+}
+
 #[test]
 fn the_drawings_before_the_lines_of_a_menu_are_not_text() {
     let mut page = Page::new();
@@ -150,7 +171,82 @@ fn the_drawings_before_the_lines_of_a_menu_are_not_text() {
         page.fill(30, top, SIZE, SIZE, INK);
         read.push(page.cell(80, top, 90, text));
     }
-    assert!(packed(&page.0, &read).is_none());
+    let only = ["Um título por cima", "Abrir", "Salvar", "Sair"];
+    assert_eq!(read_at(&page, &read, SIZE, &["6", "O", "0"]), only);
+}
+
+#[test]
+fn the_first_column_of_a_table_without_its_title_is_read() {
+    let mut page = Page::new();
+    let mut read = Vec::new();
+    for (top, text) in [(30, "Arroz"), (80, "Trigo"), (130, "Milho")] {
+        page.cell(30, top, 12, "");
+        read.push(page.cell(200, top, 60, text));
+        read.push(page.cell(400, top, 50, "Sul"));
+    }
+    // One of them may still be left out.
+    let found = read_at(&page, &read, 12, &["2", "", "5"]);
+    assert_eq!(found[..3], ["2", "Arroz", "Sul"]);
+    assert_eq!(found[3..], ["Trigo", "Sul", "5", "Milho", "Sul"]);
+    // A word is no drawing.
+    let found = read_at(&page, &read, 12, &["Não", "Sim", "Sim"]);
+    assert_eq!(found[..2], ["Não", "Arroz"]);
+}
+
+/// The number begins just under the first line of the cell at its side, in a row that goes down with
+/// the letters of another.
+#[test]
+fn a_number_that_begins_just_out_of_a_row_is_read() {
+    for has_second in [true, false] {
+        let mut page = Page::new();
+        let mut read = vec![
+            page.cell(30, 30, 90, "Serviço"),
+            page.cell(300, 30, 100, "Prazo"),
+            page.cell(460, 30, 90, "Detalhe"),
+            page.cell(30, 98, 70, "Pintura"),
+            page.cell(460, 98, 90, "Duas demãos"),
+        ];
+        if has_second {
+            read.push(page.cell(30, 130, 70, "da frente"));
+            read.push(page.cell(460, 130, 60, "de tinta"));
+        }
+        page.fill(480, 118, 10, 6, INK);
+        page.cell(300, 118, 30, "2,0");
+        let found = read_at(&page, &read, 30, &["2,0"]);
+        assert!(found.contains(&"2,0".to_owned()), "{found:?}");
+    }
+}
+
+#[test]
+fn two_numbers_with_one_point_between_them_are_both_read() {
+    let mut page = Page::new();
+    let mut read = vec![
+        page.cell(30, 30, 90, "Alimento"),
+        page.cell(300, 30, 100, "Fibra"),
+    ];
+    for (top, text) in [(100, "Arroz"), (121, "Trigo")] {
+        read.push(page.cell(30, top, 60, text));
+        page.cell(300, top, 30, "2,0");
+    }
+    let found = read_at(&page, &read, 30, &["2,0", "0,5"]);
+    assert_eq!(found[2..], ["Arroz", "2,0", "Trigo", "0,5"]);
+}
+
+/// As close as the cells of a table with borders and no room in them.
+#[test]
+fn what_is_at_the_sides_of_a_border_is_not_one_cell() {
+    let mut page = Page::new();
+    let mut read = Vec::new();
+    for (top, text) in [(30, "Arroz"), (60, "Trigo")] {
+        read.push(page.cell(30, top, 60, text));
+        page.cell(104, top, 30, "2,0");
+        page.cell(141, top, 30, "3,5");
+    }
+    for left in [97, 137, 178] {
+        page.fill(left, 20, 1, 70, 0x0099_9999);
+    }
+    let found = read_at(&page, &read, 30, &["2,0", "3,5", "0,5", "1,0"]);
+    assert_eq!(found, ["Arroz", "2,0", "3,5", "Trigo", "0,5", "1,0"]);
 }
 
 /// The columns of a page, one a little higher than the other.
