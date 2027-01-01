@@ -109,14 +109,42 @@ fn leaves_out_a_row(rows: &str, output: &str) -> bool {
             && words
                 .iter()
                 .all(|word| !said.contains(word) && !short.contains(word))
+            && !is_spelled_in(row, output)
     })
 }
 
-/// The names one after the other, with no value between them.
+/// Whether an acronym of `row` is said letter by letter: "i cê eme esse" for ICMS.
+fn is_spelled_in(row: &str, output: &str) -> bool {
+    // "agá", "dáblio" and "ípsilon" do not have the letter, and the other names are short.
+    let says = |word: &str, letter: char| {
+        (word.chars().count() < MIN_GROUNDING_WORD_CHARS || LETTER_WORDS.contains(&word))
+            && (word.contains(letter) || matches!(letter, 'h' | 'w' | 'y'))
+    };
+    let said: Vec<String> = words(output).map(fold_word).collect();
+    words(row)
+        .filter(|word| word.chars().count() >= 2 && word.chars().all(char::is_uppercase))
+        .any(|acronym| {
+            let letters: Vec<char> = fold_word(acronym).chars().collect();
+            said.windows(letters.len()).any(|run| {
+                run.iter()
+                    .zip(&letters)
+                    .all(|(word, letter)| says(word, *letter))
+            })
+        })
+}
+
+/// The names one after the other, with no value between them, which may be in digits.
 fn is_said_as_a_row(names: &str, output: &str) -> bool {
-    let names: Vec<String> = words(names).map(fold_word).collect();
-    let output: Vec<String> = words(output).map(fold_word).collect();
-    names.len() >= 2 && output.windows(names.len()).any(|run| run == names)
+    let tokens = |text: &str| -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(fold_word)
+            .collect()
+    };
+    let columns = names.split(", ").filter(|name| !tokens(name).is_empty());
+    let is_row = columns.count() >= 2;
+    let names = tokens(names);
+    is_row && tokens(output).windows(names.len()).any(|run| run == names)
 }
 
 /// Mostly numbers, with or without the signs around the cells: a PDF gives none.
@@ -1198,6 +1226,27 @@ mod tests {
         assert_eq!(
             super::faithful("12, 45, 7, 3; 13, 46, 8, 4.", Some(names), &only_names),
             Err("too short")
+        );
+
+        // Digits that stay as they are come between the names.
+        let digits = |names: &str, rows: &str, read: &str| {
+            super::faithful(rows, Some(names), read).map(drop)
+        };
+        let read = "Quantidade: 12. Preço: 310. Quantidade: 15. Preço: 420.";
+        assert_eq!(
+            digits("Quantidade, Preço", "12, 310; 15, 420.", read),
+            Ok(())
+        );
+        let read = "Preço unitário: 310. Preço unitário: 420.";
+        assert_eq!(digits("-, Preço unitário", "1, 310; 2, 420.", read), Ok(()));
+        // The letters of an acronym are its row.
+        let taxes = "ICMS, 18; Frete, 40.";
+        let read = "Imposto: i cê eme esse. Alíquota: dezoito. Imposto: Frete. Alíquota: quarenta.";
+        assert_eq!(digits("Imposto, Alíquota", taxes, read), Ok(()));
+        let read = "Imposto: Frete. Alíquota: quarenta.";
+        assert_eq!(
+            digits("Imposto, Alíquota", taxes, read),
+            Err("a row is missing")
         );
 
         // Words alone, as a row of a Markdown table.

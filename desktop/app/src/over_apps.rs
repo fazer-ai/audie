@@ -368,14 +368,23 @@ impl Reading {
             return;
         };
         let start = before.rfind('\n').map_or(0, |newline| newline + 1);
-        let end = after
+        // With no word to follow, all the lines of the sentence: the rows of a table.
+        let seen = match (&spoken.word, &spoken.sentence) {
+            (None, Some(sentence)) => {
+                let until = self.places.to_byte(sentence.end);
+                let lines = self.text.get(at..until).unwrap_or_default();
+                lines.trim_end().len()
+            }
+            _ => 0,
+        };
+        let end = after[seen..]
             .find('\n')
-            .map_or(self.text.len(), |newline| at + newline);
-        let text = &self.text[start..end];
+            .map_or(self.text.len(), |newline| at + seen + newline);
+        let text = &self.text[start..end].replace('\n', " ");
         let text = match &self.passage {
             // The same paragraph keeps its layout.
-            Some(passage) if passage.text.expose() == text => Arc::clone(&passage.text),
-            _ => Arc::new(UserText::new(text)),
+            Some(passage) if passage.text.expose() == text.as_str() => Arc::clone(&passage.text),
+            _ => Arc::new(UserText::new(text.as_str())),
         };
         let word = spoken.word.as_ref().map(|word| {
             let word_end = self.places.to_byte(word.end).min(end);
@@ -587,6 +596,24 @@ mod tests {
         );
         say(&mut now, None, 11..22);
         assert_eq!(passage(&now), Some(("Até amanhã.".to_owned(), None)));
+    }
+
+    #[test]
+    fn a_table_with_no_word_to_mark_is_shown_to_the_end_of_what_is_read() {
+        let mut now = reading();
+        let table = "Azul, 12;\nVerde, 15;\nBranca, 9.\n\nE só.";
+        now.reading = Some(Reading::new(1, &UserText::new(table)));
+        say(&mut now, None, 0..31);
+        let all = "Azul, 12; Verde, 15; Branca, 9.";
+        assert_eq!(passage(&now), Some((all.to_owned(), None)));
+        // A later part of it.
+        say(&mut now, None, 10..31);
+        assert_eq!(passage(&now), Some((all[10..].to_owned(), None)));
+        say(&mut now, Some(10..15), 0..31);
+        assert_eq!(
+            passage(&now),
+            Some(("Verde, 15;".to_owned(), Some("Verde".to_owned())))
+        );
     }
 
     #[test]

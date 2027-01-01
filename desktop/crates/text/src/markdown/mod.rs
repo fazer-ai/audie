@@ -91,16 +91,19 @@ pub fn to_display(text: &str) -> Display {
     display
 }
 
-/// Without the period a sentence gets.
+/// Without the period a sentence gets. A cell is part of a line: read alone, "- 12" would be an item of
+/// a list and "> 40" a quote, so it goes after a word.
 fn cell(text: &str) -> String {
-    let said = rendered(text)
+    const BEFORE: &str = "x";
+    let said = rendered(&format!("{BEFORE} {text}"))
         .text
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
+    let said = said.strip_prefix(BEFORE).unwrap_or(&said).trim_start();
     match said.strip_suffix('.') {
         Some(said_only) if !text.ends_with('.') => said_only.to_owned(),
-        _ => said,
+        _ => said.to_owned(),
     }
 }
 

@@ -161,6 +161,15 @@ fn a_copied_table_pauses_between_its_cells_and_its_rows() {
 }
 
 #[test]
+fn a_sign_at_the_start_of_a_cell_stays() {
+    let copied = "Exame\tValor\tFaixa\nHDL\t- 55\t> 40\nLDL\t+ 3\t# 2\nIdade\t*12*\t3. B";
+    assert_eq!(
+        to_display_text(copied),
+        "Exame, Valor, Faixa;\nHDL, - 55, > 40;\nLDL, + 3, # 2;\nIdade, 12, 3. B."
+    );
+}
+
+#[test]
 fn what_is_around_a_copied_table_is_apart_from_it() {
     assert_eq!(
         to_display_text("As turmas:\n\nNome:\t**Azul**\nTurno:\tManhã.\n\nE só."),
