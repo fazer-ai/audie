@@ -10,7 +10,11 @@ fn word(word: &str) -> String {
     let is_mark = |c: char| !c.is_alphanumeric();
     let core = word.trim_matches(is_mark);
     let digits = core.replace(['o', 'O'], "0");
-    if digits != core && core.contains(|c: char| c.is_ascii_digit()) && is_number(&digits) {
+    if digits != core
+        && core.contains(|c: char| c.is_ascii_digit())
+        && !is_ordinal(core)
+        && is_number(&digits)
+    {
         return word.replacen(core, &digits, 1);
     }
     // "v0o", but not "v0" nor "B2".
@@ -24,8 +28,13 @@ fn word(word: &str) -> String {
     word.to_owned()
 }
 
-/// Two digits at the end of a time, or digits only. "1o" and "2o" are how many people write first
-/// and second.
+/// "1o" and "15o" are how many people write first and fifteenth, and a number has its zeros alike.
+fn is_ordinal(core: &str) -> bool {
+    core.strip_suffix(['o', 'O'])
+        .is_some_and(|number| number.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Two digits at the end of a time, or digits only.
 fn is_number(core: &str) -> bool {
     let is_digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
     if let Some((hour, minute)) = core.split_once(['h', ':']) {
@@ -45,6 +54,9 @@ mod tests {
             ("at 1o:3o in", "at 10:30 in"),
             ("em 2o20,", "em 2020,"),
             ("1.o50 itens", "1.050 itens"),
+            ("1.5oo itens", "1.500 itens"),
+            ("3oo", "300"),
+            ("2,5o", "2,50"),
         ] {
             assert_eq!(corrected(read), meant);
         }
@@ -61,6 +73,10 @@ mod tests {
     fn what_is_right_stays() {
         for text in [
             "o 1o lugar",
+            "o 10o lugar,",
+            "15o andar",
+            "ART. 25O",
+            "o 100o dia",
             "v0.1",
             "v0",
             "CO2",

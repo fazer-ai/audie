@@ -1,5 +1,9 @@
 //! Tables as apps copy them: a line for each row, and a tab between the cells.
 
+use std::ops::Range;
+
+use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag};
+
 /// The marks after which there is a pause already.
 const ENDS: [char; 6] = ['.', '!', '?', ':', ';', '…'];
 
@@ -10,12 +14,14 @@ pub(super) enum Part<'a> {
 
 /// `text` in order, with its tables apart.
 pub(super) fn parts(text: &str) -> Vec<Part<'_>> {
+    let whole = whole_blocks(text);
     let mut parts = Vec::new();
     // Where the text not in `parts` starts, and where the lines with tabs do.
     let (mut from, mut tabbed) = (0, None);
     let mut at = 0;
     for line in text.split_inclusive('\n').chain([""]) {
-        if line.contains('\t') {
+        let is_whole = whole.iter().any(|block| block.contains(&at));
+        if line.contains('\t') && !is_whole {
             tabbed.get_or_insert(at);
         } else if let Some(start) = tabbed.take()
             && let Some(rows) = rows(&text[start..at])
@@ -28,6 +34,21 @@ pub(super) fn parts(text: &str) -> Vec<Part<'_>> {
     }
     parts.push(Part::Text(&text[from..]));
     parts
+}
+
+/// What means something else when cut: the code between fences, of which a fence left alone would take
+/// all that comes after it, and HTML.
+fn whole_blocks(text: &str) -> Vec<Range<usize>> {
+    if !text.contains('\t') {
+        return Vec::new();
+    }
+    Parser::new(text)
+        .into_offset_iter()
+        .filter_map(|(event, block)| match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_)) | Tag::HtmlBlock) => Some(block),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The cells of `block`. `None` when the tabs are only the space before each line.

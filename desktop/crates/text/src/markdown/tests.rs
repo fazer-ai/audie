@@ -169,6 +169,23 @@ fn what_is_around_a_copied_table_is_apart_from_it() {
 }
 
 #[test]
+fn tabs_inside_code_are_no_table_and_hide_nothing_after_it() {
+    for code in [
+        "```\nnome\tidade\nana\t3\n```",
+        "~~~~text\nnome\tidade\nana\t3\n~~~~",
+        "- ```\n  nome\tidade\n  ana\t3\n  ```",
+    ] {
+        let copied = format!("Antes.\n\n{code}\n\nO resto do artigo.");
+        let said = to_display_text(&copied);
+        assert!(said.ends_with("O resto do artigo."), "{said}");
+        assert!(!said.contains("idade"), "{said}");
+        let table = "Turma\tDia\nAzul\t12\n";
+        let said = to_display_text(&format!("{copied}\n\n{table}"));
+        assert!(said.ends_with("Turma, Dia;\nAzul, 12."), "{said}");
+    }
+}
+
+#[test]
 fn tabs_before_the_lines_are_no_table() {
     let copied = "Leve:\n\n\tUm casaco\n\tDois livros\n\t\tE um mapa";
     assert_eq!(

@@ -127,6 +127,17 @@ fn english_with_a_borrowed_word_is_english() {
 }
 
 #[test]
+fn a_language_of_another_alphabet_does_not_take_the_place_of_english() {
+    let english: &[&str] = &["Ask Müller about the new plan"];
+    let russian: &[&str] = &["Азк Миllег аbоut thе nеw рlаn"];
+    let read = chosen(&[("en-US", english), ("ru-RU", russian)]);
+    assert_eq!(read.unwrap(), english);
+    // And it has its own texts, whatever English made of them.
+    let text: &[&str] = &["Добрый день"];
+    assert_eq!(chosen(&[("ru-RU", text)]).unwrap(), text);
+}
+
+#[test]
 fn the_margin_goes_all_around_in_the_color_of_the_corner() {
     let picture = Picture {
         width: 2,

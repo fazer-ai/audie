@@ -57,7 +57,8 @@ impl Readings {
         let is_doubtful = lines
             .iter()
             .any(|line| line.text.expose().contains(NOT_ENGLISH));
-        if is_doubtful && (is_english(tag) || self.doubtful.is_some()) {
+        let is_worse = self.doubtful.is_some() && (is_doubtful || !is_latin(&lines));
+        if is_worse || is_doubtful && is_english(tag) {
             self.doubtful.get_or_insert(lines);
             return None;
         }
@@ -68,6 +69,15 @@ impl Readings {
     pub(crate) fn into_doubtful(self) -> Option<Vec<Line>> {
         self.doubtful
     }
+}
+
+/// A language of another alphabet writes the words of this one with letters that look alike.
+fn is_latin(lines: &[Line]) -> bool {
+    lines
+        .iter()
+        .flat_map(|line| line.text.expose().chars())
+        .filter(|c| c.is_alphabetic())
+        .all(|c| matches!(c, '\0'..='\u{24f}' | '\u{1e00}'..='\u{1eff}'))
 }
 
 fn is_english(tag: &str) -> bool {
