@@ -13,7 +13,7 @@ use audie_contract::{
 use audie_core::{Highlighter, Spoken};
 use audie_inplace::palette::{self, Appearance};
 use audie_inplace::{HighlightOptions, InPlaceHighlight, ReadingEvent};
-use audie_overlay::{Action, Bar, Look, Passage, Side, Spot, Tone, View, Words};
+use audie_overlay::{Action, Bar, Look, Names, Passage, Side, Spot, Tone, View, Words};
 use audie_platform::Selection;
 use audie_session::RunId;
 use audie_timeline::{
@@ -75,20 +75,21 @@ impl OverApps {
             *lock(&self.bar) = Some(bar);
         }
         // What happened in the meantime.
-        let (mark, look) = {
+        let (mark, look, names) = {
             let now = self.now();
-            (now.mark, now.look)
+            (now.mark, now.look, now.texts.bar_buttons())
         };
-        self.dress(mark, look);
+        self.dress(mark, look, names);
         self.change(|_| ());
     }
 
-    fn dress(&self, mark: HighlightOptions, look: Look) {
+    fn dress(&self, mark: HighlightOptions, look: Look, names: Names) {
         if let Some(marks) = &*lock(&self.marks) {
             marks.set_options(mark);
         }
         if let Some(bar) = &*lock(&self.bar) {
             bar.look(look);
+            bar.names(names);
         }
     }
 
@@ -103,8 +104,11 @@ impl OverApps {
     }
 
     pub(crate) fn apply(&self, settings: &Settings) {
-        self.change(|now| now.apply(settings));
-        self.dress(mark(settings), look(settings));
+        let names = self.change(|now| {
+            now.apply(settings);
+            now.texts.bar_buttons()
+        });
+        self.dress(mark(settings), look(settings), names);
     }
 
     /// How loud the person is.

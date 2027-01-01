@@ -2,6 +2,7 @@
 //! as AppKit has them.
 
 use audie_overlay::{Picture, Spot};
+use audie_overlay_access::Place;
 
 /// Larger than the bar gets. A picture that is larger still makes the panel grow.
 const PANEL: (f64, f64) = (640.0, 200.0);
@@ -50,6 +51,17 @@ impl Placement {
                 height,
             },
             scale,
+        }
+    }
+
+    /// Where the picture is from the top left corner of the panel, in the pixels of a window that has
+    /// `backing` of them to a point.
+    pub(crate) fn of_buttons(&self, backing: f64) -> Place {
+        let above = self.panel.height - self.picture.y - self.picture.height;
+        Place {
+            x: self.picture.x * backing,
+            y: above * backing,
+            scale: backing / self.scale,
         }
     }
 
@@ -152,6 +164,17 @@ mod tests {
             assert_eq!(placed.in_picture(left, top), (0.0, 0.0));
             assert_eq!(placed.in_picture(left + 10.0, top - 4.0), (20.0, 8.0));
         }
+    }
+
+    #[test]
+    fn the_buttons_are_counted_from_the_top_of_the_panel() {
+        let place = |spot| Placement::new((300, 100), 2.0, spot, FREE).of_buttons(2.0);
+        let whole = |x, y| Place { x, y, scale: 1.0 };
+        assert_eq!(place(Spot::TOP), whole(490.0, 0.0));
+        assert_eq!(place(Spot::BOTTOM), whole(490.0, 300.0));
+        // A window that is not on the screen the picture was drawn for yet.
+        let other = Placement::new((300, 100), 2.0, Spot::BOTTOM, FREE).of_buttons(1.0);
+        assert_eq!((other.x, other.y, other.scale), (245.0, 150.0, 0.5));
     }
 
     #[test]

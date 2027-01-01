@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::show::{Message, Show};
-use crate::view::{Action, Look, Notice, View};
+use crate::view::{Action, Look, Names, Notice, View};
 use crate::window::{BarWindow, PointerEvent};
 
 enum Mail {
@@ -100,6 +100,11 @@ impl Bar {
         self.message(Message::Look(look));
     }
 
+    /// What a screen reader calls the buttons, in the language of the app.
+    pub fn names(&self, names: Names) {
+        self.message(Message::Names(names));
+    }
+
     fn message(&self, message: Message) {
         send(&self.mail, Mail::Message(message));
     }
@@ -141,7 +146,7 @@ fn run(mut show: Show, mail: &Receiver<Mail>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::window::{Picture, Spot};
+    use crate::window::{Control, Picture, Spot};
 
     /// Long enough for a machine that is busy.
     const PATIENCE: Duration = Duration::from_secs(30);
@@ -164,7 +169,7 @@ mod tests {
             1.0
         }
 
-        fn show(&mut self, _picture: Picture, _spot: Spot) {
+        fn show(&mut self, _picture: Picture, _controls: Vec<Control>, _spot: Spot) {
             self.seen.send(Seen::Shown).unwrap();
         }
 

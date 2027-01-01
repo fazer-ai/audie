@@ -3,7 +3,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use audie_overlay::{Picture, Spot};
+use audie_overlay::{Control, Picture, Spot};
 
 use crate::screen::Display;
 
@@ -11,6 +11,7 @@ use crate::screen::Display;
 pub(crate) enum Order {
     Show {
         picture: Picture,
+        controls: Vec<Control>,
         spot: Spot,
         display: Display,
     },
@@ -43,6 +44,7 @@ mod tests {
                 height: 1,
                 pixels: vec![0; width as usize * 4],
             },
+            controls: Vec::new(),
             spot: Spot::BOTTOM,
             display: Display { id: 1, scale: 2.0 },
         }

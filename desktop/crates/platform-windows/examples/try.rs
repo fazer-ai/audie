@@ -115,7 +115,7 @@ mod pc {
             height,
             pixels: row.repeat(80),
         };
-        bar.show(picture, Spot::BOTTOM);
+        bar.show(picture, Vec::new(), Spot::BOTTOM);
         thread::sleep(Duration::from_secs(15));
         bar.hide();
     }

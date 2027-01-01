@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use crate::stage::{METER_BARS, Subject};
 use crate::text::{Block, Fonts, Limit, TextStyle};
-use crate::view::{Action, Notice, Passage, Tone, View, Words};
+use crate::view::{Action, Names, Notice, Passage, Tone, View, Words};
+use crate::window::{Area, Control};
 
 pub(crate) const BAR_HEIGHT: f32 = 36.0;
 pub(crate) const RADIUS: f32 = 18.0;
@@ -33,20 +34,6 @@ const END_BUTTON: f32 = 6.0;
 const END: f32 = 14.0;
 const GAP: f32 = 9.0;
 const TIGHT: f32 = 3.0;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Area {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-}
-
-impl Area {
-    pub(crate) fn contains(&self, x: f32, y: f32) -> bool {
-        (self.x..self.x + self.width).contains(&x) && (self.y..self.y + self.height).contains(&y)
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Icon {
@@ -173,6 +160,32 @@ impl Content {
         })
     }
 
+    /// The buttons in a picture that has the content at `origin`.
+    pub(crate) fn controls(
+        &self,
+        subject: &Subject,
+        names: &Names,
+        origin: (f32, f32),
+        scale: f32,
+    ) -> Vec<Control> {
+        let buttons = self.items.iter().filter_map(|item| match item {
+            Item::Button(button) => Some(button),
+            _ => None,
+        });
+        buttons
+            .map(|Button { action, area, .. }| Control {
+                action: *action,
+                name: name(*action, subject, names).to_owned(),
+                area: Area {
+                    x: origin.0 + area.x * scale,
+                    y: origin.1 + area.y * scale,
+                    width: area.width * scale,
+                    height: area.height * scale,
+                },
+            })
+            .collect()
+    }
+
     fn passage_of(&self, subject: &Subject, wanted: &Passage) -> Option<Arc<Block>> {
         let Subject::View(View::Reading {
             words: Words::Open(passage),
@@ -184,6 +197,22 @@ impl Content {
         (passage.text == wanted.text)
             .then(|| self.passage().map(|passage| Arc::clone(&passage.block)))
             .flatten()
+    }
+}
+
+fn name<'a>(action: Action, subject: &'a Subject, names: &'a Names) -> &'a str {
+    match action {
+        Action::Stop if matches!(subject, Subject::View(View::Listening { .. })) => &names.finish,
+        Action::Stop => &names.stop,
+        Action::Pause => &names.pause,
+        Action::Resume => &names.resume,
+        Action::OpenText => &names.open_text,
+        Action::CloseText => &names.close_text,
+        Action::Cancel => &names.cancel,
+        Action::Copy => match subject {
+            Subject::Notice(notice) => notice.copy.as_deref().unwrap_or_default(),
+            Subject::View(_) => "",
+        },
     }
 }
 

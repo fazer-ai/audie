@@ -1,4 +1,6 @@
-use audie_overlay::{BarWindow, Picture, PointerEvent, Spot};
+use std::sync::Arc;
+
+use audie_overlay::{BarWindow, Control, Picture, PointerEvent, Spot};
 use audie_platform::PlatformError;
 
 use super::image::Image;
@@ -14,14 +16,14 @@ pub struct WindowsBar {
 }
 
 impl WindowsBar {
-    /// The window starts hidden. `on_pointer` runs on its thread, so it has to be quick, and may
-    /// still run for a moment after the bar is dropped.
+    /// The window starts hidden. `on_pointer` runs on its thread, or on one of UI Automation, so it
+    /// has to be quick, and may still run for a moment after the bar is dropped.
     pub fn open(
-        on_pointer: impl FnMut(PointerEvent) + Send + 'static,
+        on_pointer: impl Fn(PointerEvent) + Send + Sync + 'static,
     ) -> Result<Self, PlatformError> {
         Ok(Self {
             place: Place::default(),
-            panel: Panel::open(Box::new(on_pointer))?,
+            panel: Panel::open(Arc::new(on_pointer))?,
         })
     }
 }
@@ -33,7 +35,7 @@ impl BarWindow for WindowsBar {
             .map_or(1.0, |screen| screen.scale())
     }
 
-    fn show(&mut self, picture: Picture, spot: Spot) {
+    fn show(&mut self, picture: Picture, controls: Vec<Control>, spot: Spot) {
         let Some(image) = Image::new(&picture) else {
             tracing::warn!(?picture, "a picture of the wrong size");
             return;
@@ -43,7 +45,11 @@ impl BarWindow for WindowsBar {
             return;
         };
         let corner = screen.corner((image.width, image.height), spot);
-        self.panel.order(Order::Show { image, corner });
+        self.panel.order(Order::Show {
+            image,
+            controls,
+            corner,
+        });
     }
 
     fn hide(&mut self) {

@@ -148,7 +148,7 @@ mod linux {
             Ok("top") => Spot::TOP,
             _ => Spot::BOTTOM,
         };
-        let (_, time) = timed(|| bar.show(picture, spot));
+        let (_, time) = timed(|| bar.show(picture, Vec::new(), spot));
         println!("shown in {time:?}");
         wait_long();
         bar.hide();

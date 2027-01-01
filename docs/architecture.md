@@ -46,6 +46,7 @@ fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, 
 | `inplace-macos`, `inplace-windows`, `inplace-linux` | `inplace` on each system: where the text is, and the panel over it |
 | `overlay` | the small bar over the other apps: what it shows and how it is drawn |
 | `overlay-macos` | the window of the bar on macOS |
+| `overlay-access` | the buttons of the bar for a screen reader, which sees one picture otherwise. AccessKit says them to each system, from the window of the bar |
 | `guide` | the small window beside the settings of macOS that says the next step of a permission. What it decides is neutral |
 | `platform` | what the app asks of the system: the selection, the text in an image on the screen, typing text, permissions |
 | `session` | the state machine of the shortcuts: hold or toggle, dictating, transcribing, reading, cancel |

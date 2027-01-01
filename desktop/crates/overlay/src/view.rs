@@ -80,6 +80,21 @@ pub enum Action {
     Copy,
 }
 
+/// What each button is called, for who does not see the icon on it. [`Notice::copy`] has the name of
+/// the other one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Names {
+    pub pause: String,
+    pub resume: String,
+    /// Ends the reading.
+    pub stop: String,
+    /// Ends the recording, and the text comes.
+    pub finish: String,
+    pub cancel: String,
+    pub open_text: String,
+    pub close_text: String,
+}
+
 /// How the bar looks and where it goes. Can change while it is up.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {

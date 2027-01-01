@@ -1,5 +1,7 @@
 //! What a system has to provide.
 
+use crate::view::Action;
+
 /// The window of the bar: no border, over the other apps, on every desktop, and never focused, not
 /// even by a click on it. The picture says what is transparent, and a click there goes through to
 /// the app below where the system allows it.
@@ -14,7 +16,11 @@ pub trait BarWindow: Send {
 
     /// Puts the picture up, in place of the one before. While the bar is up it stays on the same
     /// screen, and it goes to `spot`, outside of the task bar, the dock and the menu bar.
-    fn show(&mut self, picture: Picture, spot: Spot);
+    ///
+    /// `controls` are the buttons of the picture, for a screen reader to find and press. Nothing of
+    /// them is announced, or it would talk over the voice of a reading. There are none left after
+    /// [`Self::hide`].
+    fn show(&mut self, picture: Picture, controls: Vec<Control>, spot: Spot);
 
     fn hide(&mut self);
 }
@@ -82,13 +88,47 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
+/// A button of the picture, in words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Control {
+    pub action: Action,
+    pub name: String,
+    /// In pixels of the picture, from its top left corner.
+    pub area: Area,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Area {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Area {
+    pub(crate) fn contains(&self, x: f32, y: f32) -> bool {
+        (self.x..self.x + self.width).contains(&x) && (self.y..self.y + self.height).contains(&y)
+    }
+}
+
 /// In pixels of the picture, from its top left corner.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PointerEvent {
-    Moved { x: f64, y: f64 },
+    Moved {
+        x: f64,
+        y: f64,
+    },
     Left,
-    Pressed { x: f64, y: f64 },
-    Released { x: f64, y: f64 },
+    Pressed {
+        x: f64,
+        y: f64,
+    },
+    Released {
+        x: f64,
+        y: f64,
+    },
+    /// A [`Control`] was pressed with no pointer, as a screen reader does.
+    Chosen(Action),
 }
 
 impl std::fmt::Debug for Picture {

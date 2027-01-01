@@ -1,0 +1,15 @@
+[package]
+name = "audie-overlay-access"
+description = "The buttons of the small bar as the tree a screen reader walks, the same on every system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+accesskit = "0.25.2"
+audie-overlay.workspace = true
+
+[lints]
+workspace = true

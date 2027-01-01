@@ -6,8 +6,11 @@
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
-use audie_overlay::{Picture, PointerEvent, Spot};
+use accesskit_macos::SubclassingAdapter;
+use audie_overlay::{Control, Picture, PointerEvent, Spot};
+use audie_overlay_access::{Buttons, Place};
 use block2::RcBlock;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -39,6 +42,8 @@ struct Up {
 pub(crate) struct Surface {
     panel: Retained<BarPanel>,
     layer: Retained<CALayer>,
+    buttons: Buttons,
+    adapter: SubclassingAdapter,
     pointer: Pointer,
     up: Option<Up>,
     /// The pointer is on the bar.
@@ -51,10 +56,14 @@ pub(crate) struct Surface {
 impl Surface {
     pub(crate) fn new(pointer: Pointer, main: MainThreadMarker) -> Rc<RefCell<Self>> {
         Rc::new_cyclic(|this| {
-            let (panel, layer) = open(Weak::clone(this), main);
+            let buttons = Buttons::default();
+            let (panel, layer, adapter) =
+                open(Weak::clone(this), Arc::clone(&pointer), &buttons, main);
             RefCell::new(Self {
                 panel,
                 layer,
+                buttons,
+                adapter,
                 pointer,
                 up: None,
                 inside: false,
@@ -64,8 +73,14 @@ impl Surface {
         })
     }
 
-    pub(crate) fn show(this: &Rc<RefCell<Self>>, picture: Picture, spot: Spot, display: Display) {
-        this.borrow_mut().put(picture, spot, display);
+    pub(crate) fn show(
+        this: &Rc<RefCell<Self>>,
+        picture: Picture,
+        controls: Vec<Control>,
+        spot: Spot,
+        display: Display,
+    ) {
+        this.borrow_mut().put(picture, controls, spot, display);
         let monitored = this
             .borrow()
             .up
@@ -81,7 +96,7 @@ impl Surface {
         Self::pointer(this, None);
     }
 
-    fn put(&mut self, picture: Picture, spot: Spot, display: Display) {
+    fn put(&mut self, picture: Picture, controls: Vec<Control>, spot: Spot, display: Display) {
         let (Some(image), Some(free)) = (image(&picture), free_area(display.id, self.main)) else {
             tracing::warn!("no picture or no screen for the bar");
             return;
@@ -110,6 +125,20 @@ impl Surface {
             picture,
             monitor,
         });
+        self.name(
+            controls,
+            placement.of_buttons(self.panel.backingScaleFactor()),
+        );
+    }
+
+    /// Nothing is done for it until something asks for the buttons the first time.
+    fn name(&mut self, controls: Vec<Control>, place: Place) {
+        if !self.buttons.set(controls, place) {
+            return;
+        }
+        if let Some(events) = self.adapter.update_if_active(|| self.buttons.tree()) {
+            events.raise();
+        }
     }
 
     pub(crate) fn hide(&mut self) {
@@ -123,6 +152,7 @@ impl Surface {
         }
         self.inside = false;
         self.pressed = false;
+        self.name(Vec::new(), Place::WHOLE);
     }
 
     /// Looks where the pointer is, and tells the bar if it is or was over it.

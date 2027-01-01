@@ -2,6 +2,7 @@
 //! window's, so there is one place to translate.
 
 use audie_contract::{Language, Notice};
+use audie_overlay::Names;
 use serde_json::Value;
 
 const ENGLISH: &str = include_str!("../../ui/locales/en.json");
@@ -176,6 +177,21 @@ impl NativeText {
         self.at("bar", key)
     }
 
+    /// What a screen reader calls the buttons of the bar: the words the app has for the same things
+    /// elsewhere.
+    pub(crate) fn bar_buttons(&self) -> Names {
+        let text = |group, key| self.at(group, key).to_owned();
+        Names {
+            pause: text("tray", "pause"),
+            resume: text("tray", "resume"),
+            stop: text("tray", "stop"),
+            finish: text("onboarding", "finish"),
+            cancel: text("shortcut", "cancel"),
+            open_text: text("general", "barText"),
+            close_text: text("bar", "hideText"),
+        }
+    }
+
     /// A step of the permissions, with the name the app has in the settings.
     #[cfg(target_os = "macos")]
     pub(crate) fn guide(&self, line: audie_guide::Line, app: &str) -> String {
@@ -253,6 +269,25 @@ mod tests {
         };
         for language in [Language::English, Language::Portuguese] {
             assert!(NativeText::new(language).notice(&notice).contains("Apple"));
+        }
+    }
+
+    #[test]
+    fn every_button_of_the_bar_has_a_name_of_its_own() {
+        for language in [Language::English, Language::Portuguese] {
+            let names = NativeText::new(language).bar_buttons();
+            let all = [
+                names.pause,
+                names.resume,
+                names.stop,
+                names.finish,
+                names.cancel,
+                names.open_text,
+                names.close_text,
+            ];
+            assert!(all.iter().all(|name| !name.is_empty()), "{all:?}");
+            let different: std::collections::HashSet<_> = all.iter().collect();
+            assert_eq!(different.len(), all.len(), "{all:?}");
         }
     }
 

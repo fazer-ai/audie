@@ -17,6 +17,7 @@ audie-guide = { path = "crates/guide" }
 audie-platform-windows = { path = "crates/platform-windows" }
 audie-platform-linux = { path = "crates/platform-linux" }
 audie-overlay = { path = "crates/overlay" }
+audie-overlay-access = { path = "crates/overlay-access" }
 audie-overlay-macos = { path = "crates/overlay-macos" }
 audie-inplace-windows = { path = "crates/inplace-windows" }
 audie-inplace-macos = { path = "crates/inplace-macos" }
