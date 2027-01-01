@@ -106,8 +106,6 @@ fn a_cell_that_was_missed_goes_back_to_its_place() {
     let number = lines.iter().find(|line| line.text.expose() == "2,0");
     let number = number.unwrap();
     assert_eq!((number.left, number.top, number.width), (300.0, 80.0, 30.0));
-    let order: Vec<&str> = lines.iter().map(|line| line.text.expose()).collect();
-    assert_eq!(order[1..3], ["Arroz", "2,0"]);
     assert_eq!(
         text_of(&lines).expose(),
         "Alimento\tFibra\tCorredor\nArroz\t2,0\tSul\nTrigo\t0,5\tNorte"
@@ -144,6 +142,17 @@ fn nothing_is_drawn_again_when_all_was_read() {
 
 /// Reads each of these at its place in the picture, in order.
 fn read_at(page: &Page, read: &[Line], width: usize, texts: &[&str]) -> Vec<String> {
+    let lines = lines_at(page, read, width, texts);
+    let order = lines.iter().map(|line| line.text.expose().to_owned());
+    order.collect()
+}
+
+/// What is read aloud then.
+fn text_at(page: &Page, read: &[Line], width: usize, texts: &[&str]) -> String {
+    text_of(&lines_at(page, read, width, texts)).into_exposed()
+}
+
+fn lines_at(page: &Page, read: &[Line], width: usize, texts: &[&str]) -> Vec<Line> {
     let packed = packed(&page.0, read).unwrap();
     let boxes = boxes(&packed.picture);
     let found: Vec<_> = boxes.iter().filter(|found| found.2 == width).collect();
@@ -159,8 +168,136 @@ fn read_at(page: &Page, read: &[Line], width: usize, texts: &[&str]) -> Vec<Stri
         .collect();
     let mut lines = read.to_vec();
     packed.fill(&mut lines, &words);
-    let order = lines.iter().map(|line| line.text.expose().to_owned());
-    order.collect()
+    lines
+}
+
+/// Rows of cells of two lines, with a number in the middle of their height. Windows reads one column
+/// after the other.
+fn two_lines(page: &mut Page, number: usize, columns: [usize; 2]) -> Vec<Line> {
+    let mut read = Vec::new();
+    for (column, left) in columns.into_iter().enumerate() {
+        for (row, top) in [(0, 20), (1, 110)] {
+            let [first, second] = [
+                [["Pintura", "da frente"], ["Duas demãos", "de tinta"]],
+                [["Troca", "do piso"], ["Retirada", "do antigo"]],
+            ][row][column];
+            read.push(page.cell(left, top, 90, first));
+            read.push(page.cell(left, top + 24, 80, second));
+        }
+    }
+    for top in [32, 122] {
+        page.cell(number, top, 30, "");
+    }
+    read
+}
+
+/// It is at the height of none of the lines, and there is no title to say that it has a column.
+#[test]
+fn a_number_in_the_middle_of_cells_of_two_lines_is_read_in_its_row() {
+    for (number, columns, rows) in [
+        (
+            300,
+            [30, 460],
+            "Pintura da frente\t2,0\tDuas demãos de tinta\nTroca do piso\t3,5\tRetirada do antigo",
+        ),
+        (
+            30,
+            [200, 460],
+            "2,0\tPintura da frente\tDuas demãos de tinta\n3,5\tTroca do piso\tRetirada do antigo",
+        ),
+        (
+            500,
+            [30, 250],
+            "Pintura da frente\tDuas demãos de tinta\t2,0\nTroca do piso\tRetirada do antigo\t3,5",
+        ),
+    ] {
+        let mut page = Page::new();
+        let mut read = two_lines(&mut page, number, columns);
+        assert_eq!(text_at(&page, &read, 30, &["2,0", "3,5"]), rows);
+        read.push(page.cell(30, 220, 400, "O prazo conta da assinatura."));
+        assert_eq!(
+            text_at(&page, &read, 30, &["2,0", "3,5"]),
+            format!("{rows}\n\nO prazo conta da assinatura.")
+        );
+    }
+}
+
+/// No table, and so it is read in the order of the lines.
+#[test]
+fn a_number_beside_one_cell_of_two_lines_is_read_before_what_is_below() {
+    let mut page = Page::new();
+    let read = vec![
+        page.cell(30, 20, 90, "Pintura"),
+        page.cell(30, 44, 80, "da frente"),
+        page.cell(30, 160, 400, "O prazo conta da assinatura."),
+    ];
+    page.cell(300, 32, 30, "");
+    let order = read_at(&page, &read, 30, &["2,0"]);
+    assert_eq!(
+        order,
+        [
+            "Pintura",
+            "2,0",
+            "da frente",
+            "O prazo conta da assinatura."
+        ]
+    );
+}
+
+#[test]
+fn the_numbers_of_a_list_stay_in_their_column_of_the_page() {
+    let mut page = Page::new();
+    let mut read = Vec::new();
+    for (top, text) in [
+        (30, "A equipe apresentou ontem"),
+        (60, "os números de cada região"),
+        (90, "e a meta do ano que vem."),
+    ] {
+        read.push(page.cell(30, top, 230, text));
+    }
+    for (top, text) in [
+        (30, "Abrir a planilha do mês"),
+        (60, "Conferir os totais de cada loja"),
+        (90, "Enviar o resumo para a equipe"),
+    ] {
+        page.cell(320, top, 12, "");
+        read.push(page.cell(360, top, 220, text));
+    }
+    assert_eq!(
+        text_at(&page, &read, 12, &["1", "2", "3"]),
+        "A equipe apresentou ontem os números de cada região e a meta do ano que vem.\n\n\
+         1\n\nAbrir a planilha do mês\n\n2\n\nConferir os totais de cada loja\n\n3\n\n\
+         Enviar o resumo para a equipe"
+    );
+}
+
+#[test]
+fn a_number_stays_beside_one_with_its_unit() {
+    let mut page = Page::new();
+    let mut read = Vec::new();
+    for (top, text) in [(30, "Arroz"), (80, "Trigo"), (130, "Milho")] {
+        read.push(page.cell(30, top, 60, text));
+        page.cell(330, top, 30, "");
+    }
+    assert_eq!(
+        text_at(&page, &read, 30, &["2", "5", "10 kg"]),
+        "Arroz\t2\nTrigo\t5\nMilho\t10 kg"
+    );
+}
+
+#[test]
+fn the_drawings_of_a_menu_under_a_title_with_a_button_are_not_text() {
+    let mut page = Page::new();
+    let mut read = vec![
+        page.cell(30, 30, 200, "Um título por cima"),
+        page.cell(560, 30, 21, "X"),
+    ];
+    for (top, text) in [(80, "Abrir"), (130, "Salvar"), (180, "Sair")] {
+        page.fill(30, top, SIZE, SIZE, INK);
+        read.push(page.cell(80, top, 90, text));
+    }
+    let only = ["Um título por cima", "X", "Abrir", "Salvar", "Sair"];
+    assert_eq!(read_at(&page, &read, SIZE, &["6", "O", "0"]), only);
 }
 
 #[test]
@@ -340,7 +477,13 @@ fn a_number_between_two_rows_is_read_whole() {
     assert_eq!(lines.len(), read.len() + 1);
     let number = lines.iter().find(|line| line.text.expose() == "2,0");
     let number = number.unwrap();
-    assert_eq!((number.left, number.top), (300.0, 110.0));
+    // As high as a line of its row.
+    assert!([94.0, 126.0].contains(&number.top));
+    assert_eq!(number.left, 300.0);
+    assert_eq!(
+        text_of(&lines).expose(),
+        "Serviço\tPrazo\tServiço\nPintura\t2,0\tPintura\nda frente\t\tda frente"
+    );
 }
 
 /// Reads as `text` each box of this width.

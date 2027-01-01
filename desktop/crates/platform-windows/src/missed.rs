@@ -4,7 +4,7 @@
 //! and the same number beside other words is. So when something in a row was not read, the rows are
 //! drawn again with their cells close together, and only what was missed is taken from that reading.
 
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use audie_platform::picture::Line;
 use audie_user_text::UserText;
@@ -43,6 +43,8 @@ struct Moved {
     left: f64,
     top: f64,
     is_alone: bool,
+    /// See [`Row`].
+    middles: RangeInclusive<f64>,
 }
 
 /// A word, and where it is in the picture of [`Packed`].
@@ -56,6 +58,8 @@ pub(crate) struct Word {
 
 struct Row {
     down: Range<usize>,
+    /// From the highest to the lowest middle of the lines that were read in it.
+    middles: RangeInclusive<f64>,
     cells: Vec<Cell>,
 }
 
@@ -123,8 +127,19 @@ pub(crate) fn packed(picture: &Picture, lines: &[Line]) -> Option<Packed> {
         .filter(|cell| cell.is_read)
         .map(|cell| cell.across.clone())
         .collect();
+    for row in &mut rows {
+        let across: Vec<Range<usize>> = row.cells.iter().map(|cell| cell.across.clone()).collect();
+        // What goes over two cells of the row, such as the title of a window, is not of its columns.
+        let is_over_one = |read: &&Range<usize>| {
+            let under = across.iter().filter(|across| overlap(read, across));
+            under.count() == 1
+        };
+        let columns: Vec<&Range<usize>> = read.iter().filter(is_over_one).collect();
+        for cell in &mut row.cells {
+            cell.is_alone = !columns.iter().any(|read| overlap(read, &cell.across));
+        }
+    }
     for cell in rows.iter_mut().flat_map(|row| &mut row.cells) {
-        cell.is_alone = !read.iter().any(|read| overlap(read, &cell.across));
         cell.is_missed = !cell.is_read
             && (size * NARROWEST..size * WIDEST).contains(&(cell.across.len() as f64))
             && (cell.down.len() as f64) < size * HIGHEST;
@@ -182,12 +197,14 @@ impl Packed {
             .collect();
         for (cell, (inside, text)) in self.missed.iter().zip(&found) {
             // A drawing may look like one letter, such as what closes a window, or like one digit,
-            // and then not all of its column are digits.
+            // and then another of its column looks like a letter.
+            let is_one = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).count() == 1;
             let is_drawing = || {
                 let mut column = self.missed.iter().zip(&found);
-                text.chars().filter(|c| c.is_alphanumeric()).count() == 1
+                is_one(text)
                     && column.any(|(other, (_, text))| {
                         overlap(&other.before(), &cell.before())
+                            && is_one(text)
                             && text.contains(char::is_alphabetic)
                     })
             };
@@ -203,14 +220,19 @@ impl Packed {
             let most =
                 |side: fn(&Word) -> f64| inside.iter().map(|word| side(word)).fold(0.0, f64::max);
             let (left, top) = (least(|word| word.left), least(|word| word.top));
-            let line = Line {
+            let mut line = Line {
                 text: UserText::new(text.as_str()),
                 left: left + cell.left,
                 top: top + cell.top,
                 width: most(|word| word.left + word.width) - left,
                 height: most(|word| word.top + word.height) - top,
             };
-            lines.insert(place_of(lines, &line), line);
+            if let Some((index, beside)) = place_of(lines, &line, &cell.middles) {
+                // In the middle of a cell of two lines it is at the height of none of them. It would
+                // be a row of its own, and a table ends there.
+                (line.top, line.height) = (beside.top, beside.height);
+                lines.insert(index, line);
+            }
         }
     }
 }
@@ -244,20 +266,23 @@ fn usual_height(lines: &[Line]) -> Option<f64> {
     heights.get(heights.len() / 2).copied()
 }
 
-/// Where `new` goes in the order of reading.
-fn place_of(lines: &[Line], new: &Line) -> usize {
-    let row = || {
-        let lines = lines.iter().enumerate();
-        lines.filter(|(_, line)| is_same_row(line, new))
-    };
-    let before = row()
-        .filter(|(_, line)| line.left < new.left)
-        .max_by(|a, b| a.1.left.total_cmp(&b.1.left));
-    let after = || row().min_by(|a, b| a.1.left.total_cmp(&b.1.left));
-    match before {
-        Some((index, _)) => index + 1,
-        None => after().map_or(lines.len(), |(index, _)| index),
-    }
+/// Where `new` goes in the order of reading, and the line of its row that is closest to it, which in
+/// a page with columns is the one of its own.
+fn place_of<'a>(
+    lines: &'a [Line],
+    new: &Line,
+    middles: &RangeInclusive<f64>,
+) -> Option<(usize, &'a Line)> {
+    let row = lines.iter().enumerate();
+    let (index, beside) = row
+        .filter(|(_, line)| middles.contains(&middle(line)))
+        .min_by(|a, b| apart(a.1, new).total_cmp(&apart(b.1, new)))?;
+    Some((index + usize::from(beside.left < new.left), beside))
+}
+
+/// The space between two lines, from side to side.
+fn apart(a: &Line, b: &Line) -> f64 {
+    (b.left - a.left - a.width).max(a.left - b.left - b.width)
 }
 
 fn in_rows(lines: &[Line]) -> Vec<Vec<&Line>> {
@@ -321,7 +346,13 @@ fn row_of(picture: &Picture, lines: &[Line], row: &[&Line], size: f64) -> Option
             Some(cell)
         })
         .collect();
-    (cells.len() > 1).then_some(Row { down, cells })
+    let middles = row.iter().map(|line| middle(line));
+    let middles = middles.clone().fold(f64::MAX, f64::min)..=middles.fold(0.0, f64::max);
+    (cells.len() > 1).then_some(Row {
+        down,
+        middles,
+        cells,
+    })
 }
 
 /// The row up to where nothing is drawn, above and below.
@@ -458,6 +489,7 @@ fn draw(picture: &Picture, rows: &[Row], size: f64) -> Packed {
                     left: cell.across.start as f64 - left as f64,
                     top: down.start as f64 - at as f64,
                     is_alone: cell.is_alone,
+                    middles: row.middles.clone(),
                 });
             }
             left += cell.across.len() + gap;
