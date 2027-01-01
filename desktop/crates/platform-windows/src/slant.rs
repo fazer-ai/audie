@@ -1,8 +1,9 @@
 //! Where the words are in a picture that Windows takes as slanted.
 //!
 //! It puts such a picture straight before it reads, and says where the words are in that one. Few
-//! words are enough for it to be wrong, and when the picture was straight the words of a row are then
-//! no longer side by side.
+//! words are enough for it to be wrong: what makes the first column line up with the next row of the
+//! second looks as good as what makes it line up with its own. Where the letters are says which it is,
+//! because the letters of one word are always in one line.
 
 use audie_platform::picture::Line;
 use audie_user_text::UserText;
@@ -11,7 +12,9 @@ use crate::missed::Word;
 use crate::picture::Picture;
 
 /// The middles of two words of a row are closer than this, in heights of the lower one.
-const SAME_ROW: f64 = 0.4;
+const SAME_ROW: f64 = 0.5;
+/// How much the rows count beside the letters, which say little when the slant is of a degree or two.
+const ROWS: f64 = 0.05;
 
 /// What Windows read in a picture.
 pub(crate) struct Reading {
@@ -27,8 +30,10 @@ impl Reading {
         let angle = self.angle;
         let turned: Vec<Word> = self.words().cloned().collect();
         let straight = self.put_back(picture);
-        // Where the words of a row are side by side is how the picture is.
-        let is_slanted = side_by_side(&turned) > side_by_side(straight.words());
+        let rows = (side_by_side(&turned), side_by_side(straight.words()));
+        let rows = (rows.0 - rows.1) / (rows.0 + rows.1).max(f64::EPSILON);
+        // Nearly all that is read is straight, so it is when nothing says otherwise.
+        let is_slanted = slant_of_letters(picture, straight.words(), angle) + rows * ROWS > 0.0;
         let mut turned = turned.into_iter();
         let lines = straight.lines.into_iter().map(|(text, words)| {
             let seen: Vec<Word> = turned.by_ref().take(words.len()).collect();
@@ -124,8 +129,69 @@ fn blend(a: u32, b: u32, part: f64) -> u32 {
     u32::from_le_bytes(std::array::from_fn(|_| mixed.next().unwrap_or_default()))
 }
 
-/// How many pairs of words are at the same height.
-fn side_by_side<'a>(words: impl IntoIterator<Item = &'a Word>) -> usize {
+/// More than zero when the letters of `words`, which are where they are in `picture`, are in lines
+/// that are turned by `angle`, and less when they are in straight ones.
+fn slant_of_letters<'a>(
+    picture: &Picture,
+    words: impl Iterator<Item = &'a Word>,
+    angle: f64,
+) -> f64 {
+    let (mut sum, mut weights) = (0.0, 0.0);
+    for word in words {
+        if let Some(slant) = slant_of_word(picture, word, angle) {
+            // A digit alone has no line.
+            let weight = word.width / word.height;
+            sum += slant * weight;
+            weights += weight;
+        }
+    }
+    sum / f64::max(weights, 1.0)
+}
+
+/// A line of letters is full of ink, and has little of it just above and below. Across the line the
+/// ink is spread over more of the height. `None` when nothing is drawn there.
+fn slant_of_word(picture: &Picture, word: &Word, angle: f64) -> Option<f64> {
+    let middle = (word.left + word.width / 2.0, word.top + word.height / 2.0);
+    // What is looked at leans to neither side.
+    let (half_sin, half_cos) = (angle / 2.0).to_radians().sin_cos();
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let high = word.height / 2.0 + half_sin.abs() * word.width / 2.0;
+    let reach = word.width / 2.0 + high;
+    let side = |middle: f64, end: usize| {
+        (middle - reach).max(0.0) as usize..((middle + reach).max(0.0) as usize).min(end)
+    };
+    let mut points = Vec::new();
+    for y in side(middle.1, picture.height) {
+        for x in side(middle.0, picture.width) {
+            let (across, down) = (x as f64 - middle.0, y as f64 - middle.1);
+            if (across * half_cos + down * half_sin).abs() < word.width / 2.0
+                && (down * half_cos - across * half_sin).abs() < high
+            {
+                let [blue, green, red, _] = picture.pixels[y * picture.width + x].to_le_bytes();
+                let light = i32::from(blue) + i32::from(green) + i32::from(red);
+                points.push((down, down * cos - across * sin, light));
+            }
+        }
+    }
+    let mut lights: Vec<i32> = points.iter().map(|point| point.2).collect();
+    lights.sort_unstable();
+    let paper = *lights.get(lights.len() / 2)?;
+    let mut rows = [0, 1].map(|_| vec![0.0_f64; 2 * reach as usize + 3]);
+    for (straight, turned, light) in points {
+        let ink = f64::from((light - paper).abs());
+        for (rows, down) in rows.iter_mut().zip([straight, turned]) {
+            if let Some(row) = rows.get_mut((down + reach + 1.0).round() as usize) {
+                *row += ink;
+            }
+        }
+    }
+    let [straight, turned] = rows.map(|rows| rows.iter().map(|ink| ink * ink).sum::<f64>());
+    (straight > 0.0 && turned > 0.0).then(|| (turned / straight).ln())
+}
+
+/// How many pairs of words are at the same height. The closer they are to it the more a pair counts,
+/// up to one.
+fn side_by_side<'a>(words: impl IntoIterator<Item = &'a Word>) -> f64 {
     let words = words.into_iter();
     let mut heights: Vec<(f64, f64)> = words
         .map(|word| (word.top + word.height / 2.0, word.height))
@@ -134,8 +200,9 @@ fn side_by_side<'a>(words: impl IntoIterator<Item = &'a Word>) -> usize {
     let beside = |(index, (middle, height)): (usize, &(f64, f64))| {
         let below = heights.iter().skip(index + 1);
         below
-            .take_while(|other| other.0 - middle < height.min(other.1) * SAME_ROW)
-            .count()
+            .map(|other| 1.0 - (other.0 - middle) / (height.min(other.1) * SAME_ROW))
+            .take_while(|closeness| *closeness > 0.0)
+            .sum::<f64>()
     };
     heights.iter().enumerate().map(beside).sum()
 }

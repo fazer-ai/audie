@@ -6,6 +6,7 @@ use crate::slant::Reading;
 
 const PAPER: u32 = 0x00FF_FFFF;
 const INK: u32 = 0x0011_1111;
+const GRAY: u32 = 0x00CC_CCCC;
 
 /// A word of each line, as Windows gives it: left, top, width, height.
 type Seen = (&'static str, [f64; 4]);
@@ -84,6 +85,96 @@ fn a_picture_that_is_slanted_keeps_its_rows() {
     assert_eq!(lines, reading(&TURNED, 0.0).placed(&paper(1672, 1152)).0);
     let text = text_of(&lines);
     assert!(text.expose().contains("Sul"), "{}", text.expose());
+}
+
+/// With the letters of each word drawn as one line, in a picture that is turned by `slant`. Windows
+/// took it as turned by `angle`.
+fn drawn(seen: &[Seen], angle: f64, slant: f64, width: usize, height: usize) -> Picture {
+    let mut picture = paper(width, height);
+    let high = seen.iter().map(|(_, place)| place[3]);
+    let high = high.fold(f64::MAX, f64::min);
+    let (sin, cos) = slant.to_radians().sin_cos();
+    for word in reading(seen, angle).straight(&picture) {
+        let middle = (word.left + word.width / 2.0, word.top + word.height / 2.0);
+        for (at, pixel) in picture.pixels.iter_mut().enumerate() {
+            let x = (at % width) as f64 + 0.5 - middle.0;
+            let y = (at / width) as f64 + 0.5 - middle.1;
+            let (across, down) = (x * cos + y * sin, y * cos - x * sin);
+            if across.abs() < word.width / 2.0 && down.abs() < high / 2.0 {
+                *pixel = GRAY;
+            }
+        }
+    }
+    picture
+}
+
+fn text_at(seen: &[Seen], angle: f64, picture: &Picture) -> String {
+    text_of(&reading(seen, angle).placed(picture).0).into_exposed()
+}
+
+/// Without its last cell, as many words are beside those of another row as beside those of their own.
+#[test]
+fn a_slanted_table_with_a_cell_that_was_not_read_keeps_its_rows() {
+    let seen = &TURNED[..7];
+    let picture = drawn(seen, 5.0, 5.0, 1672, 1152);
+    assert_eq!(
+        text_at(seen, 5.0, &picture),
+        "Arroz\tNorte\nFeijão\tSul\nLentilha\tLeste\nMilho\t"
+    );
+    // The rows say it too, by how close to the same height their words are.
+    let (_, angle) = reading(seen, 5.0).placed(&paper(1672, 1152));
+    assert!(angle > 0.0);
+    // And here more are beside those of another row.
+    let seen = [
+        ("Arroz", [37.0, 54.0, 22.0, 14.0]),
+        ("Feijão", [36.0, 85.0, 20.0, 12.0]),
+        ("Sul", [267.0, 82.0, 22.0, 14.0]),
+        ("Lentilha", [37.0, 114.0, 22.0, 14.0]),
+        ("Leste", [267.0, 113.0, 22.0, 14.0]),
+        ("Oeste", [267.0, 143.0, 18.0, 12.0]),
+    ];
+    let picture = drawn(&seen, -7.26, -7.26, 414, 214);
+    assert_eq!(
+        text_at(&seen, -7.26, &picture),
+        "Arroz\n\nFeijão\tSul\nLentilha\tLeste\n\tOeste"
+    );
+}
+
+#[test]
+fn a_straight_table_with_cells_that_were_not_read_keeps_its_rows() {
+    let seen = [
+        ("Arroz", [30.0, 80.0, 58.0, 25.0]),
+        ("Feijão", [39.0, 133.0, 67.0, 30.0]),
+        ("Sul", [379.0, 81.0, 36.0, 22.0]),
+        ("Lentilha", [46.0, 183.0, 85.0, 28.0]),
+        ("Leste", [387.0, 131.0, 60.0, 25.0]),
+        ("Oeste", [395.0, 184.0, 65.0, 26.0]),
+        ("Aveia", [64.0, 293.0, 60.0, 25.0]),
+    ];
+    let picture = drawn(&seen, 9.17, 0.0, 600, 336);
+    assert_eq!(
+        text_at(&seen, 9.17, &picture),
+        "Arroz\n\nFeijão\tSul\nLentilha\tLeste\n\tOeste\nAveia\t"
+    );
+}
+
+/// White letters say as much as black ones, and a word out of the picture says nothing.
+#[test]
+fn the_letters_say_if_a_picture_is_slanted() {
+    let word = [("Lentilha", [150.0, 90.0, 120.0, 20.0])];
+    for (slant, is_slanted) in [(6.0, true), (0.0, false)] {
+        let mut picture = drawn(&word, 6.0, slant, 400, 200);
+        for _ in 0..2 {
+            let (_, angle) = reading(&word, 6.0).placed(&picture);
+            assert_eq!(angle > 0.0, is_slanted, "{slant}");
+            for pixel in &mut picture.pixels {
+                *pixel ^= PAPER;
+            }
+        }
+    }
+    let out = [("Lentilha", [900.0, 90.0, 120.0, 20.0])];
+    let (_, angle) = reading(&out, 6.0).placed(&paper(400, 200));
+    assert!(angle.abs() < f64::EPSILON);
 }
 
 /// A line of text has its own words side by side.
