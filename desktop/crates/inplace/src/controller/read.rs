@@ -118,6 +118,7 @@ impl<S: Space> Read<S> {
         }
         self.paused_since = None;
         if std::mem::take(&mut self.resting) {
+            self.sentence = None;
             self.surfaces().for_each(TextSurface::wake);
         }
     }
@@ -252,7 +253,9 @@ impl<S: Space> Read<S> {
             self.sentence = Some((key, Vec::new()));
             highlight
         } else {
-            let lines = match self.sentence.take().filter(|_| fresh) {
+            // Nothing else says that what is looked for on the screen moved.
+            let is_measured = fresh && !place.surface.looks();
+            let lines = match self.sentence.take().filter(|_| is_measured) {
                 Some((_, lines)) => lines,
                 None => match place.lines(key.1.clone()) {
                     Ok(lines) => lines,

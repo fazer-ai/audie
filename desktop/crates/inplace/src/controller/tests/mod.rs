@@ -2,6 +2,7 @@
 
 mod fallback;
 mod long_pause;
+mod looking;
 mod moving;
 mod warming;
 mod word;
@@ -60,6 +61,8 @@ struct GridState {
     bounds_asked: u32,
     /// It looks at the screen, and can rest.
     looks: bool,
+    /// What it looks for is not there.
+    unseen: bool,
     /// The times it was told to rest (`true`) or to look again.
     rests: Vec<bool>,
 }
@@ -156,6 +159,20 @@ impl TextSurface<Stage> for Grid {
 
     fn warming(&self) -> bool {
         self.state.lock().unwrap().warming
+    }
+
+    fn looks(&self) -> bool {
+        self.state.lock().unwrap().looks
+    }
+
+    fn in_sight(&self, words: &[Range<u32>]) -> Option<Vec<Rect<Stage>>> {
+        if self.state.lock().unwrap().unseen {
+            return None;
+        }
+        words
+            .iter()
+            .map(|it| self.bounds(it.clone()).ok())
+            .collect()
     }
 
     fn rest(&self) -> bool {

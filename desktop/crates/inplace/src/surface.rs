@@ -109,6 +109,19 @@ pub trait TextSurface<S: Space>: Send {
         false
     }
 
+    /// Whether the answers change with what is on the screen, and not only when
+    /// the window or the text moves. A sentence of such a text is asked for with
+    /// [`in_sight`](Self::in_sight), again and again.
+    fn looks(&self) -> bool {
+        false
+    }
+
+    /// The rectangles of some words at one moment. `None` when one of them is not
+    /// where it was. A word that never had a place is left out.
+    fn in_sight(&self, _words: &[Range<u32>]) -> Option<Vec<Rect<S>>> {
+        None
+    }
+
     /// The text is not asked for until [`wake`](Self::wake). Whether something
     /// stopped with that, and the mark with it.
     fn rest(&self) -> bool {

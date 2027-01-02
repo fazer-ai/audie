@@ -466,6 +466,26 @@ fn nobody_looks_at_the_screen_in_a_rest() {
 }
 
 #[test]
+fn a_sentence_is_in_sight_when_all_of_its_words_are() {
+    let (desk, words) = (Desk::new(), "one two thr_ee ten\nfour five six");
+    let page = picture(words);
+    desk.draw(&page, (200, 100));
+    let text = found(&desk, words, &page);
+    // The third has no sure place, and is left out.
+    let sentence = [0..3, 4..7, 8..14, 15..18, 19..23];
+    let places = ["one", "two", "ten", "four"].map(|word| place(&text, word).unwrap());
+    assert!(text.looks());
+    assert_eq!(text.in_sight(&sentence), Some(places.to_vec()));
+    // Something in the page is over its first word.
+    desk.draw(&picture("x"), (200, 100));
+    text.watch.look();
+    assert_eq!(text.in_sight(&sentence), None);
+    assert!(text.in_sight(&sentence[1..]).is_some());
+    desk.scrolls.store(1, Ordering::Relaxed);
+    assert_eq!(text.in_sight(&sentence[1..]), None);
+}
+
+#[test]
 fn what_was_seen_before_a_rest_says_nothing_after_it() {
     let (desk, picture) = (Desk::new(), picture(TEXT));
     desk.draw(&picture, (200, 100));
