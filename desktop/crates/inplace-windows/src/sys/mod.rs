@@ -63,7 +63,7 @@ impl Desktop for Computer {
     }
 
     fn window(&self, window: Window) -> WindowState<Physical> {
-        windows::state(window)
+        screen::with_covers(window)
     }
 
     fn displays(&self) -> Vec<Rect<Physical>> {

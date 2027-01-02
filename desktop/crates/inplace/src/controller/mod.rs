@@ -156,6 +156,13 @@ impl<P: Platform> Controller<P> {
         }
     }
 
+    /// For a reading with no sound yet.
+    pub(crate) fn on_pause(&mut self, read_id: u64, is_paused: bool, now: Instant) {
+        if let Some(read) = self.read_with(read_id) {
+            read.set_paused(is_paused, now);
+        }
+    }
+
     pub(crate) fn on_ended(&mut self, ended: &ReadingEnded) {
         if self.read_with(ended.read_id).is_some() {
             self.platform.hide();
@@ -182,14 +189,14 @@ impl<P: Platform> Controller<P> {
             return;
         };
         let platform = &mut self.platform;
-        if read.warm_up(now) {
-            Self::set_active(read, platform, true);
-        }
         if read.rests(now) {
             if std::mem::take(&mut read.painted) {
                 platform.hide();
             }
             return;
+        }
+        if read.warm_up(now) {
+            Self::set_active(read, platform, true);
         }
         let why = match read.frame(now) {
             // With no word to look for, what was hidden still is.

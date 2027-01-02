@@ -124,7 +124,54 @@ pub(crate) trait Tree {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct WindowNumber(pub u32);
 
+/// A window in front of the one of the text, as the window server lists it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Front {
+    pub window: WindowNumber,
+    pub frame: Rect<AxPoints>,
+    pub layer: i64,
+    pub is_ours: bool,
+}
+
+/// A window that is over the one of the text, and where to ask whether it covers it: an overlay that
+/// draws nothing there, or lets the mouse through, is listed as any other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Candidate {
+    pub window: WindowNumber,
+    pub frame: Rect<AxPoints>,
+    /// The middle of what the two windows share.
+    pub at: (f64, f64),
+    /// The one right in front of it, which the question leaves out with all the others before it.
+    pub after: Option<WindowNumber>,
+}
+
+/// The layers over the one of the windows. From the one of the Dock on they are of the system, and
+/// cover the whole screen with nothing drawn on them.
+pub(crate) const FLOATING: i64 = 1;
+pub(crate) const DOCK: i64 = 20;
+
+/// The windows of other apps over `source`. `fronts` go from the front to the back.
+pub(crate) fn candidates(fronts: &[Front], source: &Rect<AxPoints>) -> Vec<Candidate> {
+    let mut after = None;
+    let mut found = Vec::new();
+    for front in fronts {
+        let shared = front.frame.intersection(source);
+        if let Some(shared) = shared.filter(|_| !front.is_ours && (0..DOCK).contains(&front.layer))
+        {
+            found.push(Candidate {
+                window: front.window,
+                frame: front.frame,
+                at: (shared.x + shared.w / 2.0, shared.y + shared.h / 2.0),
+                after,
+            });
+        }
+        after = Some(front.window);
+    }
+    found
+}
+
 pub(crate) trait Windows {
+    /// With what covers it, which costs more than the rest.
     fn window_state(&self, window: WindowNumber) -> WindowState<AxPoints>;
     fn screens(&self) -> Vec<Rect<AxPoints>>;
 }

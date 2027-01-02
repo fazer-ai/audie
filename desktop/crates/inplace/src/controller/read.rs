@@ -112,12 +112,17 @@ impl<S: Space> Read<S> {
 
     pub(super) fn set_clock(&mut self, progress: &ReadingProgress, now: Instant) {
         self.clock = Some(Clock::new(progress, now));
-        if progress.state == PlaybackState::Paused {
+        self.set_paused(progress.state == PlaybackState::Paused, now);
+    }
+
+    pub(super) fn set_paused(&mut self, is_paused: bool, now: Instant) {
+        if is_paused {
             self.paused_since.get_or_insert(now);
             return;
         }
         self.paused_since = None;
         if std::mem::take(&mut self.resting) {
+            self.sentence = None;
             self.surfaces().for_each(TextSurface::wake);
         }
     }
@@ -252,7 +257,9 @@ impl<S: Space> Read<S> {
             self.sentence = Some((key, Vec::new()));
             highlight
         } else {
-            let lines = match self.sentence.take().filter(|_| fresh) {
+            // Nothing else says that what is looked for on the screen moved.
+            let is_measured = fresh && !place.surface.looks();
+            let lines = match self.sentence.take().filter(|_| is_measured) {
                 Some((_, lines)) => lines,
                 None => match place.lines(key.1.clone()) {
                     Ok(lines) => lines,

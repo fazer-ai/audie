@@ -49,6 +49,8 @@ pub trait Highlighter: Send {
     fn chunk(&mut self, timeline: &ChunkTimeline);
     /// Where the reading is, a few times a second and whenever it stops or goes on.
     fn progress(&mut self, progress: &ReadingProgress);
+    /// The reading is paused, or not anymore, with nothing heard so far.
+    fn paused_before_sound(&mut self, is_paused: bool);
     /// Another word or sentence is being heard.
     fn show(&mut self, spoken: &Spoken);
     fn end(&mut self);
@@ -720,8 +722,9 @@ impl Reader {
                 let mut follower = Follower::new(run);
                 while !control.has_ended() {
                     let position = playback.position();
-                    if let Some(position) = position {
-                        follower.look(position, &track, highlighter.0);
+                    match position {
+                        Some(position) => follower.look(position, &track, highlighter.0),
+                        None => follower.wait(playback.is_paused(), highlighter.0),
                     }
                     let is_moving = position.is_some_and(|at| at.state == PlayState::Playing);
                     std::thread::sleep(if is_moving { FRAME } else { STILL });

@@ -54,6 +54,12 @@ pub enum ReadingEvent {
     Segment(ReadingSegment),
     Chunk(ChunkTimeline),
     Progress(ReadingProgress),
+    /// The person has it paused, or not anymore, before its first sound: there is no progress to say
+    /// so.
+    PausedBefore {
+        read_id: u64,
+        is_paused: bool,
+    },
     Ended(ReadingEnded),
 }
 

@@ -141,6 +141,11 @@ impl Playback {
         self.0.0.set_paused(false);
     }
 
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.0.0.lock().paused
+    }
+
     /// Silent from the next buffer of the device on, for good. A push that waits returns.
     pub fn stop(&self) {
         self.0.0.stop();

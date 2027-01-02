@@ -82,6 +82,7 @@ pub(crate) fn foreground() -> Option<(Window, u32)> {
     (thread != 0).then(|| (window.into(), process))
 }
 
+/// Where a window is, without what covers it.
 pub(crate) fn state(window: Window) -> WindowState<Physical> {
     let window = window.handle();
     // Not zero for a window of another virtual desktop, whose text still says where it was.
@@ -91,7 +92,6 @@ pub(crate) fn state(window: Window) -> WindowState<Physical> {
     WindowState {
         frame: frame(window),
         onscreen: visible(window) && !minimized && !cloaked,
-        // The panel is right above the window, so what covers one covers the other.
         occluders: Vec::new(),
     }
 }

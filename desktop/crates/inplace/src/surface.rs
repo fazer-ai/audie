@@ -24,10 +24,8 @@ pub struct WindowState<S: Space> {
     pub frame: Option<Rect<S>>,
     /// False when minimized or on another workspace.
     pub onscreen: bool,
-    /// What covers the source window and would not cover the highlight: the
-    /// windows above it, on a system where the panel floats over all of them
-    /// (Ubuntu). A word under one of these is not drawn. Empty where the panel
-    /// sits right above the source window, since they cover both.
+    /// The windows that cover the source window. A word under one of these is
+    /// not drawn, and its text is shown elsewhere.
     pub occluders: Vec<Rect<S>>,
 }
 
@@ -109,6 +107,19 @@ pub trait TextSurface<S: Space>: Send {
     /// and the text is shown elsewhere meanwhile.
     fn warming(&self) -> bool {
         false
+    }
+
+    /// Whether the answers change with what is on the screen, and not only when
+    /// the window or the text moves. A sentence of such a text is asked for with
+    /// [`in_sight`](Self::in_sight), again and again.
+    fn looks(&self) -> bool {
+        false
+    }
+
+    /// The rectangles of some words at one moment. `None` when one of them is not
+    /// where it was. A word that never had a place is left out.
+    fn in_sight(&self, _words: &[Range<u32>]) -> Option<Vec<Rect<S>>> {
+        None
     }
 
     /// The text is not asked for until [`wake`](Self::wake). Whether something

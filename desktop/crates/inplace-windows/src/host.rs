@@ -168,6 +168,12 @@ pub(crate) fn in_sight(windows: &[Shown]) -> Vec<Rect<Physical>> {
     ours
 }
 
+/// What the windows of other apps cover. Ours come and go over a text, with what is read from it.
+pub(crate) fn covers(windows: &[Shown]) -> Vec<Rect<Physical>> {
+    let others = windows.iter().filter(|w| !w.is_ours && w.is_opaque);
+    others.map(|window| window.frame).collect()
+}
+
 /// What is left of `part`: above `over`, below it, and at its sides.
 fn without(part: &Rect<Physical>, over: &Rect<Physical>) -> Vec<Rect<Physical>> {
     let Some(gone) = part.intersection(over) else {

@@ -125,3 +125,43 @@ fn a_reading_that_is_over_in_a_long_pause_lets_go_of_its_text() {
         assert_eq!(s.rests(), [true]);
     }
 }
+
+/// As when there is no device to play on.
+#[test]
+fn a_reading_paused_before_its_first_sound_rests_too() {
+    let mut s = looking();
+    let t0 = s.t0;
+    s.c.on_pause(7, true, t0);
+    s.tick(LONG - ms(1));
+    assert!(s.rests().is_empty());
+    s.tick(LONG);
+    assert_eq!(s.rests(), [true]);
+    s.c.on_pause(7, false, t0 + LONG * 2);
+    assert_eq!(s.rests(), [true, false]);
+    word(s.is(PlaybackState::Playing, LONG * 2 + ms(100)));
+}
+
+#[test]
+fn nobody_asks_for_the_first_word_in_a_rest() {
+    let grid = Grid::new();
+    grid.set(|g| (g.looks, g.warming, g.empty_rects) = (true, true, true));
+    let mut s = Setup::over(grid);
+    let t0 = s.t0;
+    s.c.on_pause(7, true, t0);
+    s.tick(LONG);
+    s.grid.set(|g| g.bounds_asked = 0);
+    s.tick(LONG * 2);
+    assert_eq!(s.grid.state.lock().unwrap().bounds_asked, 0);
+}
+
+#[test]
+fn a_voice_that_takes_long_to_begin_is_not_a_pause() {
+    let mut s = looking();
+    s.tick(LONG * 2);
+    assert!(s.rests().is_empty());
+    // Nor is another reading that was paused.
+    let t0 = s.t0;
+    s.c.on_pause(8, true, t0);
+    s.tick(LONG * 2);
+    assert!(s.rests().is_empty());
+}

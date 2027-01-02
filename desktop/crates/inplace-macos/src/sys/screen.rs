@@ -27,10 +27,9 @@ use objc2_screen_capture_kit::{
     SCStreamConfiguration,
 };
 
-use super::Mac;
 use super::film::{Film, Stills};
-use super::windows::{displays, front_window, rect};
-use crate::host::{WindowNumber, Windows as _};
+use super::windows::{displays, front_window, rect, state};
+use crate::host::WindowNumber;
 
 /// A picture of a whole screen takes a tenth of this.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -136,7 +135,7 @@ impl Screens<AxPoints> for MacScreens {
 
     fn window_state(&self, window: &WindowRef) -> WindowState<AxPoints> {
         match window.get::<WindowNumber>() {
-            Some(window) => Mac.window_state(*window),
+            Some(window) => state(*window),
             None => WindowState {
                 frame: None,
                 onscreen: false,

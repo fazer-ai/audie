@@ -77,8 +77,18 @@ impl<S: Space> Place<S> {
     }
 
     /// One rectangle per line of a display range. A word the app does not
-    /// answer for is left out.
+    /// answer for is left out, and there is none when the text is looked for on
+    /// the screen and is not all there.
     pub(super) fn lines(&self, display: Range<u32>) -> Result<Vec<Rect<S>>, SurfaceError> {
+        if self.surface.looks() {
+            let words = self.text.words_in(display).into_iter();
+            let words: Vec<_> = words.filter_map(|it| self.text.raw_range(it)).collect();
+            let rects = self.surface.in_sight(&words).unwrap_or_default();
+            let rects = rects
+                .into_iter()
+                .filter_map(|it| plausible(it, &self.bounds).ok());
+            return Ok(group_lines(&rects.collect::<Vec<_>>()));
+        }
         let mut rects = Vec::new();
         for word in self.text.words_in(display) {
             match self.find(word) {

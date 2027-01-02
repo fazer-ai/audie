@@ -15,7 +15,7 @@ use windows::core::{BOOL, Result};
 
 use super::canvas::Bitmap;
 use super::windows::{PhysicalPixels, displays, scale_at, state};
-use crate::host::{LastSource, Shown, Source, Window, in_sight};
+use crate::host::{LastSource, Shown, Source, Window, covers, in_sight};
 
 #[derive(Default)]
 pub(crate) struct WindowsScreens {
@@ -52,7 +52,7 @@ impl Screens<Physical> for WindowsScreens {
     }
 
     fn window_on(&self, area: &Rect<Physical>) -> Option<WindowRef> {
-        let window = shown()
+        let window = shown(None)
             .into_iter()
             .find(|(window, frame)| !is_ours(*window) && frame.intersects(area));
         window.map(|(window, _)| WindowRef::new(self.last.of(window)))
@@ -111,12 +111,28 @@ fn take(area: &Rect<Physical>) -> Result<Pixels> {
 }
 
 fn of_this_app() -> Vec<Rect<Physical>> {
-    let windows = shown().into_iter().map(|(window, frame)| Shown {
+    in_sight(&described(shown(None)))
+}
+
+/// Where a window is and what covers it.
+pub(super) fn with_covers(window: Window) -> WindowState<Physical> {
+    let state = state(window);
+    if !state.onscreen {
+        return state;
+    }
+    WindowState {
+        occluders: covers(&described(shown(Some(window)))),
+        ..state
+    }
+}
+
+fn described(windows: Vec<(Window, Rect<Physical>)>) -> Vec<Shown> {
+    let windows = windows.into_iter().map(|(window, frame)| Shown {
         frame,
         is_ours: is_ours(window),
         is_opaque: is_opaque(window),
     });
-    in_sight(&windows.collect::<Vec<_>>())
+    windows.collect()
 }
 
 /// One that lets the screen or the mouse through may be all over the screen, with nothing in it.
@@ -133,15 +149,23 @@ fn is_ours(window: Window) -> bool {
     thread != 0 && process == std::process::id()
 }
 
-/// The windows that show, from the front to the back.
-fn shown() -> Vec<(Window, Rect<Physical>)> {
-    let mut windows: Vec<Window> = Vec::new();
-    let into = LPARAM((&raw mut windows) as isize);
+/// The windows that show, from the front to the back, or only the ones in front of `until`.
+fn shown(until: Option<Window>) -> Vec<(Window, Rect<Physical>)> {
+    let mut list = List {
+        windows: Vec::new(),
+        until,
+        is_over: false,
+    };
+    let into = LPARAM((&raw mut list) as isize);
     // SAFETY: the function only runs during the call, with the list that lives through it.
-    if let Err(error) = unsafe { EnumWindows(Some(add_window), into) } {
+    let listed = unsafe { EnumWindows(Some(add_window), into) };
+    // One that is stopped halfway is an error too.
+    if let Err(error) = listed
+        && !list.is_over
+    {
         tracing::debug!(%error, "not every window was listed");
     }
-    let shown = windows.into_iter().filter_map(|window| {
+    let shown = list.windows.into_iter().filter_map(|window| {
         let state = state(window);
         let frame = state.frame.filter(|frame| !frame.is_empty())?;
         state.onscreen.then_some((window, frame))
@@ -149,9 +173,19 @@ fn shown() -> Vec<(Window, Rect<Physical>)> {
     shown.collect()
 }
 
+struct List {
+    windows: Vec<Window>,
+    until: Option<Window>,
+    is_over: bool,
+}
+
 unsafe extern "system" fn add_window(window: HWND, into: LPARAM) -> BOOL {
     // SAFETY: it is the list of `shown`, which nothing else touches during the call.
-    let windows = unsafe { &mut *(into.0 as *mut Vec<Window>) };
-    windows.push(window.into());
-    true.into()
+    let list = unsafe { &mut *(into.0 as *mut List) };
+    let window = Window::from(window);
+    list.is_over = list.until == Some(window);
+    if !list.is_over {
+        list.windows.push(window);
+    }
+    (!list.is_over).into()
 }

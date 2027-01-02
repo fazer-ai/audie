@@ -5,7 +5,7 @@ use audie_inplace::{SurfaceError, TextSurface};
 
 use super::fake::{APP, Fake, LETTER, LINE, WINDOW};
 use crate::face::Face;
-use crate::host::{LastSource, PassageFont, Shown, Source, Window, in_sight};
+use crate::host::{LastSource, PassageFont, Shown, Source, Window, covers, in_sight};
 use crate::locate::locate;
 use crate::surface::Surface;
 
@@ -225,4 +225,17 @@ fn a_window_of_this_app_is_only_where_no_other_app_is_over_it() {
         let times = left.iter().filter(|part| part.intersects(&point)).count();
         assert_eq!(times, usize::from(!is_over), "{x}, {y}");
     }
+}
+
+#[test]
+fn only_a_window_of_another_app_that_hides_what_is_behind_covers_a_text() {
+    let window = |x, is_ours, is_opaque| Shown {
+        frame: Rect::new(x, 0.0, 100.0, 100.0),
+        is_ours,
+        is_opaque,
+    };
+    let (browser, editor) = (window(20.0, false, true), window(40.0, false, true));
+    let (bar, overlay) = (window(0.0, true, true), window(0.0, false, false));
+    let found = covers(&[overlay, browser, bar, editor]);
+    assert_eq!(found, [browser.frame, editor.frame]);
 }

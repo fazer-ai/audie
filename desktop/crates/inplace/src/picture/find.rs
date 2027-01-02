@@ -55,6 +55,20 @@ fn is_same(a: Pixel, b: Pixel) -> bool {
     a.iter().zip(b).take(3).all(|(a, b)| a.abs_diff(b) <= SAME)
 }
 
+/// Whether the light changes from one pixel to the next as it does in the picture, each pixel given as
+/// it is in the picture and on the screen. The color of a mark lets through more than half of a change,
+/// so what is under it is known, while over blank paper or other text the changes are others.
+fn is_same_step(from: (Pixel, Pixel), to: (Pixel, Pixel)) -> bool {
+    let step = |from: Pixel, to: Pixel, at: usize| i16::from(to[at]) - i16::from(from[at]);
+    (0..3).all(|at| {
+        let (was, is) = (step(from.0, to.0, at), step(from.1, to.1, at));
+        let is = if was < 0 { -is } else { is };
+        let (was, same) = (was.abs(), i16::from(SAME));
+        let least = if was > same { was / 3 } else { -same };
+        (least..=was + same).contains(&is)
+    })
+}
+
 /// A word and the space around it, in pixels of the picture.
 struct Patch {
     left: usize,
@@ -120,7 +134,11 @@ pub(super) fn words_on<'a>(
         } else {
             &around
         };
-        Found::Hidden(around.is_same())
+        // Or there is nothing else in it: the mark of a sentence is over all that was read.
+        let is_there = around.is_same()
+            || around.is_blank()
+                && compare(&Patch::around(word, picture, 0.0)).is_same_under_the_mark();
+        Found::Hidden(is_there)
     }
 }
 
@@ -134,6 +152,9 @@ struct Compared {
     is_hidden: bool,
     /// It is not all on the screen.
     is_cut: bool,
+    /// The edges, and what differs in them, where this app draws.
+    edges_under: usize,
+    different_under: usize,
 }
 
 impl Compared {
@@ -144,6 +165,11 @@ impl Compared {
     fn is_same(&self) -> bool {
         let may_differ = self.edges as f64 * DIFFERENT;
         !self.is_cut && self.edges > 0 && self.different as f64 <= may_differ
+    }
+
+    fn is_same_under_the_mark(&self) -> bool {
+        let may_differ = self.edges_under as f64 * DIFFERENT;
+        self.edges_under > 0 && self.different_under as f64 <= may_differ
     }
 }
 
@@ -158,6 +184,7 @@ fn compare(picture: &Picture, patch: &Patch, screen: &Pixels, at: (usize, usize)
     let mut compared = Compared::default();
     for y in patch.top..patch.bottom {
         let mut before = None;
+        let mut before_under: Option<(Pixel, Pixel)> = None;
         for x in patch.left..patch.right {
             let seen = pixel(&picture.pixels, picture.width, x, y);
             let now = pixel(&screen.bytes, screen.width, at.0 + x, at.1 + y);
@@ -166,6 +193,13 @@ fn compare(picture: &Picture, patch: &Patch, screen: &Pixels, at: (usize, usize)
             };
             let is_covered = now[3] == 0;
             compared.is_hidden |= is_covered;
+            let under = (is_covered && seen[3] == u8::MAX).then_some((seen, now));
+            if let (Some(before), Some(under)) = (before_under, under) {
+                let is_edge = !is_same(before.0, under.0);
+                compared.edges_under += usize::from(is_edge);
+                compared.different_under += usize::from(!is_same_step(before, under));
+            }
+            before_under = under;
             // The other is outside the round corner of a window.
             if is_covered || seen[3] < u8::MAX {
                 before = None;

@@ -304,6 +304,19 @@ impl<S: Space, G: Screens<S>> PictureText<S, G> {
         (!self.says_something(at..range.end)).then_some(start..end)
     }
 
+    /// Around some words of the picture, when all of them are there.
+    fn place(&self, seen: &Seen<S>, words: Range<usize>) -> Option<Rect<S>> {
+        if !seen.words.get(words.clone())?.iter().all(|there| *there) {
+            return None;
+        }
+        let words = self.watch.picture.words.get(words)?.iter();
+        let places = words.map(|word| {
+            self.watch
+                .place(word.left, word.top, word.width, word.height)
+        });
+        places.reduce(|all, word| all.union(&word))
+    }
+
     fn says_something(&self, range: Range<usize>) -> bool {
         let units = self.text.get(range).unwrap_or_default();
         char::decode_utf16(units.iter().copied()).any(|c| c.is_ok_and(char::is_alphanumeric))
@@ -314,21 +327,21 @@ impl<S: Space, G: Screens<S>> TextSurface<S> for PictureText<S, G> {
     fn bounds(&self, range: Range<u32>) -> Result<Rect<S>, SurfaceError> {
         let range = range.start as usize..range.end as usize;
         let words = self.words(&range).ok_or(SurfaceError::Failed)?;
-        let are_there = self.watch.fresh(|seen| {
-            let there = seen.words.get(words.clone())?.iter().all(|there| *there);
-            Some(there)
-        });
-        if are_there != Some(true) {
-            return Err(SurfaceError::Failed);
-        }
-        let words = self.watch.picture.words.get(words).unwrap_or_default();
-        let places = words.iter().map(|word| {
-            self.watch
-                .place(word.left, word.top, word.width, word.height)
-        });
-        places
-            .reduce(|all, word| all.union(&word))
-            .ok_or(SurfaceError::Failed)
+        let place = self.watch.fresh(|seen| self.place(seen, words));
+        place.ok_or(SurfaceError::Failed)
+    }
+
+    fn looks(&self) -> bool {
+        true
+    }
+
+    fn in_sight(&self, words: &[Range<u32>]) -> Option<Vec<Rect<S>>> {
+        let words = words
+            .iter()
+            .filter_map(|it| self.words(&(it.start as usize..it.end as usize)));
+        // One look at all of them: asking whether it is still good costs more than the words do.
+        self.watch
+            .fresh(|seen| words.map(|it| self.place(seen, it)).collect())
     }
 
     fn string(&self, range: Range<u32>) -> Result<String, SurfaceError> {
