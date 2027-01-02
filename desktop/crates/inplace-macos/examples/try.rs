@@ -4,11 +4,13 @@
 //! cargo run -p audie-inplace-macos --example try -- state
 //! cargo run -p audie-inplace-macos --example try -- read
 //! cargo run -p audie-inplace-macos --example try -- read underline blue
+//! cargo run -p audie-inplace-macos --example try -- screen
 //! ```
 //!
 //! `read` waits five seconds, to change to another app and select a text. Then it goes over the
 //! words as if it read them aloud, without a sound, a word every 300 ms. While it goes: scroll, move
-//! the window, cover it, switch spaces. The permission is that of the terminal it runs in. `state`
+//! the window, cover it, switch spaces. `screen` waits for a part of the screen to be drawn around,
+//! and does the same over the text in it. The permission is that of the terminal it runs in. `state`
 //! changes nothing and asks nothing.
 #![allow(clippy::print_stdout, reason = "it is a program for the terminal")]
 
@@ -37,14 +39,16 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use std::sync::Arc;
     use std::thread;
     use std::time::{Duration, Instant};
 
     use audie_inplace::palette::{HighlightColor, HighlightStyle};
     use audie_inplace::{HighlightOptions, ReadingEvent};
     use audie_inplace_macos::{Highlight, capability, start};
-    use audie_platform::SelectionReader;
-    use audie_platform_macos::MacPlatform;
+    use audie_platform::{ScreenReader, Selection, SelectionReader};
+    use audie_platform_macos::{MacPlatform, MacScreenReader};
+    use audie_text::markdown::to_display_text;
     use audie_timeline::{
         ChunkTimeline, Granularity, PlaybackState, ReadingEndReason, ReadingEnded, ReadingProgress,
         ReadingSegment, TimedSpan, TimingSource,
@@ -60,7 +64,8 @@ mod mac {
         match args.first().map(String::as_str) {
             Some("state") => println!("{:?}", capability()),
             Some("read") => read(options(&args)),
-            _ => println!("state | read [underline] [blue|green|pink|orange|purple]"),
+            Some("screen") => screen(options(&args)),
+            _ => println!("state | read | screen [underline] [blue|green|pink|orange|purple]"),
         }
     }
 
@@ -85,6 +90,16 @@ mod mac {
         }
     }
 
+    fn screen(options: HighlightOptions) {
+        println!("draw around a text");
+        let chosen = || println!("looking for the text");
+        match MacScreenReader.read(&|| false, &chosen) {
+            Ok(Some(selection)) => mark(options, &selection),
+            Ok(None) => println!("gave up"),
+            Err(error) => println!("{}: {error}", error.code()),
+        }
+    }
+
     fn read(options: HighlightOptions) {
         println!("{:?}", capability());
         println!("select a text in the other app, five seconds");
@@ -92,13 +107,13 @@ mod mac {
         let mac = MacPlatform::new();
         let read = mac.selection_reader().read();
         mac.close();
-        let selection = match read {
-            Ok(selection) => selection,
-            Err(error) => {
-                println!("{}: {error}", error.code());
-                return;
-            }
-        };
+        match read {
+            Ok(selection) => mark(options, &selection),
+            Err(error) => println!("{}: {error}", error.code()),
+        }
+    }
+
+    fn mark(options: HighlightOptions, selection: &Selection) {
         let text = selection.text.expose();
         let begin = Instant::now();
         let highlight = start(options, move |change| {
@@ -106,8 +121,11 @@ mod mac {
         });
         match highlight {
             Ok(highlight) => {
-                highlight.capture(selection.process, text);
-                follow(&highlight, text);
+                match &selection.picture {
+                    Some(picture) => highlight.capture_picture(text, Arc::clone(picture)),
+                    None => highlight.capture(selection.process, text),
+                }
+                follow(&highlight, &to_display_text(text));
                 // The complete mode of a Chromium app is turned off here.
                 drop(highlight);
                 println!("done in {:?}", begin.elapsed());

@@ -9,6 +9,7 @@ publish.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 audie-inplace.workspace = true
+audie-platform.workspace = true
 audie-user-text.workspace = true
 tracing.workspace = true
 serde.workspace = true

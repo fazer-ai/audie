@@ -36,6 +36,7 @@ impl Page {
             top: top as f64,
             width: width as f64,
             height: SIZE as f64,
+            words: Vec::new(),
         }
     }
 
@@ -106,6 +107,13 @@ fn a_cell_that_was_missed_goes_back_to_its_place() {
     let number = lines.iter().find(|line| line.text.expose() == "2,0");
     let number = number.unwrap();
     assert_eq!((number.left, number.top, number.width), (300.0, 80.0, 30.0));
+    let [word] = number.words.as_slice() else {
+        panic!("one word");
+    };
+    assert_eq!(
+        (word.range.clone(), word.left, word.top),
+        (0..3, 300.0, 80.0)
+    );
     assert_eq!(
         text_of(&lines).expose(),
         "Alimento\tFibra\tCorredor\nArroz\t2,0\tSul\nTrigo\t0,5\tNorte"

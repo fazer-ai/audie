@@ -1,14 +1,19 @@
 #![allow(unsafe_code, reason = "Vision is generated without safety notes")]
 
+use std::ops::Range;
+
 use audie_platform::PlatformError;
-use audie_platform::picture::Line;
+use audie_platform::picture::{Line, Word};
 use audie_user_text::UserText;
 use objc2::AnyThread as _;
 use objc2::available;
+use objc2::msg_send;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_foundation::{NSArray, NSData, NSDictionary, NSError, NSLocale, NSString};
+use objc2_core_foundation::CGRect;
+use objc2_foundation::{NSArray, NSData, NSDictionary, NSError, NSLocale, NSRange, NSString};
 use objc2_vision::{
-    VNImageRequestHandler, VNRecognizeTextRequest, VNRequest, VNRequestTextRecognitionLevel,
+    VNImageRequestHandler, VNRecognizeTextRequest, VNRecognizedText, VNRectangleObservation,
+    VNRequest, VNRequestTextRecognitionLevel,
 };
 
 /// The lines written in a PNG, in the order Vision reads them, which knows about columns. It works on
@@ -47,19 +52,54 @@ pub(crate) fn lines(png: &[u8]) -> Result<Vec<Line>, PlatformError> {
             .map_err(|error| failed(&error))?;
         let found = request.results().map(|found| found.to_vec());
         let lines = found.unwrap_or_default().into_iter().filter_map(|line| {
-            let text = line.topCandidates(1).firstObject()?.string();
+            let read = line.topCandidates(1).firstObject()?;
+            let text = read.string().to_string();
             // SAFETY: it only reads where the line is.
             let place = unsafe { line.boundingBox() };
-            Some(Line {
-                text: UserText::new(text.to_string()),
+            let mut line = Line {
+                text: UserText::default(),
                 left: left + place.origin.x * width,
                 // Vision counts from the bottom.
                 top: top + (1.0 - place.origin.y - place.size.height) * height,
                 width: place.size.width * width,
                 height: place.size.height * height,
-            })
+                words: Vec::new(),
+            };
+            let words = ranges(&text).filter_map(|(range, units)| {
+                let place = place_of(&read, units)?;
+                Some(Word {
+                    range,
+                    left: left + place.origin.x * width,
+                    top: top + (1.0 - place.origin.y - place.size.height) * height,
+                    width: place.size.width * width,
+                    height: place.size.height * height,
+                })
+            });
+            line.words = crate::words::sure(words.collect(), &line, &text);
+            line.text = UserText::new(text);
+            Some(line)
         });
         Ok(lines.collect())
+    })
+}
+
+/// Where a part of a line is, in parts of the picture from its bottom left. The bindings leave this
+/// call of Vision out.
+fn place_of(read: &VNRecognizedText, units: NSRange) -> Option<CGRect> {
+    // SAFETY: the signature is the one in the header, and the range is one of the text of `read`.
+    let place: Result<Retained<VNRectangleObservation>, Retained<NSError>> =
+        unsafe { msg_send![read, boundingBoxForRange: units, error: _] };
+    // SAFETY: it only reads where the word is.
+    place.ok().map(|place| unsafe { place.boundingBox() })
+}
+
+/// Each word of a line, in bytes and as Vision takes it.
+fn ranges(text: &str) -> impl Iterator<Item = (Range<usize>, NSRange)> {
+    text.split_whitespace().map(|word| {
+        let start = word.as_ptr() as usize - text.as_ptr() as usize;
+        let units = |text: &str| text.encode_utf16().count();
+        let range = NSRange::new(units(&text[..start]), units(word));
+        (start..start + word.len(), range)
     })
 }
 

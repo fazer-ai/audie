@@ -255,6 +255,7 @@ fn placed(strip: &Strip, lean: f32, text: UserText) -> Line {
         top: f64::from(down - strip.thickness / 2.0),
         width: f64::from(strip.length),
         height: f64::from(strip.thickness),
+        words: Vec::new(),
     }
 }
 

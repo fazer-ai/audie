@@ -93,7 +93,7 @@ mod pc {
     fn screen() {
         let read = WindowsScreenReader.read(&|| false, &|| println!("chosen"));
         match read {
-            Ok(Some(text)) => println!("{}", text.expose()),
+            Ok(Some(read)) => println!("{}", read.text.expose()),
             Ok(None) => println!("nothing was chosen"),
             Err(error) => println!("{}: {error}", error.code()),
         }

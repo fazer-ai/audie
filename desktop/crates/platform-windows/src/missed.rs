@@ -10,6 +10,7 @@ use audie_platform::picture::Line;
 use audie_user_text::UserText;
 
 use crate::picture::Picture;
+use crate::slant::with_places;
 
 /// The middles of two lines of a row are closer than this, in heights of a line.
 const SAME_ROW: f64 = 0.5;
@@ -227,7 +228,13 @@ impl Packed {
                 top: top + cell.top,
                 width: most(|word| word.left + word.width) - left,
                 height: most(|word| word.top + word.height) - top,
+                words: Vec::new(),
             };
+            let moved = inside.iter().map(|word| Word {
+                left: word.left + cell.left,
+                ..(*word).clone()
+            });
+            line = with_places(line, &moved.collect::<Vec<_>>());
             if let Some((index, beside)) = place_of(lines, &line, &cell.middles) {
                 // In the middle of a cell of two lines it is at the height of none of them. It would
                 // be a row of its own, and a table ends there.

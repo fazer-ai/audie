@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+audie-platform.workspace = true
 audie-text.workspace = true
 audie-timeline.workspace = true
 audie-user-text.workspace = true

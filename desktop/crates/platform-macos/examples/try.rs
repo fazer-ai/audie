@@ -106,7 +106,7 @@ mod mac {
             println!("took {:?} after the choice", chosen.elapsed());
         }
         match read {
-            Ok(Some(text)) => println!("{}", text.expose()),
+            Ok(Some(read)) => println!("{}", read.text.expose()),
             Ok(None) => println!("gave up"),
             Err(error) => println!("{}: {error}", error.code()),
         }
@@ -117,7 +117,21 @@ mod mac {
         let read = std::fs::read(file).map(|png| MacScreenReader::text_in(&png));
         println!("took {:?}", started.elapsed());
         match read {
-            Ok(Ok(text)) => println!("{}", text.expose()),
+            Ok(Ok(read)) => {
+                println!("{}", read.text.expose());
+                let units: Vec<u16> = read.text.expose().encode_utf16().collect();
+                for word in read.picture.iter().flat_map(|picture| &picture.words) {
+                    let text = units.get(word.range.clone()).map(String::from_utf16_lossy);
+                    println!(
+                        "{:>5.0} {:>5.0} {:>4.0} x {:<4.0} {}",
+                        word.left,
+                        word.top,
+                        word.width,
+                        word.height,
+                        text.unwrap_or_default()
+                    );
+                }
+            }
             Ok(Err(error)) => println!("{}: {error}", error.code()),
             Err(error) => println!("{error}"),
         }

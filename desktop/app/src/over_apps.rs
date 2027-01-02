@@ -242,7 +242,11 @@ impl Highlighter for Follow {
         self.over_apps
             .change(|now| now.reading = Some(Reading::new(run.get(), display)));
         if let Some(marks) = &*lock(&self.over_apps.marks) {
-            marks.capture(selection.process, selection.text.expose());
+            let text = selection.text.expose();
+            match &selection.picture {
+                Some(picture) => marks.capture_picture(text, Arc::clone(picture)),
+                None => marks.capture(selection.process, text),
+            }
         }
         self.tell(ReadingEvent::Segment(ReadingSegment {
             read_id: run.get(),

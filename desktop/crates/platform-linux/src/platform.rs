@@ -145,7 +145,7 @@ impl ScreenReader for LinuxScreenReader {
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         self.0.read(is_cancelled, on_chosen)
     }
 }

@@ -102,6 +102,7 @@ fn lines(answer: Message) -> Result<Vec<Line>, OcrError> {
             top: place.top,
             width: place.width,
             height: place.height,
+            words: Vec::new(),
         })
     });
     lines.collect::<Option<_>>().ok_or_else(garbled)
@@ -160,6 +161,7 @@ mod tests {
             top,
             width: 30.0,
             height: 4.0,
+            words: Vec::new(),
         }
     }
 

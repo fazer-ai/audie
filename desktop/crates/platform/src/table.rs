@@ -5,9 +5,7 @@
 
 use std::ops::Range;
 
-use audie_user_text::UserText;
-
-use crate::picture::{Line, text_of_page};
+use crate::picture::{Line, Written, text_of_page};
 
 /// How far the middles of two pieces of a row may be, in heights of a line.
 const SAME_ROW: f64 = 0.5;
@@ -26,8 +24,27 @@ const PROSE_WORDS: usize = 4;
 pub(crate) struct Table {
     /// The places of its lines, in order.
     pub lines: Vec<usize>,
+    grid: Grid,
+}
+
+impl Table {
     /// The cells of a row are apart by a tab, as in what a browser copies.
-    pub text: String,
+    pub(crate) fn written(&self, lines: &[Line]) -> Written {
+        let mut text = Written::default();
+        for (at, row) in self.grid.iter().enumerate() {
+            if at > 0 {
+                text.text.push('\n');
+            }
+            for (at, cell) in row.iter().enumerate() {
+                if at > 0 {
+                    text.text.push('\t');
+                }
+                let cell: Vec<Line> = cell.iter().map(|&i| lines[i].clone()).collect();
+                text.push(text_of_page(&cell, &[]).in_one_line());
+            }
+        }
+        text
+    }
 }
 
 /// The tables in `lines`, from the top.
@@ -134,13 +151,12 @@ fn table_at(lines: &[Line], rows: &[Vec<usize>]) -> Option<(Table, usize)> {
     if grid.len() < 2 || cells * 2 < grid.len() * columns.len() {
         return None;
     }
-    let text: Vec<String> = grid.iter().map(|row| written(lines, row)).collect();
     let mut of_table: Vec<usize> = rows.iter().flatten().copied().collect();
     of_table.sort_unstable();
     Some((
         Table {
             lines: of_table,
-            text: text.join("\n"),
+            grid,
         },
         taken,
     ))
@@ -315,21 +331,6 @@ fn grid_by_line(lines: &[Line], rows: &[Vec<usize>], columns: &Columns) -> Optio
         cut * 3 > grid.len()
     });
     (!is_cut).then_some(grid)
-}
-
-fn written(lines: &[Line], row: &[Vec<usize>]) -> String {
-    let cells: Vec<String> = row
-        .iter()
-        .map(|cell| {
-            let cell: Vec<Line> = cell.iter().map(|&i| lines[i].clone()).collect();
-            let text: UserText = text_of_page(&cell, &[]);
-            text.expose()
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .collect();
-    cells.join("\t")
 }
 
 #[cfg(test)]

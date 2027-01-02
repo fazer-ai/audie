@@ -477,13 +477,9 @@ impl Reader {
             Place::Selection => self.selection.read().map(Some),
             Place::Screen => {
                 let reporter = &self.reporter;
-                let text = self.screen.read(&|| control.cancel.is_cancelled(), &|| {
+                self.screen.read(&|| control.cancel.is_cancelled(), &|| {
                     reporter.report(Event::ScreenChosen(run));
-                })?;
-                Ok(text.map(|text| Selection {
-                    text,
-                    process: None,
-                }))
+                })
             }
         }
     }
@@ -716,22 +712,33 @@ impl Reader {
                 if control.has_ended() {
                     return;
                 }
-                highlighter.begin(run, &selection, &display);
+                // The end is told even when what follows panics.
+                let highlighter = UntilOver(&mut **highlighter);
+                highlighter.0.begin(run, &selection, &display);
+                // With its picture, which only the highlight may still need.
+                drop(selection);
                 let mut follower = Follower::new(run);
                 while !control.has_ended() {
                     let position = playback.position();
                     if let Some(position) = position {
-                        follower.look(position, &track, &mut **highlighter);
+                        follower.look(position, &track, highlighter.0);
                     }
                     let is_moving = position.is_some_and(|at| at.state == PlayState::Playing);
                     std::thread::sleep(if is_moving { FRAME } else { STILL });
                 }
-                highlighter.end();
             });
         // The reading is worth more than its highlight.
         if let Err(error) = follower {
             tracing::error!(%error, "no thread for the highlight");
         }
+    }
+}
+
+struct UntilOver<'a>(&'a mut (dyn Highlighter + 'static));
+
+impl Drop for UntilOver<'_> {
+    fn drop(&mut self) {
+        self.0.end();
     }
 }
 

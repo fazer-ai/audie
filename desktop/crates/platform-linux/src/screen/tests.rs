@@ -4,6 +4,8 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use audie_user_text::UserText;
+
 use super::pixels::{Stretch, around};
 use super::refusal::{self, Answers, NO_NAME, unless_refused};
 use super::shot::{file_of, take};
@@ -51,6 +53,7 @@ fn line(text: &str) -> Line {
         top: 0.0,
         width: 10.0,
         height: 2.0,
+        words: Vec::new(),
     }
 }
 
@@ -71,7 +74,7 @@ fn read(chosen: Option<Area>, found: &[&str]) -> (Answer, bool, Option<Picture>)
     let told = Cell::new(false);
     let answer = Reader::new(Desk { chosen }, find).read(&|| false, &|| told.set(true));
     let seen = seen.lock().unwrap().take();
-    let answer = answer.map(|text| text.map(UserText::into_exposed));
+    let answer = answer.map(|read| read.map(|read| read.text.into_exposed()));
     (answer, told.get(), seen)
 }
 

@@ -1,6 +1,6 @@
 //! What was taken of the screen, and what is thought of the text found in it.
 
-use audie_platform::picture::Line;
+use audie_platform::picture::{self, Line};
 
 /// Rows from the top, a number for each pixel, with the blue in the low byte.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +17,20 @@ const MARGIN: usize = 16;
 const ACCENTED_IN_ENGLISH: usize = 5;
 
 impl Picture {
+    /// To find it on the screen by, with `words` in it.
+    pub(crate) fn with_words(&self, words: Vec<picture::Word>) -> picture::Picture {
+        let pixels = self.pixels.iter().flat_map(|pixel| {
+            let [blue, green, red, _] = pixel.to_le_bytes();
+            [red, green, blue, u8::MAX]
+        });
+        picture::Picture {
+            width: self.width,
+            height: self.height,
+            pixels: pixels.collect(),
+            words,
+        }
+    }
+
     /// With a margin in the color of its corner.
     pub(crate) fn with_margin(&self) -> Self {
         let width = self.width + 2 * MARGIN;
@@ -35,6 +49,24 @@ impl Picture {
             pixels,
         }
     }
+}
+
+/// `lines` of a picture with a margin that was turned by `angle`, where they are in the one without
+/// it. What was turned has its words in no place of that one.
+pub(crate) fn put_back(mut lines: Vec<Line>, angle: f64) -> Vec<Line> {
+    let margin = MARGIN as f64;
+    for line in &mut lines {
+        line.left -= margin;
+        line.top -= margin;
+        if angle != 0.0 {
+            line.words.clear();
+        }
+        for word in &mut line.words {
+            word.left -= margin;
+            word.top -= margin;
+        }
+    }
+    lines
 }
 
 /// What the English of Windows makes of "ã", "õ", "ç" and the like. One may be in a name, as in "Müller".

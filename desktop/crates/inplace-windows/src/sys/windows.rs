@@ -11,7 +11,8 @@ use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
+    EnumDisplayMonitors, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromRect,
+    MonitorFromWindow,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::{
@@ -151,7 +152,23 @@ pub(crate) fn dark_system() -> bool {
 pub(crate) fn scale(window: Window) -> Scale {
     let _pixels = PhysicalPixels::enter();
     // SAFETY: with this flag there is always an answer, even for a window that is gone.
-    let display = unsafe { MonitorFromWindow(window.handle(), MONITOR_DEFAULTTONEAREST) };
+    scale_of(unsafe { MonitorFromWindow(window.handle(), MONITOR_DEFAULTTONEAREST) })
+}
+
+/// The one of the display that most of `area` is on.
+pub(crate) fn scale_at(area: &Rect<Physical>) -> Scale {
+    let _pixels = PhysicalPixels::enter();
+    let area = RECT {
+        left: area.x as i32,
+        top: area.y as i32,
+        right: area.max_x() as i32,
+        bottom: area.max_y() as i32,
+    };
+    // SAFETY: the pointer is to a rectangle of ours, and with this flag there is always an answer.
+    scale_of(unsafe { MonitorFromRect(&raw const area, MONITOR_DEFAULTTONEAREST) })
+}
+
+fn scale_of(display: HMONITOR) -> Scale {
     let (mut across, mut down) = (0, 0);
     // SAFETY: the pointers are to numbers of ours.
     let asked =

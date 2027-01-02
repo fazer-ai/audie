@@ -231,10 +231,7 @@ impl OutputStream for Open {}
 struct Selected;
 impl SelectionReader for Selected {
     fn read(&mut self) -> Result<Selection, PlatformError> {
-        Ok(Selection {
-            text: UserText::new(READ),
-            process: None,
-        })
+        Ok(Selection::new(UserText::new(READ), None))
     }
 }
 

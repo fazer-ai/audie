@@ -12,7 +12,7 @@ pub(crate) fn read(host: &impl Host, clipboard: &Clipboard) -> Result<Selection,
     let target = host.front_window().ok_or(PlatformError::NothingSelected)?;
     reach::check(host, &target)?;
     let silence = match host.selection() {
-        Selected::Text { text, process } => return Ok(Selection { text, process }),
+        Selected::Text { text, process } => return Ok(Selection::new(text, process)),
         Selected::Protected => return Err(PlatformError::Protected),
         Selected::Silent(silence) => silence,
     };
@@ -24,10 +24,7 @@ pub(crate) fn read(host: &impl Host, clipboard: &Clipboard) -> Result<Selection,
         clipboard.copy_from(host, &target)?
     };
     match copied {
-        Some(text) => Ok(Selection {
-            text,
-            process: Some(target.process),
-        }),
+        Some(text) => Ok(Selection::new(text, Some(target.process))),
         None if silence == Silence::TimedOut => Err(PlatformError::TimedOut),
         None => Err(PlatformError::NothingSelected),
     }

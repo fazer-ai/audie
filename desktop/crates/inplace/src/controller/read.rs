@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use audie_timeline::{ChunkTimeline, FallbackReason, ReadingProgress, TimedSpan};
+use audie_timeline::{ChunkTimeline, FallbackReason, PlaybackState, ReadingProgress, TimedSpan};
 
 use super::clock::{Clock, sentence_at, word_at};
 use super::segment::Segment;
@@ -14,10 +14,15 @@ use crate::decide::{Fallback, Mode};
 use crate::layout::Highlight;
 use crate::palette::{HighlightStyle, colors};
 use crate::space::{Rect, Space};
+use crate::surface::TextSurface;
 
 /// After the source window or the text moves, the highlight stays hidden until
 /// nothing moved for this long.
 pub(super) const SETTLE: Duration = Duration::from_millis(150);
+
+/// A reading paused for this long may have been forgotten, and nothing looks at
+/// the screen for it until it goes on.
+pub(super) const LONG_PAUSE: Duration = Duration::from_secs(30);
 
 /// Why nothing is drawn at a moment of the read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +45,9 @@ pub(super) struct Read<S: Space> {
     segments: HashMap<u32, Segment<S>>,
     chunks: BTreeMap<u32, ChunkTimeline>,
     clock: Option<Clock>,
+    /// Since when the person has it paused. Waiting for the voice is not it.
+    paused_since: Option<Instant>,
+    resting: bool,
     look: Look,
     word: Option<Word<S>>,
     /// The sentence on screen, until something moves, and its lines when it is
@@ -64,6 +72,8 @@ impl<S: Space> Read<S> {
             segments: HashMap::new(),
             chunks: BTreeMap::new(),
             clock: None,
+            paused_since: None,
+            resting: false,
             look,
             word: None,
             sentence: None,
@@ -81,6 +91,11 @@ impl<S: Space> Read<S> {
 
     pub(super) fn add_segment(&mut self, index: u32, segment: Segment<S>, look: Look) {
         self.look = look;
+        if self.resting
+            && let Some(place) = &segment.place
+        {
+            place.surface.rest();
+        }
         self.segments.insert(index, segment);
     }
 
@@ -97,6 +112,31 @@ impl<S: Space> Read<S> {
 
     pub(super) fn set_clock(&mut self, progress: &ReadingProgress, now: Instant) {
         self.clock = Some(Clock::new(progress, now));
+        if progress.state == PlaybackState::Paused {
+            self.paused_since.get_or_insert(now);
+            return;
+        }
+        self.paused_since = None;
+        if std::mem::take(&mut self.resting) {
+            self.surfaces().for_each(TextSurface::wake);
+        }
+    }
+
+    /// Whether the pause is so long that the mark goes, with what looks for it.
+    pub(super) fn rests(&mut self, now: Instant) -> bool {
+        let is_long = self
+            .paused_since
+            .is_some_and(|since| now.saturating_duration_since(since) >= LONG_PAUSE);
+        if is_long && !self.resting {
+            // All of them, and not only until the first that does.
+            self.resting = self.surfaces().filter(|it| it.rest()).count() > 0;
+        }
+        self.resting
+    }
+
+    fn surfaces(&self) -> impl Iterator<Item = &dyn TextSurface<S>> {
+        let places = self.segments.values().filter_map(|it| it.place.as_ref());
+        places.map(|place| &*place.surface)
     }
 
     /// Asks again for the first word while the voice is loaded, which can take

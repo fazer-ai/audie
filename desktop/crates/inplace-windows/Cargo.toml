@@ -9,6 +9,7 @@ publish.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 audie-inplace.workspace = true
+audie-platform.workspace = true
 tracing.workspace = true
 unicode-segmentation = "1.14"
 windows = { version = "0.62.2", features = [
@@ -39,6 +40,8 @@ audie-user-text.workspace = true
 unicode-segmentation = "1.14"
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
+audie-platform.workspace = true
+audie-platform-windows.workspace = true
 windows = { version = "0.62.2", features = [
     "Win32_System_ApplicationInstallationAndServicing",
     "Win32_System_LibraryLoader",

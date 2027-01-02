@@ -4,6 +4,8 @@
 //! per system finds the text and draws the panel, behind three traits:
 //!
 //! - [`TextSurface`]: where a range of the selection is, its text and its font.
+//!   A text read from a picture of the screen has one for every system ([`picture`]), which asks
+//!   only for what is on the screen ([`picture::Screens`]).
 //! - [`Panel`]: the window the highlight is drawn on.
 //! - [`Upkeep`]: what the backend changed in other apps, to be undone.
 //!
@@ -35,6 +37,7 @@ pub mod ink;
 pub mod layout;
 pub mod palette;
 mod panel;
+pub mod picture;
 mod plausible;
 pub mod space;
 mod surface;

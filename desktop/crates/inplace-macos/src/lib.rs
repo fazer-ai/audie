@@ -28,10 +28,14 @@ use std::sync::Arc;
 use audie_inplace::capability::Step;
 use audie_inplace::space::AxPoints;
 use audie_inplace::{Capability, HighlightOptions, Highlighter, InPlaceHighlight, ReadingEvent};
-
+use audie_platform::picture::Picture;
 use modes::{ModeUpkeep, Modes};
 use panel::MacPanel;
-use sys::Mac;
+use sys::{Mac, MacScreens};
+
+/// How many times the picture of a text is looked for. What is not where it just was read from is
+/// seldom there later, and macOS counts each look and tells the person.
+const LOOKS: u32 = 4;
 
 /// The space the highlight works in here.
 pub type Space = AxPoints;
@@ -92,11 +96,29 @@ impl Highlight {
         });
     }
 
+    /// Remembers a text that was read from a part of the screen and looks for where that part is, on
+    /// another thread.
+    pub fn capture_picture(&self, text: &str, picture: Arc<Picture>) {
+        if !self.highlighter.options().enabled || !sys::can_look() {
+            self.highlighter.capture_copy(text);
+            return;
+        }
+        let screens = Arc::new(MacScreens::default());
+        let mut looks = 0;
+        self.highlighter.capture(text, move |text| {
+            looks += 1;
+            if looks > LOOKS {
+                return None;
+            }
+            audie_inplace::picture::locate(&screens, text, &picture)
+        });
+    }
+
     pub fn reading(&self, event: ReadingEvent) {
         self.highlighter.reading(event);
     }
 
-    /// Takes effect at the next segment.
+    /// Takes effect at the next segment. Turning the highlight off does at once.
     pub fn set_options(&self, options: HighlightOptions) {
         self.highlighter.set_options(options);
     }

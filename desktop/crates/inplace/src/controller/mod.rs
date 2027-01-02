@@ -163,6 +163,14 @@ impl<P: Platform> Controller<P> {
         }
     }
 
+    /// Lets go of the read being followed, whose text is for the overlay until it ends.
+    pub(crate) fn turn_off(&mut self) {
+        if let Some(mut read) = self.read.take() {
+            self.platform.hide();
+            Self::set_active(&mut read, &mut self.platform, false);
+        }
+    }
+
     /// The read being followed, when it is `id`.
     fn read_with(&mut self, id: u64) -> Option<&mut Read<P::Space>> {
         self.read.as_mut().filter(|read| read.id() == id)
@@ -177,7 +185,18 @@ impl<P: Platform> Controller<P> {
         if read.warm_up(now) {
             Self::set_active(read, platform, true);
         }
+        if read.rests(now) {
+            if std::mem::take(&mut read.painted) {
+                platform.hide();
+            }
+            return;
+        }
         let why = match read.frame(now) {
+            // With no word to look for, what was hidden still is.
+            Ok(Drawing {
+                highlight: Highlight::Gap,
+                ..
+            }) if read.hidden_since.is_some() => NoFrame::Hidden,
             Ok(drawing) => {
                 read.hidden_since = None;
                 read.painted = true;

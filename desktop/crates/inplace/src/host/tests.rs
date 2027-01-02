@@ -202,7 +202,7 @@ mod worker_turns {
         Worker<Physical, FakePanel, FakeUpkeep, Box<dyn FnMut(InPlaceHighlight) + Send>>;
 
     struct Setup {
-        shared: Arc<Shared<Physical>>,
+        options: Arc<Mutex<HighlightOptions>>,
         worker: FakeWorker,
         did: Receiver<Did>,
         t0: Instant,
@@ -212,7 +212,7 @@ mod worker_turns {
         fn new(due: Option<Duration>) -> Self {
             let t0 = Instant::now();
             let (tell, did) = channel();
-            let shared = Arc::new(Shared::new(HighlightOptions::default()));
+            let options = Arc::default();
             let panel = FakePanel {
                 did: tell.clone(),
                 panics: false,
@@ -222,9 +222,9 @@ mod worker_turns {
                 due: due.map(|due| t0 + due),
             };
             let on_change = Box::new(move |change| tell.send(Did::Change(change)).unwrap());
-            let worker = Worker::new(shared.clone(), panel, upkeep, on_change as _, t0);
+            let worker = Worker::new(Arc::clone(&options), panel, upkeep, on_change as _, t0);
             Self {
-                shared,
+                options,
                 worker,
                 did,
                 t0,
@@ -234,7 +234,7 @@ mod worker_turns {
         /// The read began and its first word is on screen.
         fn reading() -> Self {
             let mut s = Self::new(None);
-            s.shared.captures().look_for(TEXT, line);
+            s.worker.selected(Selection::look_for(TEXT, line));
             for event in [segment(), chunk(), paused_at(50)] {
                 s.worker.reading(event, s.t0);
             }
@@ -304,7 +304,7 @@ mod worker_turns {
         let due = Duration::from_secs(3);
         let mut s = Setup::new(Some(due));
         assert_eq!(s.worker.wait(s.t0), None);
-        s.shared.captures().copied(TEXT);
+        s.worker.selected(Selection::copied(TEXT));
         s.worker.reading(segment(), s.t0);
         s.worker.turn(s.t0);
         assert_eq!(s.did(), [in_place(false)]);
@@ -317,7 +317,7 @@ mod worker_turns {
     #[test]
     fn a_reading_of_no_known_selection_stays_out_of_the_app() {
         let mut s = Setup::new(None);
-        s.shared.captures().look_for("Outro texto.", line);
+        s.worker.selected(Selection::look_for("Outro texto.", line));
         s.worker.reading(segment(), s.t0);
         assert_eq!(s.did(), [in_place(false)]);
     }
@@ -328,14 +328,14 @@ mod worker_turns {
         let (appear, appeared) = channel::<()>();
         // As a window that starts to answer only after it was asked once.
         let mut looks = 0;
-        s.shared.captures().look_for(TEXT, move |text| {
+        s.worker.selected(Selection::look_for(TEXT, move |text| {
             looks += 1;
             if looks == 1 {
                 return None;
             }
             appeared.recv().unwrap();
             line(text)
-        });
+        }));
         for event in [segment(), chunk(), paused_at(50)] {
             s.worker.reading(event, s.t0);
         }
@@ -362,11 +362,11 @@ mod worker_turns {
         let mut s = Setup::new(None);
         let mut looks = 0;
         let (tell, looked) = channel();
-        s.shared.captures().look_for(TEXT, move |text| {
+        s.worker.selected(Selection::look_for(TEXT, move |text| {
             looks += 1;
             tell.send(looks).unwrap_or_default();
             (looks > 1).then(|| line(text)).flatten()
-        });
+        }));
         s.worker.reading(segment(), s.t0);
         s.worker.reading(ended(), s.t0);
         // The lookup ends with the reading, and drops what it tells with.
@@ -378,11 +378,12 @@ mod worker_turns {
     #[test]
     fn options_apply_at_the_next_segment() {
         let mut s = Setup::new(None);
-        s.shared.captures().look_for(TEXT, line);
-        s.shared.options().enabled = false;
+        s.worker.selected(Selection::look_for(TEXT, line));
+        lock(&s.options).enabled = false;
         s.worker.reading(segment(), s.t0);
         assert_eq!(s.did(), [in_place(false)]);
-        s.shared.options().enabled = true;
+        lock(&s.options).enabled = true;
+        s.worker.selected(Selection::look_for(TEXT, line));
         s.worker.reading(segment(), s.t0);
         assert_eq!(s.did(), [in_place(true)]);
     }
@@ -391,19 +392,15 @@ mod worker_turns {
 mod selections {
     use super::*;
 
-    fn captures() -> Captures<Physical> {
-        Captures::default()
-    }
+    type Selected = Selection<Physical>;
 
     #[test]
     fn a_segment_waits_for_a_lookup_that_is_not_done() {
-        let mut captures = captures();
         let (go, wait) = channel::<()>();
-        captures.look_for(TEXT, move |text| {
+        let selection = Selected::look_for(TEXT, move |text| {
             wait.recv().unwrap();
             line(text)
         });
-        let selection = captures.take(TEXT).unwrap();
         let settling = thread::spawn(move || selection.settle(FAILURE_LIMIT).source);
         go.send(()).unwrap();
         assert!(matches!(
@@ -414,14 +411,12 @@ mod selections {
 
     #[test]
     fn a_lookup_that_never_answers_counts_as_no_path() {
-        let mut captures = captures();
         let (stuck, wait) = channel::<()>();
-        captures.look_for(TEXT, move |_| {
+        let selection = Selected::look_for(TEXT, move |_| {
             // Ends when the test does.
             assert!(wait.recv().is_err());
             None
         });
-        let selection = captures.take(TEXT).unwrap();
         let limit = Duration::from_millis(20);
         let started = Instant::now();
         assert!(matches!(selection.settle(limit).source, Source::NoPath));
@@ -431,9 +426,7 @@ mod selections {
 
     #[test]
     fn a_lookup_that_fails_is_not_waited_for() {
-        let mut captures = captures();
-        captures.look_for(TEXT, |_| panic!("the lookup fails, as the test asked"));
-        let selection = captures.take(TEXT).unwrap();
+        let selection = Selected::look_for(TEXT, |_| panic!("the lookup fails, as the test asked"));
         let started = Instant::now();
         assert!(matches!(
             selection.settle(FAILURE_LIMIT).source,
@@ -444,9 +437,7 @@ mod selections {
 
     #[test]
     fn a_copied_selection_is_known_and_not_placed() {
-        let mut captures = captures();
-        captures.copied(TEXT);
-        let selection = captures.take(TEXT).unwrap();
+        let selection = Selected::copied(TEXT);
         assert!(matches!(
             selection.settle(FAILURE_LIMIT).source,
             Source::Copy
@@ -454,47 +445,17 @@ mod selections {
     }
 
     #[test]
-    fn a_selection_is_matched_by_the_text_it_renders_to_and_taken_once() {
-        let mut captures = captures();
-        captures.copied("Um **dois** tres.");
-        assert!(captures.take("Um **dois** tres.").is_none());
-        assert!(captures.take(TEXT).is_some());
-        assert!(captures.take(TEXT).is_none());
-    }
-
-    #[test]
-    fn the_most_recent_of_two_equal_selections_is_taken_first() {
-        let mut captures = captures();
-        captures.copied(TEXT);
-        captures.look_for(TEXT, line);
-        let source = |s: Option<_>| -> Source<Physical> {
-            let selection: super::captures::Selection<Physical> = s.unwrap();
-            selection.settle(FAILURE_LIMIT).source
-        };
-        assert!(matches!(
-            source(captures.take(TEXT)),
-            Source::Anchored { .. }
-        ));
-        assert!(matches!(source(captures.take(TEXT)), Source::Copy));
-    }
-
-    #[test]
-    fn only_the_last_four_selections_are_kept() {
-        let mut captures = captures();
-        for text in ["Um.", "Dois.", "Tres.", "Quatro.", "Cinco."] {
-            captures.copied(text);
-        }
-        assert!(captures.take("Um.").is_none());
-        for text in ["Dois.", "Tres.", "Quatro.", "Cinco."] {
-            assert!(captures.take(text).is_some(), "{text}");
-        }
+    fn a_selection_is_matched_by_the_text_it_renders_to() {
+        let selection = Selected::copied("Um **dois** tres.");
+        assert!(selection.displays(TEXT));
+        assert!(!selection.displays("Um **dois** tres."));
     }
 }
 
 mod across_threads {
     use super::*;
 
-    fn start(panics: bool) -> (Highlighter<Physical>, Receiver<Did>) {
+    pub(super) fn start(panics: bool) -> (Highlighter<Physical>, Receiver<Did>) {
         let (tell, did) = channel();
         let panel = FakePanel {
             did: tell.clone(),
@@ -571,5 +532,251 @@ mod across_threads {
         };
         highlighter.set_options(off);
         assert_eq!(highlighter.options(), off);
+    }
+}
+
+/// A surface may look at the screen for as long as it lives.
+mod nothing_is_left {
+    use super::*;
+
+    const OFF: HighlightOptions = HighlightOptions {
+        enabled: false,
+        style: HighlightStyle::Marker,
+        color: HighlightColor::Yellow,
+    };
+
+    struct Held {
+        _life: Arc<()>,
+    }
+
+    impl TextSurface<Physical> for Held {
+        fn bounds(&self, range: Range<u32>) -> Result<Rect<Physical>, SurfaceError> {
+            Line.bounds(range)
+        }
+        fn string(&self, range: Range<u32>) -> Result<String, SurfaceError> {
+            Line.string(range)
+        }
+        fn bounds_context(&self) -> Bounds<Physical> {
+            Line.bounds_context()
+        }
+        fn window(&self) -> WindowState<Physical> {
+            Line.window()
+        }
+        fn window_ref(&self) -> WindowRef {
+            Line.window_ref()
+        }
+    }
+
+    struct Setup {
+        highlighter: Highlighter<Physical>,
+        did: Receiver<Did>,
+        life: Arc<()>,
+    }
+
+    impl Setup {
+        fn new() -> Self {
+            let (highlighter, did) = across_threads::start(false);
+            Self {
+                highlighter,
+                did,
+                life: Arc::default(),
+            }
+        }
+
+        /// A selection that is found at the look `at`. What is given back hears of each look.
+        fn capture(&self, at: u32) -> Receiver<u32> {
+            let life = Arc::downgrade(&self.life);
+            let (tell, looked) = channel();
+            let mut looks = 0;
+            self.highlighter.capture(TEXT, move |_| {
+                looks += 1;
+                tell.send(looks).unwrap_or_default();
+                let _life = life.upgrade().filter(|_| looks >= at)?;
+                Some(Box::new(Held { _life }) as Box<dyn TextSurface<Physical>>)
+            });
+            looked
+        }
+
+        fn is_found(&self) {
+            self.wait("it was never found", |lives| lives > 1);
+        }
+
+        fn is_over(&self) {
+            self.wait("something still has the text", |lives| lives == 1);
+        }
+
+        fn wait(&self, or: &str, until: impl Fn(usize) -> bool) {
+            // Less than the next selections or the end of a lookup would take.
+            let limit = Instant::now() + Duration::from_secs(5);
+            while !until(Arc::strong_count(&self.life)) {
+                assert!(Instant::now() < limit, "{or}");
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        fn hears(&self, wanted: &Did) {
+            // With a word on the screen something comes all the time.
+            let limit = Instant::now() + Duration::from_secs(5);
+            while self.did.recv_timeout(FAILURE_LIMIT).unwrap() != *wanted {
+                assert!(Instant::now() < limit, "it never did {wanted:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn of_a_reading_that_ended() {
+        let s = Setup::new();
+        s.capture(1);
+        s.highlighter.reading(segment());
+        s.hears(&in_place(true));
+        s.highlighter.reading(ended());
+        s.is_over();
+    }
+
+    #[test]
+    fn of_a_reading_that_ended_before_it_began() {
+        let s = Setup::new();
+        s.capture(1);
+        s.is_found();
+        s.highlighter.reading(ended());
+        s.is_over();
+    }
+
+    #[test]
+    fn of_a_reading_of_another_text() {
+        let s = Setup::new();
+        s.capture(1);
+        s.is_found();
+        let ReadingEvent::Segment(mut other) = segment() else {
+            unreachable!()
+        };
+        other.display_text = "Outro texto.".to_owned();
+        s.highlighter.reading(ReadingEvent::Segment(other));
+        s.is_over();
+    }
+
+    #[test]
+    fn of_a_selection_before_the_last() {
+        let s = Setup::new();
+        s.capture(1);
+        s.is_found();
+        s.highlighter.capture_copy("Outro texto.");
+        s.is_over();
+    }
+
+    #[test]
+    fn of_a_reading_with_another_over_it() {
+        let s = Setup::new();
+        s.capture(1);
+        s.highlighter.reading(segment());
+        s.hears(&in_place(true));
+        s.highlighter.capture_copy("Outro texto.");
+        let ReadingEvent::Segment(mut other) = segment() else {
+            unreachable!()
+        };
+        (other.read_id, other.display_text) = (8, "Outro texto.".to_owned());
+        s.highlighter.reading(ReadingEvent::Segment(other));
+        s.is_over();
+    }
+
+    #[test]
+    fn when_it_is_found_after_the_end() {
+        let s = Setup::new();
+        let looked = s.capture(2);
+        s.highlighter.reading(segment());
+        s.hears(&in_place(false));
+        s.highlighter.reading(ended());
+        // The lookup is over at once, and drops what it tells with.
+        assert!(looked.iter().count() <= 2);
+        s.is_over();
+    }
+
+    #[test]
+    fn when_it_is_turned_off_before_the_reading_begins() {
+        let s = Setup::new();
+        s.capture(1);
+        s.is_found();
+        s.highlighter.set_options(OFF);
+        s.is_over();
+        s.highlighter.reading(segment());
+        s.hears(&in_place(false));
+    }
+
+    #[test]
+    fn when_it_is_turned_off_while_the_text_is_looked_for() {
+        let s = Setup::new();
+        let looked = s.capture(3);
+        for event in [segment(), chunk(), paused_at(50)] {
+            s.highlighter.reading(event);
+        }
+        s.hears(&in_place(false));
+        s.highlighter.set_options(OFF);
+        assert!(looked.iter().count() <= 3);
+        // The reading goes on.
+        thread::sleep(TICK * 4);
+        s.is_over();
+    }
+
+    #[test]
+    fn when_it_is_turned_off_while_the_word_is_marked() {
+        let s = Setup::new();
+        s.capture(1);
+        for event in [segment(), chunk(), paused_at(50)] {
+            s.highlighter.reading(event);
+        }
+        while !matches!(s.did.recv_timeout(FAILURE_LIMIT).unwrap(), Did::Show(_)) {}
+        s.highlighter.set_options(OFF);
+        s.hears(&Did::Hide);
+        s.hears(&in_place(false));
+        s.is_over();
+    }
+
+    #[test]
+    fn when_the_app_is_closed() {
+        let s = Setup::new();
+        s.capture(1);
+        for event in [segment(), chunk(), paused_at(50)] {
+            s.highlighter.reading(event);
+        }
+        s.hears(&in_place(true));
+        let Setup {
+            highlighter, life, ..
+        } = s;
+        drop(highlighter);
+        assert_eq!(Arc::strong_count(&life), 1);
+    }
+
+    #[test]
+    fn when_the_app_is_closed_while_the_text_is_looked_for() {
+        let s = Setup::new();
+        let looked = s.capture(3);
+        s.highlighter.reading(segment());
+        s.hears(&in_place(false));
+        let Setup {
+            highlighter, life, ..
+        } = s;
+        drop(highlighter);
+        assert!(looked.iter().count() <= 3);
+        assert_eq!(Arc::strong_count(&life), 1);
+    }
+
+    #[test]
+    fn after_the_worker_panicked() {
+        let (highlighter, did) = across_threads::start(true);
+        let s = Setup {
+            highlighter,
+            did,
+            life: Arc::default(),
+        };
+        s.capture(1);
+        for event in [segment(), chunk(), paused_at(50)] {
+            s.highlighter.reading(event);
+        }
+        s.hears(&Did::UpkeepStop);
+        s.is_over();
+        s.capture(1);
+        s.is_over();
+        thread::sleep(TICK * 4);
+        s.is_over();
     }
 }

@@ -43,10 +43,12 @@ pub type Space = audie_inplace::space::Stage;
 #[cfg(target_os = "linux")]
 mod app {
     use std::io;
+    use std::sync::Arc;
 
     use audie_inplace::{
         Capability, HighlightOptions, Highlighter, InPlaceHighlight, ReadingEvent, TextSurface,
     };
+    use audie_platform::picture::Picture;
 
     use super::Space;
     use crate::panel::panel;
@@ -104,11 +106,16 @@ mod app {
             });
         }
 
+        /// What finds text in a picture here does not say where its words are, so nothing marks them.
+        pub fn capture_picture(&self, text: &str, _: Arc<Picture>) {
+            self.highlighter.capture_copy(text);
+        }
+
         pub fn reading(&self, event: ReadingEvent) {
             self.highlighter.reading(event);
         }
 
-        /// Takes effect at the next segment.
+        /// Takes effect at the next segment. Turning the highlight off does at once.
         pub fn set_options(&self, options: HighlightOptions) {
             self.highlighter.set_options(options);
         }

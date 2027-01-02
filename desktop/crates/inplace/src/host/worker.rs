@@ -1,14 +1,14 @@
 //! The thread that follows a reading.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use audie_timeline::ReadingSegment;
 
 use super::captures::Selection;
-use super::{InPlaceHighlight, ReadingEvent, Shared, Upkeep};
+use super::{HighlightOptions, InPlaceHighlight, ReadingEvent, Upkeep, lock};
 use crate::controller::{Controller, Drawing, Look, Platform, Source};
 use crate::layout::layout;
 use crate::panel::{Panel, PanelFrame, Shown};
@@ -22,15 +22,21 @@ pub(super) const TICK: Duration = Duration::from_millis(30);
 /// milliseconds, and the segment arrives with the first audio, well after it.
 const ANCHOR_WAIT: Duration = Duration::from_millis(500);
 
-pub(super) enum Message {
+pub(super) enum Message<S: Space> {
+    /// It comes before its segment, in the same queue, so what is kept is never of a reading that is
+    /// over.
+    Selected(Selection<S>),
     Reading(ReadingEvent),
+    TurnOff,
     Wake,
     Stop,
 }
 
-/// The controller's platform: the selections, the panel and the app.
+/// The controller's platform: the selection, the panel and the app.
 struct Stage<S: Space, P, F> {
-    shared: Arc<Shared<S>>,
+    options: Arc<Mutex<HighlightOptions>>,
+    /// The one whose segment did not begin yet.
+    selection: Option<Selection<S>>,
     panel: Shown<S, P>,
     on_change: F,
     /// The read the app was last told is highlighted in place.
@@ -46,7 +52,7 @@ impl<S: Space, P, F> Stage<S, P, F> {
         match selection.look() {
             Some(true) => {
                 tracing::debug!("in-place highlight: the text was found late");
-                self.shared.captures().put_back(selection);
+                self.selection = Some(selection);
                 Some(segment)
             }
             Some(false) => {
@@ -55,6 +61,12 @@ impl<S: Space, P, F> Stage<S, P, F> {
             }
             None => None,
         }
+    }
+
+    /// Nothing looks for a text anymore, nor at where one was found.
+    fn forget(&mut self) {
+        self.selection = None;
+        self.late = None;
     }
 }
 
@@ -67,9 +79,8 @@ where
     type Space = S;
 
     fn open(&mut self, segment: &ReadingSegment) -> Source<S> {
-        // Out of the lock before the wait: a new selection may come meanwhile.
-        let selection = self.shared.captures().take(&segment.display_text);
-        let Some(selection) = selection else {
+        let selection = self.selection.take();
+        let Some(selection) = selection.filter(|it| it.displays(&segment.display_text)) else {
             return Source::Missing;
         };
         let settled = selection.settle(ANCHOR_WAIT);
@@ -78,7 +89,7 @@ where
     }
 
     fn look(&self) -> Look {
-        let options = *self.shared.options();
+        let options = *lock(&self.options);
         Look {
             enabled: options.enabled,
             style: options.style,
@@ -125,7 +136,7 @@ where
     F: FnMut(InPlaceHighlight),
 {
     pub(super) fn new(
-        shared: Arc<Shared<S>>,
+        options: Arc<Mutex<HighlightOptions>>,
         panel: P,
         upkeep: U,
         on_change: F,
@@ -133,7 +144,8 @@ where
     ) -> Self {
         Self {
             controller: Controller::new(Stage {
-                shared,
+                options,
+                selection: None,
                 panel: Shown::new(panel),
                 on_change,
                 in_place: None,
@@ -147,21 +159,26 @@ where
 
     /// Follows readings until told to stop. A panic in the backend ends the
     /// highlight, never the app, and never leaves the panel on screen.
-    pub(super) fn run(mut self, messages: &Receiver<Message>) {
+    pub(super) fn run(mut self, messages: &Receiver<Message<S>>) {
         if catch_unwind(AssertUnwindSafe(|| self.follow(messages))).is_err() {
             tracing::error!("in-place highlight: the worker panicked, no highlight until restart");
         }
         self.finish();
     }
 
-    fn follow(&mut self, messages: &Receiver<Message>) {
+    fn follow(&mut self, messages: &Receiver<Message<S>>) {
         loop {
             let message = match self.wait(Instant::now()) {
                 Some(wait) => messages.recv_timeout(wait),
                 None => messages.recv().map_err(RecvTimeoutError::from),
             };
             match message {
+                Ok(Message::Selected(selection)) => {
+                    self.selected(selection);
+                    continue;
+                }
                 Ok(Message::Reading(event)) => self.reading(event, Instant::now()),
+                Ok(Message::TurnOff) => self.turn_off(),
                 Ok(Message::Wake) | Err(RecvTimeoutError::Timeout) => {}
                 Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -180,15 +197,29 @@ where
         until.map(|until| until.saturating_duration_since(now))
     }
 
+    pub(super) fn selected(&mut self, selection: Selection<S>) {
+        self.controller.platform_mut().selection = Some(selection);
+    }
+
+    pub(super) fn turn_off(&mut self) {
+        self.controller.platform_mut().forget();
+        self.controller.turn_off();
+    }
+
+    fn segment(&mut self, segment: &ReadingSegment) {
+        self.controller.platform_mut().late = None;
+        self.controller.on_segment(segment);
+        // With the highlight off it was not even asked for.
+        self.controller.platform_mut().selection = None;
+    }
+
     pub(super) fn reading(&mut self, event: ReadingEvent, now: Instant) {
-        if matches!(event, ReadingEvent::Segment(_) | ReadingEvent::Ended(_)) {
-            self.controller.platform_mut().late = None;
-        }
         match event {
-            ReadingEvent::Segment(segment) => self.controller.on_segment(&segment),
+            ReadingEvent::Segment(segment) => self.segment(&segment),
             ReadingEvent::Chunk(chunk) => self.controller.on_chunk(chunk),
             ReadingEvent::Progress(progress) => self.controller.on_progress(&progress, now),
             ReadingEvent::Ended(ended) => {
+                self.controller.platform_mut().forget();
                 self.controller.on_ended(&ended);
                 self.upkeep.reading_ended();
             }
@@ -201,7 +232,7 @@ where
             self.idle_until = self.upkeep.idle(now);
         } else if now >= self.next_tick {
             if let Some(segment) = self.controller.platform_mut().found_late() {
-                self.controller.on_segment(&segment);
+                self.segment(&segment);
             }
             self.controller.tick(now);
             self.next_tick = now + TICK;

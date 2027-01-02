@@ -1,11 +1,12 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use audie_audio::{
     AudioError, Device, DeviceId, OpenOutput, OutputStream, Outputs, Player, Render,
 };
 use audie_contract::{Activity, AppError, AppStatus, Trigger};
+use audie_platform::picture::Picture;
 use audie_platform::{PlatformError, ScreenReader, Selection, SelectionReader};
 use audie_session::RunId;
 use audie_speech::{
@@ -71,10 +72,9 @@ impl OutputStream for FakeStream {}
 struct FakeSelection(Result<&'static str, PlatformError>);
 impl SelectionReader for FakeSelection {
     fn read(&mut self) -> Result<Selection, PlatformError> {
-        self.0.clone().map(|text| Selection {
-            text: UserText::new(text),
-            process: None,
-        })
+        self.0
+            .clone()
+            .map(|text| Selection::new(UserText::new(text), None))
     }
 }
 
@@ -85,7 +85,7 @@ impl ScreenReader for FakeScreen {
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         let Some(text) = self.0 else {
             while !is_cancelled() {
                 std::thread::sleep(Duration::from_millis(1));
@@ -93,7 +93,14 @@ impl ScreenReader for FakeScreen {
             return Ok(None);
         };
         on_chosen();
-        Ok(Some(UserText::new(text)))
+        let mut selection = Selection::new(UserText::new(text), None);
+        selection.picture = Some(Arc::new(Picture {
+            width: 1,
+            height: 1,
+            pixels: vec![255; 4],
+            words: Vec::new(),
+        }));
+        Ok(Some(selection))
     }
 }
 
@@ -225,6 +232,7 @@ enum Seen {
 struct FakeHighlighter {
     seen: Arc<Mutex<Vec<Seen>>>,
     display: String,
+    picture: Arc<Mutex<Weak<Picture>>>,
 }
 impl FakeHighlighter {
     fn push(&self, seen: Seen) {
@@ -232,7 +240,10 @@ impl FakeHighlighter {
     }
 }
 impl Highlighter for FakeHighlighter {
-    fn begin(&mut self, _: RunId, _: &Selection, display: &UserText) {
+    fn begin(&mut self, _: RunId, selection: &Selection, display: &UserText) {
+        if let Some(picture) = &selection.picture {
+            *self.picture.lock().expect("no panic") = Arc::downgrade(picture);
+        }
         display.expose().clone_into(&mut self.display);
         self.push(Seen::Begin(self.display.clone()));
     }
@@ -243,9 +254,9 @@ impl Highlighter for FakeHighlighter {
         };
         let units: Vec<u16> = self.display.encode_utf16().collect();
         let word = &units[word.start as usize..word.end as usize];
-        self.push(Seen::Word(
-            String::from_utf16(word).expect("whole characters"),
-        ));
+        let word = String::from_utf16(word).expect("whole characters");
+        assert_ne!(word, "pânico", "it fails, as the test asked");
+        self.push(Seen::Word(word));
     }
     fn chunk(&mut self, timeline: &ChunkTimeline) {
         self.push(Seen::Timed(timeline.clone()));
@@ -275,6 +286,7 @@ struct App {
     statuses: Receiver<AppStatus>,
     spoken: Receiver<(String, String)>,
     seen: Arc<Mutex<Vec<Seen>>>,
+    picture: Arc<Mutex<Weak<Picture>>>,
     read: Receiver<ReadText>,
     taped: Receiver<(Vec<f32>, HistoryTimeline)>,
     previewer: super::Previewer,
@@ -331,6 +343,7 @@ impl App {
         let (hand_over, previewer) = channel();
         let highlighter = FakeHighlighter::default();
         let seen = Arc::clone(&highlighter.seen);
+        let picture = Arc::clone(&highlighter.picture);
         let coordinator = Coordinator::start(
             Box::new(move |status| drop(publish.send(status.clone()))),
             move |reporter| {
@@ -364,6 +377,7 @@ impl App {
             statuses,
             spoken,
             seen,
+            picture,
             read,
             taped,
             previewer: previewer.recv().expect("it was sent"),
@@ -507,6 +521,24 @@ fn a_picture_with_no_words_has_a_notice_of_its_own() {
     app.wait(|status| status.activity == Activity::Choosing);
     let notice = app.wait(is_idle).notice.expect("the person is told");
     assert_eq!(notice.error, Some(AppError::new("no_text_in_picture")));
+}
+
+#[test]
+fn a_picture_is_let_go_when_the_highlight_has_what_it_wants_of_it() {
+    let app = App::new(Ok("Uma frase bem comprida, com muitas palavras."), None);
+    app.handle.trigger(Trigger::ReadScreen);
+    let seen = app.wait_seen(&Seen::Word("Uma".to_owned()));
+    assert!(!seen.contains(&Seen::End));
+    assert!(app.picture.lock().expect("no panic").upgrade().is_none());
+}
+
+#[test]
+fn a_highlight_that_panics_is_told_that_the_reading_is_over() {
+    let app = App::new(Ok("Uma frase em pânico agora."), None);
+    app.handle.trigger(Trigger::Read);
+    app.wait(is_reading);
+    app.wait(is_idle);
+    app.wait_seen(&Seen::End);
 }
 
 #[test]

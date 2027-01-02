@@ -41,7 +41,7 @@ pub(crate) fn read(host: &impl Host) -> Result<Selection, PlatformError> {
         (_, Ok(_) | Err(Silence::Refused)) => return Err(PlatformError::NothingSelected),
     };
     let process = field.ok().and_then(|field| focus::process(host, &field));
-    Ok(Selection { text, process })
+    Ok(Selection::new(text, process))
 }
 
 /// Whether the primary selection is the text the field says is selected. Browsers lose spaces and

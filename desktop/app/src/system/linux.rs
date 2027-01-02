@@ -11,12 +11,11 @@ use audie_inplace::{HighlightOptions, InPlaceHighlight};
 pub(crate) use audie_inplace_linux::{Highlight as Marks, capability};
 use audie_overlay::{BarWindow, PointerEvent};
 use audie_platform::{
-    Permission, Permissions, PlatformError, ScreenReader, SelectionReader, TextInserter,
+    Permission, Permissions, PlatformError, ScreenReader, Selection, SelectionReader, TextInserter,
 };
 use audie_platform_linux::{
     Consent, ConsentStore, FindLines, LinuxBar, LinuxPlatform, LinuxScreenReader,
 };
-use audie_user_text::UserText;
 use tauri::{AppHandle, Manager as _};
 
 use crate::models::Models;
@@ -45,7 +44,7 @@ impl ScreenReader for AskedReader {
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         if let Some(refusal) = audie_platform_linux::screen_refusal(&self.app.config().identifier) {
             windows::open_settings(&self.app);
             return Err(refusal);

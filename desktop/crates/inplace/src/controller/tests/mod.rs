@@ -1,6 +1,7 @@
 //! The controller over a fake app and a clock moved by hand.
 
 mod fallback;
+mod long_pause;
 mod moving;
 mod warming;
 mod word;
@@ -57,6 +58,10 @@ struct GridState {
     warming: bool,
     /// How many times the app was asked for its bounds.
     bounds_asked: u32,
+    /// It looks at the screen, and can rest.
+    looks: bool,
+    /// The times it was told to rest (`true`) or to look again.
+    rests: Vec<bool>,
 }
 
 impl Grid {
@@ -151,6 +156,18 @@ impl TextSurface<Stage> for Grid {
 
     fn warming(&self) -> bool {
         self.state.lock().unwrap().warming
+    }
+
+    fn rest(&self) -> bool {
+        let mut s = self.state.lock().unwrap();
+        if s.looks {
+            s.rests.push(true);
+        }
+        s.looks
+    }
+
+    fn wake(&self) {
+        self.state.lock().unwrap().rests.push(false);
     }
 }
 

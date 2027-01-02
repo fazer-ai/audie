@@ -3,6 +3,9 @@
 //! A picture breaks a sentence wherever its column ends. Read as they come, the lines would have a
 //! pause in the middle of the sentences, and none between a title and what follows it.
 
+use std::fmt;
+use std::ops::Range;
+
 use audie_user_text::UserText;
 
 use crate::table::{Table, tables};
@@ -16,6 +19,37 @@ pub struct Line {
     pub top: f64,
     pub width: f64,
     pub height: f64,
+    /// Where its words are, in order. One that is not sure is left out.
+    pub words: Vec<Word>,
+}
+
+/// A word of a text, and where it is in the picture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    /// In bytes of the text of a [`Line`], and in UTF-16 units of the whole text in a [`Picture`].
+    pub range: Range<usize>,
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// The part of the screen a text was read from, to mark its words where they are. It is only in
+/// memory, for as long as the reading.
+#[derive(Clone, PartialEq)]
+pub struct Picture {
+    pub width: usize,
+    pub height: usize,
+    /// Red, green, blue and alpha, a byte each, from the top left.
+    pub pixels: Vec<u8>,
+    pub words: Vec<Word>,
+}
+
+/// What is on the screen of a person never shows in a log.
+impl fmt::Debug for Picture {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Picture({} x {})", self.width, self.height)
+    }
 }
 
 impl Line {
@@ -45,16 +79,89 @@ enum Join {
     Paragraph,
 }
 
+/// A text as it is written, with the words whose place is known.
+#[derive(Default)]
+pub(crate) struct Written {
+    pub text: String,
+    /// In bytes of `text`.
+    pub words: Vec<Word>,
+}
+
+impl Written {
+    pub(crate) fn push(&mut self, other: Self) {
+        let start = self.text.len();
+        self.text.push_str(&other.text);
+        self.words.extend(other.words.into_iter().map(|word| Word {
+            range: word.range.start + start..word.range.end + start,
+            ..word
+        }));
+    }
+
+    /// The part of a line in `range`.
+    fn of(line: &Line, range: &Range<usize>) -> Self {
+        Self {
+            text: line.text.expose()[range.clone()].to_owned(),
+            words: within(&line.words, range),
+        }
+    }
+
+    /// In one line, with one space between its words.
+    pub(crate) fn in_one_line(&self) -> Self {
+        let mut line = Self::default();
+        for word in self.text.split_whitespace() {
+            if !line.text.is_empty() {
+                line.text.push(' ');
+            }
+            let start = word.as_ptr() as usize - self.text.as_ptr() as usize;
+            line.push(Self {
+                text: word.to_owned(),
+                words: within(&self.words, &(start..start + word.len())),
+            });
+        }
+        line
+    }
+}
+
+/// The words that are whole in `range`, counted from its start.
+fn within(words: &[Word], range: &Range<usize>) -> Vec<Word> {
+    words
+        .iter()
+        .filter(|word| range.start <= word.range.start && word.range.end <= range.end)
+        .map(|word| Word {
+            range: word.range.start - range.start..word.range.end - range.start,
+            ..word.clone()
+        })
+        .collect()
+}
+
 /// The text of `lines`, which come in reading order. A table has a line for each row, and a tab
 /// between the cells.
 #[must_use]
 pub fn text_of(lines: &[Line]) -> UserText {
-    text_of_page(lines, &tables(lines))
+    UserText::new(text_of_page(lines, &tables(lines)).text)
+}
+
+/// The same text, and where its words are in it, in UTF-16 units. A word that the end of a line cut
+/// in two is in two places, and is left out.
+#[must_use]
+pub fn words_of(lines: &[Line]) -> (UserText, Vec<Word>) {
+    let Written { text, mut words } = text_of_page(lines, &tables(lines));
+    let (mut bytes, mut units) = (0, 0);
+    let mut unit_at = |byte: usize| {
+        // The words come in the order of the text.
+        units += text[bytes..byte].encode_utf16().count();
+        bytes = byte;
+        units
+    };
+    for word in &mut words {
+        word.range = unit_at(word.range.start)..unit_at(word.range.end);
+    }
+    (UserText::new(text), words)
 }
 
 /// Each of `tables` goes where the first of its lines is.
-pub(crate) fn text_of_page(lines: &[Line], tables: &[Table]) -> UserText {
-    let mut text = String::new();
+pub(crate) fn text_of_page(lines: &[Line], tables: &[Table]) -> Written {
+    let mut page = Written::default();
     let mut before: Option<&Line> = None;
     let mut is_cell = false;
     for (at, line) in lines.iter().enumerate() {
@@ -63,47 +170,54 @@ pub(crate) fn text_of_page(lines: &[Line], tables: &[Table]) -> UserText {
             .find(|table| table.lines.binary_search(&at).is_ok())
         {
             if table.lines.first() == Some(&at) {
-                if !text.is_empty() {
-                    text.push_str("\n\n");
+                if !page.text.is_empty() {
+                    page.text.push_str("\n\n");
                 }
-                text.push_str(&table.text);
+                page.push(table.written(lines));
             }
             before = None;
             continue;
         }
-        let (written, is_item) = item(line.text.expose().trim());
+        let whole = line.text.expose();
+        let (written, is_item) = item(whole.trim());
         if written.is_empty() {
             continue;
         }
+        let start = written.as_ptr() as usize - whole.as_ptr() as usize;
+        let mut words = Written::of(line, &(start..start + written.len()));
         if let Some(before) = before {
             let is_next_row = is_cell && line.left < before.left && !is_beside(before, line);
             is_cell = is_beside(before, line) && !is_near(before, line);
             let join = if is_next_row {
                 Join::Paragraph
             } else {
-                join(before, line, &text, written, is_item)
+                join(before, line, &page.text, written, is_item)
             };
             match join {
-                Join::Word => {
-                    text.pop();
+                Join::Word | Join::Hyphen => {
+                    let end = page.text.len();
+                    page.words.retain(|word| word.range.end < end);
+                    words.words.retain(|word| word.range.start > 0);
+                    if matches!(join, Join::Word) {
+                        page.text.pop();
+                    }
                 }
-                Join::Hyphen => {}
-                Join::Space => text.push(' '),
-                Join::Line => text.push('\n'),
-                Join::Paragraph => text.push_str("\n\n"),
+                Join::Space => page.text.push(' '),
+                Join::Line => page.text.push('\n'),
+                Join::Paragraph => page.text.push_str("\n\n"),
             }
         }
         // After a table.
-        if before.is_none() && !text.is_empty() {
-            text.push_str("\n\n");
+        if before.is_none() && !page.text.is_empty() {
+            page.text.push_str("\n\n");
         }
         if is_item && !starts_with_number(written) {
-            text.push_str("- ");
+            page.text.push_str("- ");
         }
-        text.push_str(written);
+        page.push(words);
         before = Some(line);
     }
-    UserText::new(text)
+    page
 }
 
 /// Without the mark of a list, which is a drawing in the picture and has no sound. A number stays.
@@ -221,6 +335,7 @@ mod tests {
                 top,
                 width,
                 height,
+                words: Vec::new(),
             })
             .collect();
         text_of(&lines).into_exposed()
@@ -354,5 +469,101 @@ mod tests {
     fn a_picture_with_nothing_written_has_no_text() {
         assert_eq!(read(&[]), "");
         assert_eq!(read(&[(0.0, 0.0, 9.0, 9.0, "•")]), "");
+    }
+
+    /// A line whose words are as wide as their letters, ten to each.
+    fn line(left: f64, top: f64, text: &str) -> Line {
+        let words = text.split_whitespace().map(|word| {
+            let start = word.as_ptr() as usize - text.as_ptr() as usize;
+            let before = text[..start].chars().count() as f64;
+            Word {
+                range: start..start + word.len(),
+                left: left + before * 10.0,
+                top,
+                width: word.chars().count() as f64 * 10.0,
+                height: 20.0,
+            }
+        });
+        Line {
+            text: UserText::new(text),
+            left,
+            top,
+            width: text.chars().count() as f64 * 10.0,
+            height: 20.0,
+            words: words.collect(),
+        }
+    }
+
+    /// Each word with a place, as the text has it, and the place.
+    fn places(lines: &[Line]) -> Vec<(String, f64, f64)> {
+        let (text, words) = words_of(lines);
+        assert_eq!(text, text_of(lines));
+        let units: Vec<u16> = text.expose().encode_utf16().collect();
+        words
+            .iter()
+            .map(|word| {
+                let word_text = String::from_utf16(&units[word.range.clone()]);
+                (word_text.expect("whole letters"), word.left, word.top)
+            })
+            .collect()
+    }
+
+    fn place(text: &str, left: f64, top: f64) -> (String, f64, f64) {
+        (text.to_owned(), left, top)
+    }
+
+    #[test]
+    fn each_word_keeps_its_place_in_the_text() {
+        let found = places(&[line(0.0, 0.0, "• Ação 😀 boa"), line(0.0, 25.0, "sem fim")]);
+        assert_eq!(
+            found,
+            [
+                place("Ação", 20.0, 0.0),
+                place("😀", 70.0, 0.0),
+                place("boa", 90.0, 0.0),
+                place("sem", 0.0, 25.0),
+                place("fim", 40.0, 25.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_word_in_two_lines_has_no_place() {
+        let joined = places(&[line(0.0, 0.0, "foi che-"), line(0.0, 25.0, "gando hoje")]);
+        assert_eq!(joined, [place("foi", 0.0, 0.0), place("hoje", 60.0, 25.0)]);
+        let hyphen = places(&[line(0.0, 0.0, "Ele disse-"), line(0.0, 25.0, "me que")]);
+        assert_eq!(hyphen, [place("Ele", 0.0, 0.0), place("que", 30.0, 25.0)]);
+    }
+
+    #[test]
+    fn the_words_of_a_table_keep_their_places_row_by_row() {
+        // One column after the other, as they are often found.
+        let found = places(&[
+            line(0.0, 0.0, "Mesa"),
+            line(0.0, 60.0, "Cadeira"),
+            line(300.0, 0.0, "4 lugares"),
+            line(300.0, 60.0, "Madeira"),
+        ]);
+        assert_eq!(
+            found,
+            [
+                place("Mesa", 0.0, 0.0),
+                place("4", 300.0, 0.0),
+                place("lugares", 320.0, 0.0),
+                place("Cadeira", 0.0, 60.0),
+                place("Madeira", 300.0, 60.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_picture_does_not_show_in_a_log() {
+        let picture = Picture {
+            width: 2,
+            height: 1,
+            pixels: vec![7; 8],
+            words: Vec::new(),
+        };
+        assert_eq!(format!("{picture:?}"), "Picture(2 x 1)");
     }
 }

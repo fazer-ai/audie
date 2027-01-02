@@ -23,7 +23,8 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLOR_HIGHLIGHT, CreateCompatibleDC, CreateDIBSection,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetSysColor, HBITMAP, HDC, HGDIOBJ, SelectObject,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetSysColor, HBITMAP, HDC, HGDIOBJ,
+    SelectObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     FE_FONTSMOOTHINGCLEARTYPE, SPI_GETFONTSMOOTHING, SPI_GETFONTSMOOTHINGTYPE,
@@ -104,7 +105,10 @@ impl Canvas {
 
     #[cfg(test)]
     pub(crate) fn pixels(&self) -> Vec<[u8; 4]> {
-        self.bitmap.as_ref().map(Bitmap::pixels).unwrap_or_default()
+        let bitmap = self.bitmap.as_ref();
+        bitmap
+            .map(|bitmap| bitmap.pixels().to_vec())
+            .unwrap_or_default()
     }
 
     fn draw(&self, frame: &PanelFrame<Physical>, origin: (f64, f64), gdi_text: bool) -> Result<()> {
@@ -241,18 +245,17 @@ fn parameter(which: SYSTEM_PARAMETERS_INFO_ACTION) -> Option<u32> {
 }
 
 /// A bitmap of 32 bits in a device of its own.
-struct Bitmap {
+pub(super) struct Bitmap {
     device: HDC,
     bitmap: HBITMAP,
     /// What the device had when it was made, to be put back before it goes.
     before: HGDIOBJ,
     size: (i32, i32),
-    #[cfg(test)]
     bits: *const [u8; 4],
 }
 
 impl Bitmap {
-    fn new(width: i32, height: i32) -> Result<Self> {
+    pub(super) fn new(width: i32, height: i32) -> Result<Self> {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: u32::try_from(size_of::<BITMAPINFOHEADER>()).unwrap_or(0),
@@ -287,7 +290,6 @@ impl Bitmap {
             bitmap,
             before,
             size: (width, height),
-            #[cfg(test)]
             bits: bits.cast(),
         };
         if device.is_invalid() || before.is_invalid() {
@@ -297,11 +299,17 @@ impl Bitmap {
     }
 
     /// Blue, green, red and alpha, from the top left.
-    #[cfg(test)]
-    fn pixels(&self) -> Vec<[u8; 4]> {
-        let count = usize::try_from(self.size.0 * self.size.1).unwrap();
+    pub(super) fn pixels(&self) -> &[[u8; 4]] {
+        // It fails only when a drawing before it did, which was already told.
+        // SAFETY: it takes nothing. GDI may still be drawing.
+        let _done = unsafe { GdiFlush() };
+        let count = self.size.0 as usize * self.size.1 as usize;
         // SAFETY: the bitmap holds this many pixels and is alive, with nothing drawing on it.
-        unsafe { std::slice::from_raw_parts(self.bits, count) }.to_vec()
+        unsafe { std::slice::from_raw_parts(self.bits, count) }
+    }
+
+    pub(super) fn device(&self) -> HDC {
+        self.device
     }
 }
 

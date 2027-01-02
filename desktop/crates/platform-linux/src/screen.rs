@@ -12,8 +12,7 @@ mod tests;
 
 use audie_platform::area::Area;
 use audie_platform::picture::{self, Line};
-use audie_platform::{PlatformError, ScreenReader};
-use audie_user_text::UserText;
+use audie_platform::{PlatformError, ScreenReader, Selection};
 
 pub use shot::Picture;
 
@@ -48,7 +47,7 @@ impl<S: Screen + Send> ScreenReader for Reader<S> {
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         let Some(whole) = self.screen.picture(is_cancelled)? else {
             return Ok(None);
         };
@@ -67,6 +66,6 @@ impl<S: Screen + Send> ScreenReader for Reader<S> {
         if text.is_blank() {
             return Err(PlatformError::NoText);
         }
-        Ok(Some(text))
+        Ok(Some(Selection::new(text, None)))
     }
 }

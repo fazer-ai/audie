@@ -2,9 +2,11 @@
 
 mod apps;
 mod ax;
+mod film;
 mod font;
 mod layers;
 mod painter;
+mod screen;
 mod typefaces;
 mod windows;
 mod word_image;
@@ -17,6 +19,7 @@ pub(crate) use apps::trusted;
 #[cfg(test)]
 pub(crate) use layers::layers;
 pub(crate) use painter::Painter;
+pub(crate) use screen::{MacScreens, can_look};
 pub(crate) use windows::appearance;
 #[cfg(test)]
 pub(crate) use word_image::{canvas, draw as draw_word};

@@ -22,7 +22,7 @@ fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, 
 | --- | --- |
 | `timeline` | which part of the text is spoken when: spans, offset maps, UTF-16 conversion |
 | `text` | text to speech-ready text: Markdown, numbers and abbreviations in pt-BR, language, pronunciation rules, chunks |
-| `inplace` | the word highlight without any system call: controller, geometry, palette, the traits each system implements |
+| `inplace` | the word highlight without any system call: controller, geometry, palette, the traits each system implements. Also where the picture of a text that was read is on the screen, which it looks at again all the time: what changed has no mark |
 | `dictation` | what happens to audio and text in dictation: voice detection smoothing, long recordings and files cut at pauses, clean-up |
 | `assistant` | the AI service of the person, over the API of OpenAI: the prompts, the request and the check of what came back |
 | `feedback` | the problems and suggestions people send, and the addresses for the waitlist, kept on the disk until they arrive. Also the codes of the last errors |
@@ -48,7 +48,7 @@ fazer.ai audie listens (dictation) and speaks (reading aloud the selected text, 
 | `overlay-macos` | the window of the bar on macOS |
 | `overlay-access` | the buttons of the bar for a screen reader, which sees one picture otherwise. AccessKit says them to each system, from the window of the bar |
 | `guide` | the small window beside the settings of macOS that says the next step of a permission. What it decides is neutral |
-| `platform` | what the app asks of the system: the selection, the text in an image on the screen, typing text, permissions |
+| `platform` | what the app asks of the system: the selection, the text in an image on the screen, with the picture and the place of each word, in memory only, typing text, permissions |
 | `session` | the state machine of the shortcuts: hold or toggle, dictating, transcribing, reading, cancel |
 
 A crate that talks to the system lives apart, behind the traits above, and is the only place where `unsafe` is allowed.

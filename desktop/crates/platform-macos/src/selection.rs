@@ -26,7 +26,7 @@ pub(crate) fn read(host: &impl Host, clipboard: &Clipboard) -> Result<Selection,
     for delay in RETRIES {
         host.sleep(delay);
         match focus::selection(host) {
-            Selected::Text { text, process } => return Ok(Selection { text, process }),
+            Selected::Text { text, process } => return Ok(Selection::new(text, process)),
             Selected::Protected => return Err(PlatformError::Protected),
             Selected::Silent(reason) => silence = reason,
         }
@@ -37,10 +37,7 @@ pub(crate) fn read(host: &impl Host, clipboard: &Clipboard) -> Result<Selection,
     // "Nothing selected" is not trusted either: editors that draw their own text say it always.
     let target = target.ok_or(PlatformError::NothingSelected)?;
     match clipboard.copy_from(host, &target)? {
-        Some(text) => Ok(Selection {
-            text,
-            process: Some(target.process),
-        }),
+        Some(text) => Ok(Selection::new(text, Some(target.process))),
         None if silence == Silence::TimedOut => Err(PlatformError::TimedOut),
         None => Err(PlatformError::NothingSelected),
     }

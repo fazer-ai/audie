@@ -5,7 +5,7 @@ use audie_inplace::{SurfaceError, TextSurface};
 
 use super::fake::{APP, Fake, LETTER, LINE, WINDOW};
 use crate::face::Face;
-use crate::host::{PassageFont, Source};
+use crate::host::{LastSource, PassageFont, Shown, Source, Window, in_sight};
 use crate::locate::locate;
 use crate::surface::Surface;
 
@@ -169,6 +169,15 @@ fn a_panel_that_was_refused_gives_the_text_back() {
     assert!(!surface.window().onscreen);
 }
 
+/// The window under a picture is looked up many times in a second.
+#[test]
+fn a_panel_that_was_refused_stays_so_while_the_window_is_the_same() {
+    let last = LastSource::default();
+    last.of(WINDOW).refuse();
+    assert!(last.of(WINDOW).refused());
+    assert!(!last.of(Window(WINDOW.0 + 1)).refused());
+}
+
 #[test]
 fn what_shows_of_the_element_is_cut_by_its_window() {
     let fake = Fake::new("um");
@@ -190,4 +199,30 @@ fn a_word_that_was_not_there_is_looked_for_after_a_refresh() {
     assert_eq!(surface.bounds(3..7), Err(SurfaceError::Failed));
     surface.bounds_context();
     assert!(surface.bounds(3..7).is_ok());
+}
+
+#[test]
+fn a_window_of_this_app_is_only_where_no_other_app_is_over_it() {
+    let window = |is_ours, is_opaque, frame| Shown {
+        frame,
+        is_ours,
+        is_opaque,
+    };
+    let ours = window(true, true, Rect::new(0.0, 0.0, 100.0, 100.0));
+    let browser = window(false, true, Rect::new(-10.0, -10.0, 200.0, 200.0));
+    assert_eq!(in_sight(&[ours, browser]), [ours.frame]);
+    assert_eq!(in_sight(&[browser, ours]), []);
+    let clear = window(false, false, browser.frame);
+    assert_eq!(in_sight(&[clear, ours]), [ours.frame]);
+
+    // What is left of it is all of it but what is under the other two.
+    let corner = window(false, true, Rect::new(60.0, 60.0, 80.0, 80.0));
+    let hole = window(false, true, Rect::new(20.0, 20.0, 10.0, 10.0));
+    let left = in_sight(&[corner, hole, ours]);
+    for (x, y) in (0..100).flat_map(|x| (0..100).map(move |y| (x, y))) {
+        let point = Rect::new(f64::from(x), f64::from(y), 1.0, 1.0);
+        let is_over = corner.frame.intersects(&point) || hole.frame.intersects(&point);
+        let times = left.iter().filter(|part| part.intersects(&point)).count();
+        assert_eq!(times, usize::from(!is_over), "{x}, {y}");
+    }
 }

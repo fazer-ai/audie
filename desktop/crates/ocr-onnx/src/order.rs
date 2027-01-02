@@ -112,6 +112,7 @@ mod tests {
             top,
             width,
             height: 20.0,
+            words: Vec::new(),
         });
         let ordered = in_order(lines.collect());
         ordered

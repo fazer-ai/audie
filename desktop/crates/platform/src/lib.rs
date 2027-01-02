@@ -1,7 +1,10 @@
 //! What the app asks of the system, with no system in it. `platform-macos`, `platform-windows` and
 //! `platform-linux` implement it. The word highlight has traits of its own, in `inplace`.
 
+use std::sync::Arc;
+
 use audie_user_text::UserText;
+use picture::Picture;
 
 pub mod area;
 pub mod picture;
@@ -13,23 +16,36 @@ pub trait SelectionReader: Send {
     fn read(&mut self) -> Result<Selection, PlatformError>;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Selection {
     pub text: UserText,
     /// The process it came from, when the system says it.
     pub process: Option<u32>,
+    /// The part of the screen it was read from, when it was.
+    pub picture: Option<Arc<Picture>>,
+}
+
+impl Selection {
+    #[must_use]
+    pub const fn new(text: UserText, process: Option<u32>) -> Self {
+        Self {
+            text,
+            process,
+            picture: None,
+        }
+    }
 }
 
 /// Reads what is written in a part of the screen.
 pub trait ScreenReader: Send {
     /// The person chooses the part, for as long as it takes. `None` when they give up, which is also
     /// what comes soon after `is_cancelled` says yes. `on_chosen` is called before the text is
-    /// looked for. The picture is gone when this returns, and nothing else sees it.
+    /// looked for. The picture stays only in what this answers, and nothing else sees it.
     fn read(
         &mut self,
         is_cancelled: &dyn Fn() -> bool,
         on_chosen: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError>;
+    ) -> Result<Option<Selection>, PlatformError>;
 }
 
 /// For a system where this does not work yet.
@@ -40,7 +56,7 @@ impl ScreenReader for NoScreenReader {
         &mut self,
         _: &dyn Fn() -> bool,
         _: &dyn Fn(),
-    ) -> Result<Option<UserText>, PlatformError> {
+    ) -> Result<Option<Selection>, PlatformError> {
         Err(PlatformError::Unsupported)
     }
 }
