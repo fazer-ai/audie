@@ -28,7 +28,7 @@ use objc2_screen_capture_kit::{
 };
 
 use super::Mac;
-use super::film::Film;
+use super::film::{Film, Stills};
 use super::windows::{displays, front_window, rect};
 use crate::host::{WindowNumber, Windows as _};
 
@@ -45,6 +45,8 @@ pub(crate) struct MacScreens {
     /// What can be seen on the screens, asked again only when something is missing in it.
     shareable: Mutex<Option<Shareable>>,
     film: Mutex<Option<Filmed>>,
+    /// Under the scrolls so far, and where the window in front is.
+    stills: Mutex<Stills<(u32, Option<Rect<AxPoints>>)>>,
 }
 
 /// The film of a part of a display, which is looked at all the time.
@@ -108,7 +110,13 @@ impl Screens<AxPoints> for MacScreens {
                 }
             })?,
         });
-        filmed.film.as_ref()?.now(PATIENCE)
+        let film = filmed.film.as_ref()?;
+        film.now(PATIENCE).or_else(|| {
+            let window = film.is_silent().then(|| self.window_on(&area))?;
+            let frame = window.and_then(|window| self.window_state(&window).frame);
+            let mut stills = self.stills.lock().unwrap_or_else(PoisonError::into_inner);
+            stills.now((self.scrolls(), frame), || self.pixels(display, area))
+        })
     }
 
     fn window_on(&self, area: &Rect<AxPoints>) -> Option<WindowRef> {

@@ -33,8 +33,47 @@ use super::screen::with_red_first;
 const PER_SECOND: i32 = 30;
 
 /// It says something for each of them, with a picture or with none when nothing changed, and takes up to
-/// 400 ms when a Mac is slow to draw. After this long without a word, what it showed may not be there.
-const SILENCE: Duration = Duration::from_millis(600);
+/// 400 ms when a Mac is slow to draw. After this long without a word, what it showed may not be there:
+/// macOS 15 may say nothing of a change until the next one.
+const SILENCE: Duration = Duration::from_millis(500);
+
+/// At most this many pictures are taken in a reading while the film says nothing. Each one is counted.
+const STILLS: usize = 4;
+
+/// The pictures taken while the film says nothing, each for as long as [`SILENCE`] and for what it was
+/// taken `under`. After the last one nothing is known.
+pub(super) struct Stills<K> {
+    taken: usize,
+    last: Option<(Instant, K, Option<Pixels>)>,
+}
+
+impl<K> Default for Stills<K> {
+    fn default() -> Self {
+        Self {
+            taken: 0,
+            last: None,
+        }
+    }
+}
+
+impl<K: PartialEq> Stills<K> {
+    pub(super) fn now(
+        &mut self,
+        under: K,
+        take: impl FnOnce() -> Option<Pixels>,
+    ) -> Option<Pixels> {
+        if (self.last.as_ref()).is_none_or(|(at, ..)| at.elapsed() >= SILENCE) {
+            if self.taken == STILLS {
+                return None;
+            }
+            self.taken += 1;
+            self.last = Some((Instant::now(), under, take()));
+            return self.last.as_ref()?.2.clone();
+        }
+        let (_, was_under, pixels) = self.last.as_ref()?;
+        pixels.clone().filter(|_| *was_under == under)
+    }
+}
 
 /// What the film shows now.
 #[derive(Default)]
@@ -114,6 +153,12 @@ impl Shown {
             .filter(|_| !state.is_over && !is_silent)
     }
 
+    /// It goes on, and said nothing for a while.
+    fn is_silent(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        !state.is_over && state.last_word.is_some_and(|at| at.elapsed() > SILENCE)
+    }
+
     fn change(&self, change: impl FnOnce(&mut State)) {
         change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
         self.changed.notify_all();
@@ -186,6 +231,10 @@ impl Film {
     pub(super) fn now(&self, patience: Duration) -> Option<Pixels> {
         self.shown.now(patience)
     }
+
+    pub(super) fn is_silent(&self) -> bool {
+        self.shown.is_silent()
+    }
 }
 
 impl Drop for Film {
@@ -225,7 +274,49 @@ mod tests {
     use super::*;
 
     fn white() -> Option<Option<Pixels>> {
-        Some(with_red_first(&[255; 4], 4, 1, 1))
+        Some(white_still())
+    }
+
+    fn white_still() -> Option<Pixels> {
+        with_red_first(&[255; 4], 4, 1, 1)
+    }
+
+    #[test]
+    fn a_silent_film_leaves_a_few_pictures_and_then_nothing() {
+        let (mut stills, mut taken) = (Stills::default(), 0);
+        for wanted in 1..=STILLS {
+            for _ in 0..2 {
+                let seen = stills.now(0, || {
+                    taken += 1;
+                    white_still()
+                });
+                assert!(seen.is_some());
+                assert_eq!(taken, wanted, "each one is for a while");
+            }
+            thread::sleep(SILENCE);
+        }
+        assert!(stills.now(0, white_still).is_none(), "the last one is old");
+    }
+
+    #[test]
+    fn a_picture_says_nothing_after_a_scroll_or_a_window_that_moved() {
+        let mut stills = Stills::default();
+        assert!(stills.now(0, white_still).is_some());
+        assert!(stills.now(1, white_still).is_none());
+        thread::sleep(SILENCE);
+        assert!(stills.now(1, white_still).is_some());
+    }
+
+    #[test]
+    fn only_a_film_that_was_seen_and_goes_on_is_silent() {
+        let shown = Shown::default();
+        assert!(!shown.is_silent());
+        shown.came(white());
+        assert!(!shown.is_silent());
+        thread::sleep(SILENCE);
+        assert!(shown.is_silent());
+        shown.change(|state| state.is_over = true);
+        assert!(!shown.is_silent());
     }
 
     #[test]
