@@ -5,7 +5,7 @@ use audie_inplace::{SurfaceError, TextSurface};
 
 use super::fake::{APP, Fake, LETTER, LINE, WINDOW};
 use crate::face::Face;
-use crate::host::{LastSource, PassageFont, Shown, Source, Window, covers, in_sight};
+use crate::host::{LastSource, Look, PassageFont, Shown, Source, Window, covers, in_sight};
 use crate::locate::locate;
 use crate::surface::Surface;
 
@@ -203,21 +203,24 @@ fn a_word_that_was_not_there_is_looked_for_after_a_refresh() {
 
 #[test]
 fn a_window_of_this_app_is_only_where_no_other_app_is_over_it() {
-    let window = |is_ours, is_opaque, frame| Shown {
+    let window = |is_ours, look, frame| Shown {
+        window: WINDOW,
         frame,
         is_ours,
-        is_opaque,
+        look,
     };
-    let ours = window(true, true, Rect::new(0.0, 0.0, 100.0, 100.0));
-    let browser = window(false, true, Rect::new(-10.0, -10.0, 200.0, 200.0));
+    let ours = window(true, Look::Unknown, Rect::new(0.0, 0.0, 100.0, 100.0));
+    let browser = window(false, Look::Opaque, Rect::new(-10.0, -10.0, 200.0, 200.0));
     assert_eq!(in_sight(&[ours, browser]), [ours.frame]);
     assert_eq!(in_sight(&[browser, ours]), []);
-    let clear = window(false, false, browser.frame);
-    assert_eq!(in_sight(&[clear, ours]), [ours.frame]);
+    for look in [Look::Clear, Look::Unknown] {
+        let over = window(false, look, browser.frame);
+        assert_eq!(in_sight(&[over, ours]), [ours.frame]);
+    }
 
     // What is left of it is all of it but what is under the other two.
-    let corner = window(false, true, Rect::new(60.0, 60.0, 80.0, 80.0));
-    let hole = window(false, true, Rect::new(20.0, 20.0, 10.0, 10.0));
+    let corner = window(false, Look::Opaque, Rect::new(60.0, 60.0, 80.0, 80.0));
+    let hole = window(false, Look::Opaque, Rect::new(20.0, 20.0, 10.0, 10.0));
     let left = in_sight(&[corner, hole, ours]);
     for (x, y) in (0..100).flat_map(|x| (0..100).map(move |y| (x, y))) {
         let point = Rect::new(f64::from(x), f64::from(y), 1.0, 1.0);
@@ -227,15 +230,53 @@ fn a_window_of_this_app_is_only_where_no_other_app_is_over_it() {
     }
 }
 
+const PAGE: Rect<Physical> = Rect::new(0.0, 0.0, 400.0, 200.0);
+
+/// A window over `PAGE`, numbered by its place from the left.
+fn over(x: i16, is_ours: bool, look: Look) -> Shown {
+    Shown {
+        window: Window(x.into()),
+        frame: Rect::new(f64::from(x), 0.0, 100.0, 100.0),
+        is_ours,
+        look,
+    }
+}
+
 #[test]
 fn only_a_window_of_another_app_that_hides_what_is_behind_covers_a_text() {
-    let window = |x, is_ours, is_opaque| Shown {
-        frame: Rect::new(x, 0.0, 100.0, 100.0),
-        is_ours,
-        is_opaque,
-    };
-    let (browser, editor) = (window(20.0, false, true), window(40.0, false, true));
-    let (bar, overlay) = (window(0.0, true, true), window(0.0, false, false));
-    let found = covers(&[overlay, browser, bar, editor]);
+    let (browser, editor) = (over(20, false, Look::Opaque), over(40, false, Look::Opaque));
+    let (bar, overlay) = (over(0, true, Look::Opaque), over(0, false, Look::Clear));
+    let beside = over(400, false, Look::Opaque);
+    let found = covers(&[overlay, browser, bar, editor, beside], &PAGE, |_, _| {
+        panic!("nothing to ask")
+    });
     assert_eq!(found, [browser.frame, editor.frame]);
+}
+
+#[test]
+fn a_window_that_may_be_clear_covers_a_text_when_it_takes_a_click_over_it() {
+    let found = |windows: &[Shown], gets: isize, expected: (f64, f64)| {
+        covers(windows, &PAGE, |x, y| {
+            assert_eq!((x, y), expected);
+            Some(Window(gets))
+        })
+    };
+    let drawn = over(20, false, Look::Unknown);
+    assert_eq!(found(&[drawn], 20, (70.0, 50.0)), [drawn.frame]);
+    // The click goes to the page.
+    assert_eq!(found(&[drawn], WINDOW.0, (70.0, 50.0)), []);
+    // Only what is over the page counts.
+    let partly = over(-60, false, Look::Unknown);
+    assert_eq!(found(&[partly], -60, (20.0, 50.0)), [partly.frame]);
+
+    // It is asked where nothing else gets the click: an app in front of it, or the bar.
+    let browser = over(-20, false, Look::Opaque);
+    let both = found(&[browser, drawn], 20, (100.0, 50.0));
+    assert_eq!(both, [browser.frame, drawn.frame]);
+    let bar = over(-20, true, Look::Unknown);
+    assert_eq!(found(&[bar, drawn], 20, (100.0, 50.0)), [drawn.frame]);
+    // There is no such place, and what hides it is already known.
+    let same = over(20, false, Look::Opaque);
+    let found = covers(&[same, drawn], &PAGE, |_, _| panic!("nothing to ask"));
+    assert_eq!(found, [same.frame]);
 }
