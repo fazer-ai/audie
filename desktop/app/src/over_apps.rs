@@ -266,6 +266,13 @@ impl Highlighter for Follow {
         self.tell(ReadingEvent::Progress(progress.clone()));
     }
 
+    fn paused_before_sound(&mut self, is_paused: bool) {
+        if let Some(run) = self.reading {
+            let read_id = run.get();
+            self.tell(ReadingEvent::PausedBefore { read_id, is_paused });
+        }
+    }
+
     fn show(&mut self, spoken: &Spoken) {
         self.over_apps.change(|now| {
             if let Some(reading) = &mut now.reading {

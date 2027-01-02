@@ -19,6 +19,7 @@ pub(super) struct Follower {
     chunk: Option<(u32, u32)>,
     spoken: Option<Spoken>,
     progress: Option<(PlaybackState, Instant)>,
+    is_paused_before: bool,
 }
 
 impl Follower {
@@ -28,6 +29,15 @@ impl Follower {
             chunk: None,
             spoken: None,
             progress: None,
+            is_paused_before: false,
+        }
+    }
+
+    /// Nothing was heard yet.
+    pub(super) fn wait(&mut self, is_paused: bool, highlighter: &mut dyn Highlighter) {
+        if self.is_paused_before != is_paused {
+            self.is_paused_before = is_paused;
+            highlighter.paused_before_sound(is_paused);
         }
     }
 

@@ -240,6 +240,7 @@ impl Highlighter for NoHighlight {
     fn begin(&mut self, _: audie_session::RunId, _: &Selection, _: &UserText) {}
     fn chunk(&mut self, _: &ChunkTimeline) {}
     fn progress(&mut self, _: &ReadingProgress) {}
+    fn paused_before_sound(&mut self, _: bool) {}
     fn show(&mut self, _: &Spoken) {}
     fn end(&mut self) {}
 }

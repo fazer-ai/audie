@@ -38,6 +38,17 @@ impl Outputs for FakeOutputs {
     }
 }
 
+/// As a computer with no speaker.
+struct NoOutputs;
+impl Outputs for NoOutputs {
+    fn list(&self) -> Result<Vec<Device>, AudioError> {
+        Ok(Vec::new())
+    }
+    fn open(&self, _: Option<&DeviceId>) -> Result<Box<dyn OpenOutput>, AudioError> {
+        Err(AudioError::NoDevice)
+    }
+}
+
 struct FakeOutput;
 impl OpenOutput for FakeOutput {
     fn id(&self) -> Option<DeviceId> {
@@ -225,6 +236,7 @@ enum Seen {
     Word(String),
     Timed(ChunkTimeline),
     At(ReadingProgress),
+    PausedBefore(bool),
     End,
 }
 
@@ -263,6 +275,9 @@ impl Highlighter for FakeHighlighter {
     }
     fn progress(&mut self, progress: &ReadingProgress) {
         self.push(Seen::At(progress.clone()));
+    }
+    fn paused_before_sound(&mut self, is_paused: bool) {
+        self.push(Seen::PausedBefore(is_paused));
     }
     fn end(&mut self) {
         self.push(Seen::End);
@@ -335,6 +350,16 @@ impl App {
         rewrite: Option<Rewrite>,
         voice: impl FnOnce(Sender<(String, String)>) -> Box<dyn Synthesizer>,
     ) -> Self {
+        Self::start_on(Arc::new(FakeOutputs), selection, voices, rewrite, voice)
+    }
+
+    fn start_on(
+        outputs: Arc<dyn Outputs>,
+        selection: Result<&'static str, PlatformError>,
+        voices: Vec<(Lang, String)>,
+        rewrite: Option<Rewrite>,
+        voice: impl FnOnce(Sender<(String, String)>) -> Box<dyn Synthesizer>,
+    ) -> Self {
         let (publish, statuses) = channel();
         let (said, spoken) = channel();
         let voice = voice(said);
@@ -351,7 +376,7 @@ impl App {
                     screen: Box::new(FakeScreen(selection.clone().ok())),
                     selection: Box::new(FakeSelection(selection)),
                     synthesizer: voice,
-                    player: Player::new(Arc::new(FakeOutputs)),
+                    player: Player::new(outputs),
                     highlighter: Box::new(highlighter),
                     options: Box::new(move || ReadingOptions {
                         voices: voices.clone(),
@@ -603,6 +628,31 @@ fn a_pause_holds_the_word_and_the_reading_goes_on_from_it() {
     app.wait(is_idle);
     let seen = app.wait_seen(&Seen::End);
     assert_follows(&seen, &["Uma", "frase", "com", "seis", "palavras", "aqui."]);
+    let is_before = |seen: &Seen| matches!(seen, Seen::PausedBefore(_));
+    assert!(!seen.iter().any(is_before), "{seen:?}");
+}
+
+#[test]
+fn the_highlight_knows_of_a_pause_with_nothing_heard() {
+    let voices = vec![(Lang::PtBr, "ana".to_owned())];
+    let app = App::start_on(
+        Arc::new(NoOutputs),
+        Ok("Uma frase com seis palavras aqui."),
+        voices,
+        None,
+        |spoken| {
+            Box::new(FakeVoice {
+                spoken,
+                fails: None,
+            })
+        },
+    );
+    app.handle.trigger(Trigger::Read);
+    let seen = app.wait_seen(&Seen::PausedBefore(true));
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    app.wait(|status| matches!(status.activity, Activity::Reading { paused: true, .. }));
+    app.handle.trigger(Trigger::Pause);
+    app.wait_seen(&Seen::PausedBefore(false));
 }
 
 #[test]

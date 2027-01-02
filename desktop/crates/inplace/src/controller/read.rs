@@ -112,7 +112,11 @@ impl<S: Space> Read<S> {
 
     pub(super) fn set_clock(&mut self, progress: &ReadingProgress, now: Instant) {
         self.clock = Some(Clock::new(progress, now));
-        if progress.state == PlaybackState::Paused {
+        self.set_paused(progress.state == PlaybackState::Paused, now);
+    }
+
+    pub(super) fn set_paused(&mut self, is_paused: bool, now: Instant) {
+        if is_paused {
             self.paused_since.get_or_insert(now);
             return;
         }

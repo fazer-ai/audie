@@ -218,6 +218,9 @@ where
             ReadingEvent::Segment(segment) => self.segment(&segment),
             ReadingEvent::Chunk(chunk) => self.controller.on_chunk(chunk),
             ReadingEvent::Progress(progress) => self.controller.on_progress(&progress, now),
+            ReadingEvent::PausedBefore { read_id, is_paused } => {
+                self.controller.on_pause(read_id, is_paused, now);
+            }
             ReadingEvent::Ended(ended) => {
                 self.controller.platform_mut().forget();
                 self.controller.on_ended(&ended);
