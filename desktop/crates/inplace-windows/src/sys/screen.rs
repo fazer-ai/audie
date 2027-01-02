@@ -4,18 +4,22 @@
 use audie_inplace::picture::{Display, Pixels, Screens};
 use audie_inplace::space::{Physical, Rect};
 use audie_inplace::{WindowRef, WindowState};
-use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{BitBlt, GetDC, ReleaseDC, SRCCOPY};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, WS_EX_LAYERED,
-    WS_EX_TRANSPARENT,
+    EnumWindows, GA_ROOT, GWL_EXSTYLE, GetAncestor, GetLayeredWindowAttributes, GetWindowLongPtrW,
+    GetWindowThreadProcessId, LAYERED_WINDOW_ATTRIBUTES_FLAGS, LWA_ALPHA, LWA_COLORKEY,
+    WS_EX_LAYERED, WS_EX_TRANSPARENT, WindowFromPoint,
 };
 use windows::core::{BOOL, Result};
 
 use super::canvas::Bitmap;
 use super::windows::{PhysicalPixels, displays, scale_at, state};
-use crate::host::{LastSource, Shown, Source, Window, covers, in_sight};
+use crate::host::{LastSource, Look, Shown, Source, Window, covers, in_sight};
+
+/// A layered window with at least this much of its own color hides what is behind it.
+const OPAQUE: u8 = 128;
 
 #[derive(Default)]
 pub(crate) struct WindowsScreens {
@@ -117,29 +121,72 @@ fn of_this_app() -> Vec<Rect<Physical>> {
 /// Where a window is and what covers it.
 pub(super) fn with_covers(window: Window) -> WindowState<Physical> {
     let state = state(window);
-    if !state.onscreen {
+    let Some(frame) = state.frame.filter(|_| state.onscreen) else {
         return state;
-    }
+    };
     WindowState {
-        occluders: covers(&described(shown(Some(window)))),
+        occluders: covers(&described(shown(Some(window))), &frame, hit),
         ..state
     }
 }
 
 fn described(windows: Vec<(Window, Rect<Physical>)>) -> Vec<Shown> {
     let windows = windows.into_iter().map(|(window, frame)| Shown {
+        window,
         frame,
         is_ours: is_ours(window),
-        is_opaque: is_opaque(window),
+        look: look(window),
     });
     windows.collect()
 }
 
 /// One that lets the screen or the mouse through may be all over the screen, with nothing in it.
-fn is_opaque(window: Window) -> bool {
+pub(super) fn look(window: Window) -> Look {
     // SAFETY: a window that is gone is an answer of zero.
     let style = unsafe { GetWindowLongPtrW(window.handle(), GWL_EXSTYLE) };
-    style & (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as isize == 0
+    let has = |flag: u32| style & flag as isize != 0;
+    if has(WS_EX_TRANSPARENT.0) {
+        return Look::Clear;
+    }
+    if !has(WS_EX_LAYERED.0) {
+        return Look::Opaque;
+    }
+    let (mut alpha, mut flags) = (0, LAYERED_WINDOW_ATTRIBUTES_FLAGS::default());
+    // SAFETY: the pointers are to values of ours.
+    let asked = unsafe {
+        GetLayeredWindowAttributes(
+            window.handle(),
+            None,
+            Some(&raw mut alpha),
+            Some(&raw mut flags),
+        )
+    };
+    // It fails for a window that gives its own pixels, each with an alpha.
+    if asked.is_err() {
+        return Look::Unknown;
+    }
+    if flags.contains(LWA_ALPHA) && alpha < OPAQUE {
+        Look::Clear
+    } else if flags.contains(LWA_COLORKEY) {
+        Look::Unknown
+    } else {
+        Look::Opaque
+    }
+}
+
+/// The window that a click there goes to. Windows asks only the windows of this thread, which has
+/// none, so no app is waited for.
+fn hit(x: f64, y: f64) -> Option<Window> {
+    let _pixels = PhysicalPixels::enter();
+    let at = POINT {
+        x: x as i32,
+        y: y as i32,
+    };
+    // SAFETY: it takes only numbers.
+    let part = unsafe { WindowFromPoint(at) };
+    // SAFETY: a window that is gone by now is an answer of null.
+    let window = unsafe { GetAncestor(part, GA_ROOT) };
+    (!window.is_invalid()).then(|| window.into())
 }
 
 fn is_ours(window: Window) -> bool {

@@ -5,5 +5,6 @@
 mod canvas;
 mod hidden;
 mod panel;
+mod screen;
 mod text;
 mod whole;

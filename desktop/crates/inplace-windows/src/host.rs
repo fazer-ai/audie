@@ -144,10 +144,19 @@ impl LastSource {
 /// A window that shows, for what this app has on the screen.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Shown {
+    pub window: Window,
     pub frame: Rect<Physical>,
     pub is_ours: bool,
-    /// What is behind it does not show through.
-    pub is_opaque: bool,
+    pub look: Look,
+}
+
+/// Whether what is behind a window shows through it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Look {
+    Opaque,
+    Clear,
+    /// It may be clear in any part of it, and Windows does not tell which.
+    Unknown,
 }
 
 /// Where this app is on the screen, without what the windows of other apps are over. `windows` go from
@@ -161,17 +170,53 @@ pub(crate) fn in_sight(windows: &[Shown]) -> Vec<Rect<Physical>> {
                 parts.iter().flat_map(|part| without(part, over)).collect()
             });
             ours.extend(parts);
-        } else if window.is_opaque {
+        } else if window.look == Look::Opaque {
             over.push(window.frame);
         }
     }
     ours
 }
 
-/// What the windows of other apps cover. Ours come and go over a text, with what is read from it.
-pub(crate) fn covers(windows: &[Shown]) -> Vec<Rect<Physical>> {
-    let others = windows.iter().filter(|w| !w.is_ours && w.is_opaque);
-    others.map(|window| window.frame).collect()
+/// What the windows of other apps cover of `text`, the window in front of which `windows` are. Ours
+/// come and go over a text, with what is read from it. `hit` is the window that a click at a place
+/// goes to, which is not one that is clear there.
+pub(crate) fn covers(
+    windows: &[Shown],
+    text: &Rect<Physical>,
+    hit: impl Fn(f64, f64) -> Option<Window>,
+) -> Vec<Rect<Physical>> {
+    let mut before: Vec<Rect<Physical>> = Vec::new();
+    let mut covers = Vec::new();
+    for shown in windows {
+        let Some(common) = shown.frame.intersection(text) else {
+            continue;
+        };
+        let hides = match shown.look {
+            Look::Opaque => true,
+            Look::Clear => false,
+            Look::Unknown if shown.is_ours => true,
+            Look::Unknown => {
+                middle(&common, &before).is_some_and(|(x, y)| hit(x, y) == Some(shown.window))
+            }
+        };
+        if hides {
+            before.push(shown.frame);
+            if !shown.is_ours {
+                covers.push(shown.frame);
+            }
+        }
+    }
+    covers
+}
+
+/// The middle of the largest part of `area` that the windows in front of it leave.
+fn middle(area: &Rect<Physical>, before: &[Rect<Physical>]) -> Option<(f64, f64)> {
+    let parts = before.iter().fold(vec![*area], |parts, over| {
+        parts.iter().flat_map(|part| without(part, over)).collect()
+    });
+    let size = |part: &Rect<Physical>| part.w * part.h;
+    let largest = parts.iter().max_by(|a, b| size(a).total_cmp(&size(b)))?;
+    Some((largest.x + largest.w / 2.0, largest.y + largest.h / 2.0))
 }
 
 /// What is left of `part`: above `over`, below it, and at its sides.
