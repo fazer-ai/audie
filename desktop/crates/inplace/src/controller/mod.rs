@@ -178,6 +178,11 @@ impl<P: Platform> Controller<P> {
             Self::set_active(read, platform, true);
         }
         let why = match read.frame(now) {
+            // With no word to look for, what was hidden still is.
+            Ok(Drawing {
+                highlight: Highlight::Gap,
+                ..
+            }) if read.hidden_since.is_some() => NoFrame::Hidden,
             Ok(drawing) => {
                 read.hidden_since = None;
                 read.painted = true;

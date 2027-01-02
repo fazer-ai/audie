@@ -44,6 +44,24 @@ fn a_window_on_another_workspace_hides_then_gives_the_text_back() {
     assert_eq!(s.active(), [true, false, true]);
 }
 
+/// The voice stops between words all the time, which says nothing of what is under the next one.
+#[test]
+fn a_pause_between_words_does_not_take_back_the_text_of_a_covered_word() {
+    let mut s = Setup::new();
+    s.at(150, Duration::ZERO);
+    s.grid
+        .set(|g| g.occluders = vec![Rect::new(0.0, 0.0, 1000.0, 1000.0)]);
+    s.at(150, ms(30));
+    s.at(500, ms(500));
+    s.at(150, ms(1040));
+    assert_eq!(s.active(), [true, false]);
+    s.at(500, ms(1100));
+    assert_eq!(s.active(), [true, false]);
+    s.grid.set(|g| g.occluders.clear());
+    assert!(s.at(150, ms(1200)).is_some());
+    assert_eq!(s.active(), [true, false, true]);
+}
+
 #[test]
 fn a_window_hidden_twice_for_a_moment_does_not_give_the_text_back() {
     let mut s = Setup::new();
