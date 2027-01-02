@@ -9,6 +9,7 @@ mod find;
 mod tests;
 
 use std::ops::Range;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -50,6 +51,9 @@ pub trait Screens<S: Space>: Send + Sync + 'static {
         self.pixels(display, area)
     }
 
+    /// Nothing is asked for a while: lets go of what [`watched`](Self::watched) keeps.
+    fn rest(&self) {}
+
     /// The window in front of all the others that are on `area`.
     fn window_on(&self, area: &Rect<S>) -> Option<WindowRef>;
 
@@ -73,17 +77,36 @@ pub fn locate<S: Space>(
     text: &str,
     picture: &Arc<Picture>,
 ) -> Option<Box<dyn TextSurface<S>>> {
-    let text = PictureText::find(screens, text, picture)?;
-    let watch = Arc::downgrade(&text.watch);
+    let (tell, told) = mpsc::channel();
+    let text = PictureText::find(screens, text, picture, tell)?;
+    let watch = Arc::clone(&text.watch);
     let spawned = thread::Builder::new()
         .name("picture-watch".into())
         .spawn(move || {
-            thread::sleep(NEXT_LOOK);
-            // Only the text holds it, so nothing is looked at after the reading, nor kept.
-            while let Some(watch) = watch.upgrade() {
-                watch.look();
-                drop(watch);
-                thread::sleep(NEXT_LOOK);
+            let mut is_resting = false;
+            loop {
+                let order = if is_resting {
+                    told.recv().map_err(RecvTimeoutError::from)
+                } else {
+                    told.recv_timeout(NEXT_LOOK)
+                };
+                match order {
+                    Ok(Order::Rest) => {
+                        is_resting = true;
+                        watch.screens.rest();
+                        tracing::info!(
+                            "in-place highlight: a long pause, nobody looks at the screen"
+                        );
+                    }
+                    Ok(Order::Look) => {
+                        is_resting = false;
+                        tracing::info!("in-place highlight: the screen is looked at again");
+                        watch.look();
+                    }
+                    Err(RecvTimeoutError::Timeout) => watch.look(),
+                    // Only the text has the other end, so nothing is looked at after the reading, nor kept.
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
             }
         });
     if let Err(error) = spawned {
@@ -91,6 +114,12 @@ pub fn locate<S: Space>(
         return None;
     }
     Some(Box::new(text))
+}
+
+/// For the thread that looks at the screen. Only it does, so nothing is looked at after a rest.
+enum Order {
+    Rest,
+    Look,
 }
 
 /// What the last look at the screen found.
@@ -131,6 +160,8 @@ struct Watch<S: Space, G> {
     /// Where the picture is, in pixels of the display.
     at: (usize, usize),
     seen: Mutex<Option<Seen<S>>>,
+    /// What was seen before this is from before a rest.
+    since: Mutex<Instant>,
     /// What the looks so far say of each word, to trust one that is under the mark.
     trust: Mutex<Vec<Trust>>,
 }
@@ -196,6 +227,7 @@ impl<S: Space, G: Screens<S>> Watch<S, G> {
         let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let seen = seen.as_ref()?;
         let is_fresh = seen.at.elapsed() < OLD
+            && seen.at >= *self.since.lock().unwrap_or_else(PoisonError::into_inner)
             && seen.scrolls == self.screens.scrolls()
             && seen.frame == self.screens.window_state(&seen.window).frame;
         is_fresh.then(|| with(seen))?
@@ -206,12 +238,18 @@ impl<S: Space, G: Screens<S>> Watch<S, G> {
 struct PictureText<S: Space, G> {
     text: Vec<u16>,
     watch: Arc<Watch<S, G>>,
+    orders: Sender<Order>,
     /// The last one that was there.
     window: Mutex<WindowRef>,
 }
 
 impl<S: Space, G: Screens<S>> PictureText<S, G> {
-    fn find(screens: &Arc<G>, text: &str, picture: &Arc<Picture>) -> Option<Self> {
+    fn find(
+        screens: &Arc<G>,
+        text: &str,
+        picture: &Arc<Picture>,
+        orders: Sender<Order>,
+    ) -> Option<Self> {
         // The mark may be over this one and the one before it. Something else has to be in sight.
         if picture.words.len() < 3 && !screens.sees_under_the_mark() {
             return None;
@@ -233,6 +271,7 @@ impl<S: Space, G: Screens<S>> PictureText<S, G> {
             display,
             at,
             seen: Mutex::default(),
+            since: Mutex::new(Instant::now()),
             trust: Mutex::new(vec![Trust::Yes; picture.words.len()]),
         };
         watch.look();
@@ -240,6 +279,7 @@ impl<S: Space, G: Screens<S>> PictureText<S, G> {
         Some(Self {
             text: text.encode_utf16().collect(),
             watch: Arc::new(watch),
+            orders,
             window: Mutex::new(window),
         })
     }
@@ -323,5 +363,17 @@ impl<S: Space, G: Screens<S>> TextSurface<S> for PictureText<S, G> {
     /// The first word may have no place, or something may be over it.
     fn warming(&self) -> bool {
         true
+    }
+
+    fn rest(&self) -> bool {
+        // Nobody listens when the thread is gone, and then nobody looks.
+        drop(self.orders.send(Order::Rest));
+        true
+    }
+
+    fn wake(&self) {
+        let mut since = (self.watch.since.lock()).unwrap_or_else(PoisonError::into_inner);
+        *since = Instant::now();
+        drop(self.orders.send(Order::Look));
     }
 }

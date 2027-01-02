@@ -185,6 +185,12 @@ impl<P: Platform> Controller<P> {
         if read.warm_up(now) {
             Self::set_active(read, platform, true);
         }
+        if read.rests(now) {
+            if std::mem::take(&mut read.painted) {
+                platform.hide();
+            }
+            return;
+        }
         let why = match read.frame(now) {
             // With no word to look for, what was hidden still is.
             Ok(Drawing {

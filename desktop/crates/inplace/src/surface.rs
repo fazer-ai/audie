@@ -110,6 +110,14 @@ pub trait TextSurface<S: Space>: Send {
     fn warming(&self) -> bool {
         false
     }
+
+    /// The text is not asked for until [`wake`](Self::wake). Whether something
+    /// stopped with that, and the mark with it.
+    fn rest(&self) -> bool {
+        false
+    }
+
+    fn wake(&self) {}
 }
 
 #[cfg(test)]

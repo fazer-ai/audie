@@ -73,6 +73,11 @@ impl<K: PartialEq> Stills<K> {
         let (_, was_under, pixels) = self.last.as_ref()?;
         pixels.clone().filter(|_| *was_under == under)
     }
+
+    /// Lets go of the last one, which still counts.
+    pub(super) fn forget(&mut self) {
+        self.last = None;
+    }
 }
 
 /// What the film shows now.
@@ -235,6 +240,11 @@ impl Film {
     pub(super) fn is_silent(&self) -> bool {
         self.shown.is_silent()
     }
+
+    pub(super) fn goes_on(&self) -> bool {
+        let state = self.shown.state.lock();
+        !state.unwrap_or_else(PoisonError::into_inner).is_over
+    }
 }
 
 impl Drop for Film {
@@ -305,6 +315,17 @@ mod tests {
         assert!(stills.now(1, white_still).is_none());
         thread::sleep(SILENCE);
         assert!(stills.now(1, white_still).is_some());
+    }
+
+    #[test]
+    fn a_rest_lets_go_of_the_last_picture_and_gives_no_other() {
+        let mut stills = Stills::default();
+        for _ in 1..=STILLS {
+            assert!(stills.now(0, white_still).is_some());
+            stills.forget();
+            assert!(stills.last.is_none());
+        }
+        assert!(stills.now(0, white_still).is_none());
     }
 
     #[test]

@@ -119,6 +119,17 @@ impl Screens<AxPoints> for MacScreens {
         })
     }
 
+    fn rest(&self) {
+        let mut filmed = self.film.lock().unwrap_or_else(PoisonError::into_inner);
+        // One that the person or macOS stopped is not for another try after the pause.
+        let film = filmed.as_ref().and_then(|filmed| filmed.film.as_ref());
+        if film.is_some_and(Film::goes_on) {
+            *filmed = None;
+        }
+        let mut stills = self.stills.lock().unwrap_or_else(PoisonError::into_inner);
+        stills.forget();
+    }
+
     fn window_on(&self, area: &Rect<AxPoints>) -> Option<WindowRef> {
         front_window(area).map(WindowRef::new)
     }

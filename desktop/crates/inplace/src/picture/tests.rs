@@ -13,6 +13,8 @@ struct Desk {
     sees_under_the_mark: AtomicBool,
     /// How many times it was looked at.
     looks: AtomicU32,
+    /// How many times nobody was to look at it for a while.
+    rests: AtomicU32,
 }
 
 const WIDTH: usize = 600;
@@ -31,6 +33,7 @@ impl Desk {
             scrolls: AtomicU32::new(0),
             sees_under_the_mark: AtomicBool::new(false),
             looks: AtomicU32::new(0),
+            rests: AtomicU32::new(0),
         })
     }
 
@@ -91,6 +94,10 @@ impl Screens<AxPoints> for Desk {
             height,
             bytes: (0..height).flat_map(row).collect(),
         })
+    }
+
+    fn rest(&self) {
+        self.rests.fetch_add(1, Ordering::Relaxed);
     }
 
     fn window_on(&self, area: &Area) -> Option<WindowRef> {
@@ -163,8 +170,16 @@ fn picture(text: &str) -> Arc<Picture> {
 
 const TEXT: &str = "one two three\nfour five six\nseven eight nine";
 
+fn find(
+    desk: &Arc<Desk>,
+    text: &str,
+    picture: &Arc<Picture>,
+) -> Option<PictureText<AxPoints, Desk>> {
+    PictureText::find(desk, text, picture, mpsc::channel().0)
+}
+
 fn found(desk: &Arc<Desk>, text: &str, picture: &Arc<Picture>) -> PictureText<AxPoints, Desk> {
-    PictureText::find(desk, text, picture).expect("it is on the screen")
+    find(desk, text, picture).expect("it is on the screen")
 }
 
 fn place(of: &PictureText<AxPoints, Desk>, words: &str) -> Result<Area, SurfaceError> {
@@ -256,7 +271,7 @@ fn what_was_seen_a_while_ago_says_nothing() {
 fn a_word_with_no_letter_in_the_picture_is_nowhere() {
     let (desk, mut picture) = (Desk::new(), picture("one two three"));
     Arc::get_mut(&mut picture).unwrap().pixels.fill(255);
-    assert!(PictureText::find(&desk, "one two three", &picture).is_none());
+    assert!(find(&desk, "one two three", &picture).is_none());
     let screen = desk.pixels(&desk.displays()[0], SCREEN).unwrap();
     let find = find::words_on(&picture, &screen, (0, 0));
     assert_eq!(find(&picture.words[0]), Found::Seen(false));
@@ -327,20 +342,20 @@ fn a_word_that_is_there_only_without_the_mark_has_no_mark_again() {
 fn a_picture_of_two_words_is_marked_only_where_the_screen_is_seen_under_the_mark() {
     let (desk, page) = (Desk::new(), picture("one two"));
     desk.draw(&page, (200, 100));
-    assert!(PictureText::find(&desk, "one two", &page).is_none());
+    assert!(find(&desk, "one two", &page).is_none());
     desk.sees_under_the_mark.store(true, Ordering::Relaxed);
-    assert!(PictureText::find(&desk, "one two", &page).is_some());
+    assert!(find(&desk, "one two", &page).is_some());
 }
 
 #[test]
 fn a_picture_that_is_twice_or_not_at_all_on_the_screen_is_not_found() {
     let (desk, picture) = (Desk::new(), picture("one two three"));
-    let find = || PictureText::find(&desk, "one two three", &picture).is_some();
-    assert!(!find());
+    let is_found = || find(&desk, "one two three", &picture).is_some();
+    assert!(!is_found());
     desk.draw(&picture, (220, 20));
-    assert!(find());
+    assert!(is_found());
     desk.draw(&picture, (220, 220));
-    assert!(!find());
+    assert!(!is_found());
 }
 
 #[test]
@@ -411,4 +426,54 @@ fn nobody_looks_at_the_screen_after_the_reading() {
     drop(text);
     thread::sleep(NEXT_LOOK * 3);
     assert_eq!(looks(), last);
+}
+
+fn until(what: &str, is_so: impl Fn() -> bool) {
+    let limit = Instant::now() + Duration::from_secs(5);
+    while !is_so() {
+        assert!(Instant::now() < limit, "{what}");
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn nobody_looks_at_the_screen_in_a_rest() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (200, 100));
+    let text = locate(&desk, TEXT, &picture).expect("it is on the screen");
+    let looks = || desk.looks.load(Ordering::Relaxed);
+    assert!(text.rest());
+    until("nothing was let go", || {
+        desk.rests.load(Ordering::Relaxed) == 1
+    });
+    let last = looks();
+    thread::sleep(NEXT_LOOK * 4);
+    assert_eq!(looks(), last);
+
+    text.wake();
+    until("the mark is not back", || text.bounds(0..3).is_ok());
+    let again = looks();
+    until("it looked only once", || looks() > again + 1);
+    assert!(text.rest());
+    until("it did not rest again", || {
+        desk.rests.load(Ordering::Relaxed) == 2
+    });
+    // The thread ends with the text in a rest too.
+    drop(text);
+    until("the picture is still in memory", || {
+        Arc::strong_count(&picture) == 1
+    });
+}
+
+#[test]
+fn what_was_seen_before_a_rest_says_nothing_after_it() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (200, 100));
+    let text = found(&desk, TEXT, &picture);
+    assert!(place(&text, "one").is_ok());
+    // Nobody looks by itself here, so it is the same look.
+    text.wake();
+    assert_eq!(place(&text, "one"), Err(SurfaceError::Failed));
+    text.watch.look();
+    assert!(place(&text, "one").is_ok());
 }
