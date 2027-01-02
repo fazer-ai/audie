@@ -20,27 +20,23 @@ use objc2_core_graphics::{
 };
 
 use super::Mac;
-use crate::host::{WindowNumber, Windows};
+use super::cover::covering;
+use crate::host::{DOCK, FLOATING, Front, WindowNumber, Windows, candidates};
 
 type Description = CFDictionary<CFString, CFType>;
 
 /// More screens than any Mac drives.
 const MAX_SCREENS: u32 = 16;
 
-/// The layers over the one of the windows. From the one of the Dock on they are of the system, and
-/// cover the whole screen with nothing drawn on them.
-const FLOATING: i64 = 1;
-const DOCK: i64 = 20;
-
 impl Windows for Mac {
     fn window_state(&self, window: WindowNumber) -> WindowState<AxPoints> {
-        let window = describe(window);
+        let Some((fronts, frame)) = with_fronts(window) else {
+            return state(window);
+        };
         WindowState {
-            frame: window.as_deref().and_then(frame),
-            // A window that was closed is not in the list at all.
-            onscreen: window.as_deref().is_some_and(is_onscreen),
-            // The panel sits right above the window, so what covers one covers the other.
-            occluders: Vec::new(),
+            frame: Some(frame),
+            onscreen: true,
+            occluders: covering(candidates(&fronts, &frame)),
         }
     }
 
@@ -48,6 +44,41 @@ impl Windows for Mac {
         let screens = displays().into_iter();
         screens.map(|id| rect(CGDisplayBounds(id))).collect()
     }
+}
+
+/// Where a window is, without what covers it.
+pub(super) fn state(window: WindowNumber) -> WindowState<AxPoints> {
+    let window = describe(window);
+    WindowState {
+        frame: window.as_deref().and_then(frame),
+        // A window that was closed is not in the list at all.
+        onscreen: window.as_deref().is_some_and(is_onscreen),
+        occluders: Vec::new(),
+    }
+}
+
+/// The windows in front of one that shows, from the front to the back, and the frame of that one.
+fn with_fronts(window: WindowNumber) -> Option<(Vec<Front>, Rect<AxPoints>)> {
+    // For a window that does not show, it is the list of all that do.
+    let and_above =
+        CGWindowListOption::OptionOnScreenAboveWindow | CGWindowListOption::OptionIncludingWindow;
+    let list = CGWindowListCopyWindowInfo(and_above, window.0)?;
+    // SAFETY: the list holds one dictionary per window, of strings to Core Foundation objects.
+    let list = unsafe { CFRetained::cast_unchecked::<CFArray<Description>>(list) };
+    let mut fronts: Vec<Front> = list.iter().filter_map(|window| front(&window)).collect();
+    let source = fronts.pop().filter(|last| last.window == window)?;
+    Some((fronts, source.frame))
+}
+
+fn front(window: &Description) -> Option<Front> {
+    // SAFETY: constants of the framework, set before any code of ours runs.
+    let (id, owner, layer) = unsafe { (kCGWindowNumber, kCGWindowOwnerPID, kCGWindowLayer) };
+    Some(Front {
+        window: WindowNumber(number(window, id)?.try_into().ok()?),
+        frame: frame(window)?,
+        layer: number(window, layer)?,
+        is_ours: number(window, owner)? == i64::from(process::id()),
+    })
 }
 
 pub(super) fn displays() -> Vec<CGDirectDisplayID> {

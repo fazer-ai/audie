@@ -24,10 +24,8 @@ pub struct WindowState<S: Space> {
     pub frame: Option<Rect<S>>,
     /// False when minimized or on another workspace.
     pub onscreen: bool,
-    /// What covers the source window and would not cover the highlight: the
-    /// windows above it, on a system where the panel floats over all of them
-    /// (Ubuntu). A word under one of these is not drawn. Empty where the panel
-    /// sits right above the source window, since they cover both.
+    /// The windows that cover the source window. A word under one of these is
+    /// not drawn, and its text is shown elsewhere.
     pub occluders: Vec<Rect<S>>,
 }
 

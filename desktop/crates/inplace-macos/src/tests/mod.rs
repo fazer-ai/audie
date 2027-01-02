@@ -7,3 +7,4 @@ mod modes;
 mod panel;
 mod view;
 mod web;
+mod windows;

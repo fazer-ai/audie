@@ -2,6 +2,7 @@
 
 mod apps;
 mod ax;
+mod cover;
 mod film;
 mod font;
 mod layers;
