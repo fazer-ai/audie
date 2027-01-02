@@ -732,6 +732,35 @@ mod nothing_is_left {
     }
 
     #[test]
+    fn when_the_app_is_closed() {
+        let s = Setup::new();
+        s.capture(1);
+        for event in [segment(), chunk(), paused_at(50)] {
+            s.highlighter.reading(event);
+        }
+        s.hears(&in_place(true));
+        let Setup {
+            highlighter, life, ..
+        } = s;
+        drop(highlighter);
+        assert_eq!(Arc::strong_count(&life), 1);
+    }
+
+    #[test]
+    fn when_the_app_is_closed_while_the_text_is_looked_for() {
+        let s = Setup::new();
+        let looked = s.capture(3);
+        s.highlighter.reading(segment());
+        s.hears(&in_place(false));
+        let Setup {
+            highlighter, life, ..
+        } = s;
+        drop(highlighter);
+        assert!(looked.iter().count() <= 3);
+        assert_eq!(Arc::strong_count(&life), 1);
+    }
+
+    #[test]
     fn after_the_worker_panicked() {
         let (highlighter, did) = across_threads::start(true);
         let s = Setup {
