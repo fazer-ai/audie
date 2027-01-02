@@ -84,7 +84,7 @@ Você pode trocar todos os atalhos, e o de ditar com IA funciona depois que voc�
 
 ## Privacidade
 
-O audie grava, transcreve e lê no seu computador. O áudio do ditado nunca sai dele, e você pode guardar só o texto no histórico. A imagem de onde o audie lê um texto também fica no seu computador. O audie só a usa para encontrar o texto e a apaga em seguida. Você pode desligar o histórico local separadamente para leituras e ditados. Se o sistema reconhecer um campo de senha, o audie não mexe nele.
+O audie grava, transcreve e lê no seu computador. O áudio do ditado nunca sai dele, e você pode guardar só o texto no histórico. A imagem de onde o audie lê um texto também fica no seu computador. Com o realce ligado, o audie procura essa imagem na tela, acompanha aquela parte enquanto a leitura durar e descarta a imagem no fim. Com o realce desligado, a imagem é descartada assim que a leitura começa. Ela nunca entra no histórico. Você pode desligar o histórico local separadamente para leituras e ditados. Se o sistema reconhecer um campo de senha, o audie não mexe nele.
 
 A IA vem desligada. Ao usá-la, você envia o texto daquela leitura ou daquele ditado ao serviço escolhido, com sua conta e sua chave. Você pode usar OpenAI, Anthropic, OpenRouter, Groq ou outro serviço compatível com a API da OpenAI. Com Ollama ou LM Studio no seu computador, o texto fica nele. O audie guarda sua chave no chaveiro do sistema.
 
