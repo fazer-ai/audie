@@ -7,12 +7,15 @@ use audie_inplace::{WindowRef, WindowState};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{BitBlt, GetDC, ReleaseDC, SRCCOPY};
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, WS_EX_LAYERED,
+    WS_EX_TRANSPARENT,
+};
 use windows::core::{BOOL, Result};
 
 use super::canvas::Bitmap;
 use super::windows::{PhysicalPixels, displays, scale_at, state};
-use crate::host::{LastSource, Source, Window};
+use crate::host::{LastSource, Shown, Source, Window, in_sight};
 
 #[derive(Default)]
 pub(crate) struct WindowsScreens {
@@ -108,9 +111,19 @@ fn take(area: &Rect<Physical>) -> Result<Pixels> {
 }
 
 fn of_this_app() -> Vec<Rect<Physical>> {
-    let windows = shown().into_iter();
-    let ours = windows.filter(|(window, _)| is_ours(*window));
-    ours.map(|(_, frame)| frame).collect()
+    let windows = shown().into_iter().map(|(window, frame)| Shown {
+        frame,
+        is_ours: is_ours(window),
+        is_opaque: is_opaque(window),
+    });
+    in_sight(&windows.collect::<Vec<_>>())
+}
+
+/// One that lets the screen or the mouse through may be all over the screen, with nothing in it.
+fn is_opaque(window: Window) -> bool {
+    // SAFETY: a window that is gone is an answer of zero.
+    let style = unsafe { GetWindowLongPtrW(window.handle(), GWL_EXSTYLE) };
+    style & (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as isize == 0
 }
 
 fn is_ours(window: Window) -> bool {

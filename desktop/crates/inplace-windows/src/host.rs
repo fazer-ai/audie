@@ -140,3 +140,44 @@ impl LastSource {
             .clone()
     }
 }
+
+/// A window that shows, for what this app has on the screen.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Shown {
+    pub frame: Rect<Physical>,
+    pub is_ours: bool,
+    /// What is behind it does not show through.
+    pub is_opaque: bool,
+}
+
+/// Where this app is on the screen, without what the windows of other apps are over. `windows` go from
+/// the front to the back.
+pub(crate) fn in_sight(windows: &[Shown]) -> Vec<Rect<Physical>> {
+    let mut over: Vec<Rect<Physical>> = Vec::new();
+    let mut ours = Vec::new();
+    for window in windows {
+        if window.is_ours {
+            let parts = over.iter().fold(vec![window.frame], |parts, over| {
+                parts.iter().flat_map(|part| without(part, over)).collect()
+            });
+            ours.extend(parts);
+        } else if window.is_opaque {
+            over.push(window.frame);
+        }
+    }
+    ours
+}
+
+/// What is left of `part`: above `over`, below it, and at its sides.
+fn without(part: &Rect<Physical>, over: &Rect<Physical>) -> Vec<Rect<Physical>> {
+    let Some(gone) = part.intersection(over) else {
+        return vec![*part];
+    };
+    let sides = [
+        Rect::new(part.x, part.y, part.w, gone.y - part.y),
+        Rect::new(part.x, gone.max_y(), part.w, part.max_y() - gone.max_y()),
+        Rect::new(part.x, gone.y, gone.x - part.x, gone.h),
+        Rect::new(gone.max_x(), gone.y, part.max_x() - gone.max_x(), gone.h),
+    ];
+    sides.into_iter().filter(|side| !side.is_empty()).collect()
+}
