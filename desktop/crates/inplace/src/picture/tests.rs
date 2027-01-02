@@ -59,6 +59,21 @@ impl Desk {
         }
     }
 
+    /// The mark of a sentence is there: what is under it is seen through its color.
+    fn mark(&self, area: Area) {
+        let mut bytes = self.bytes.lock().unwrap();
+        let (left, top) = (area.x - SCREEN.x, area.y - SCREEN.y);
+        for y in (top * 2.0) as usize..((top + area.h) * 2.0) as usize {
+            for x in (left * 2.0) as usize..((left + area.w) * 2.0) as usize {
+                let under = &mut bytes[(y * WIDTH + x) * 4..][..4];
+                for (under, mark) in under.iter_mut().zip([255.0, 214.0, 10.0]) {
+                    *under = (f64::from(*under) * 0.6 + mark * 0.4).round() as u8;
+                }
+                under[3] = 0;
+            }
+        }
+    }
+
     fn clear(&self) {
         self.bytes.lock().unwrap().fill(255);
     }
@@ -496,4 +511,56 @@ fn what_was_seen_before_a_rest_says_nothing_after_it() {
     assert_eq!(place(&text, "one"), Err(SurfaceError::Failed));
     text.watch.look();
     assert!(place(&text, "one").is_ok());
+}
+
+/// Whether the words of `text` are there at each look, with a mark over all of them, as a sentence
+/// has. From the fourth look on, the page has `then` at a pixel instead.
+fn marked(text: &str, then: Option<(&Arc<Picture>, (usize, usize))>) -> Vec<bool> {
+    let desk = Desk::new();
+    let page = picture(text);
+    desk.draw(&page, (200, 100));
+    let surface = found(&desk, text, &page);
+    let words: Vec<Range<u32>> = text
+        .split_whitespace()
+        .map(|word| {
+            let start = text.find(word).unwrap() as u32;
+            start..start + word.len() as u32
+        })
+        .collect();
+    let looks = (0..8).map(|look| {
+        let places = surface.in_sight(&words).unwrap_or_default();
+        desk.clear();
+        match then {
+            Some((other, at)) if look >= 3 => desk.draw(other, at),
+            _ => desk.draw(&page, (200, 100)),
+        }
+        if let Some(all) = places.iter().copied().reduce(|a, b| a.union(&b)) {
+            desk.mark(all);
+        }
+        surface.watch.look();
+        !places.is_empty()
+    });
+    looks.collect()
+}
+
+#[test]
+fn a_picture_of_one_sentence_keeps_its_mark() {
+    for text in ["one two six ten", "one two\nsix ten"] {
+        assert_eq!(marked(text, None), [true; 8], "{text:?}");
+    }
+}
+
+#[test]
+fn a_picture_of_one_sentence_has_no_mark_after_it_moves() {
+    let text = "one two\nsix ten";
+    let (page, other) = (picture(text), picture("red cup\nold map"));
+    let gone = [true, true, true, true, false, false, false, false];
+    for (what, then) in [
+        ("blank paper", (&page, (200, 300))),
+        ("a little lower", (&page, (200, 103))),
+        ("a line lower", (&page, (200, 124))),
+        ("another text", (&other, (200, 100))),
+    ] {
+        assert_eq!(marked(text, Some(then)), gone, "{what}");
+    }
 }
