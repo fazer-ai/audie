@@ -1,8 +1,8 @@
 //! What this crate needs from Windows, as traits. `sys` implements them with the real calls and the
 //! tests with a desktop that is a struct.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use audie_inplace::space::{Physical, Rect, Scale};
@@ -124,5 +124,19 @@ impl Source {
 impl PartialEq for Source {
     fn eq(&self, other: &Self) -> bool {
         self.window == other.window && self.gdi_text == other.gdi_text
+    }
+}
+
+/// The window a picture is in, which is looked up again at each look.
+#[derive(Default)]
+pub(crate) struct LastSource(Mutex<Option<Source>>);
+
+impl LastSource {
+    /// The same one while the window is the same, so that what Windows refused stays known.
+    pub(crate) fn of(&self, window: Window) -> Source {
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let same = last.take().filter(|source| source.window == window);
+        last.insert(same.unwrap_or_else(|| Source::new(window, false)))
+            .clone()
     }
 }

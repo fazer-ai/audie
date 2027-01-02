@@ -82,7 +82,7 @@ impl Highlight {
             .appearance
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = None;
-        let screens = Arc::new(WindowsScreens);
+        let screens = Arc::new(WindowsScreens::default());
         self.highlighter.capture(text, move |text| {
             audie_inplace::picture::locate(&screens, text, &picture)
         });

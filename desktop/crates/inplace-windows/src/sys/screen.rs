@@ -12,9 +12,12 @@ use windows::core::{BOOL, Result};
 
 use super::canvas::Bitmap;
 use super::windows::{PhysicalPixels, displays, scale_at, state};
-use crate::host::{Source, Window};
+use crate::host::{LastSource, Source, Window};
 
-pub(crate) struct WindowsScreens;
+#[derive(Default)]
+pub(crate) struct WindowsScreens {
+    last: LastSource,
+}
 
 impl Screens<Physical> for WindowsScreens {
     fn displays(&self) -> Vec<Display<Physical>> {
@@ -49,7 +52,7 @@ impl Screens<Physical> for WindowsScreens {
         let window = shown()
             .into_iter()
             .find(|(window, frame)| !is_ours(*window) && frame.intersects(area));
-        window.map(|(window, _)| WindowRef::new(Source::new(window, false)))
+        window.map(|(window, _)| WindowRef::new(self.last.of(window)))
     }
 
     fn window_state(&self, window: &WindowRef) -> WindowState<Physical> {

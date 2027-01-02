@@ -5,7 +5,7 @@ use audie_inplace::{SurfaceError, TextSurface};
 
 use super::fake::{APP, Fake, LETTER, LINE, WINDOW};
 use crate::face::Face;
-use crate::host::{PassageFont, Source};
+use crate::host::{LastSource, PassageFont, Source, Window};
 use crate::locate::locate;
 use crate::surface::Surface;
 
@@ -167,6 +167,15 @@ fn a_panel_that_was_refused_gives_the_text_back() {
     assert!(surface.window().onscreen);
     surface.window_ref().get::<Source>().unwrap().refuse();
     assert!(!surface.window().onscreen);
+}
+
+/// The window under a picture is looked up many times in a second.
+#[test]
+fn a_panel_that_was_refused_stays_so_while_the_window_is_the_same() {
+    let last = LastSource::default();
+    last.of(WINDOW).refuse();
+    assert!(last.of(WINDOW).refused());
+    assert!(!last.of(Window(WINDOW.0 + 1)).refused());
 }
 
 #[test]
