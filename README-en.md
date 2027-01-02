@@ -84,7 +84,7 @@ You can change any shortcut, and the shortcut for dictating with AI works once y
 
 ## Privacy
 
-Recording, transcription and reading all happen on your computer. Dictation audio never leaves it, and you can keep only the text in the history. Images you have audie read also stay on your computer. With highlighting on, audie looks for the image on your screen, watches that area while the reading lasts and discards the image at the end. With highlighting off, the image is discarded as soon as the reading starts. Images are never saved to the history. You can turn off local history separately for readings and dictations. If your operating system recognizes a password field, audie skips it.
+Recording, transcription and reading all happen on your computer. Dictation audio never leaves it, and you can keep only the text in the history. Images you have audie read also stay on your computer. With highlighting on, audie looks for the image on your screen, watches that area during the reading and discards the image at the end. If you pause for more than 30 seconds, it stops looking at the screen until you resume. With highlighting off, the image is discarded as soon as the reading starts. Images are never saved to the history. You can turn off local history separately for readings and dictations. If your operating system recognizes a password field, audie skips it.
 
 AI is off by default. When you use it, audie sends the text of that reading or dictation to your chosen service using your account and API key. Options include OpenAI, Anthropic, OpenRouter, Groq and other services compatible with the OpenAI API. With Ollama or LM Studio running locally, the text stays on your computer. audie stores your key in the system keychain.
 
