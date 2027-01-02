@@ -1,8 +1,6 @@
-//! The last selections read, with where each one is.
+//! The selection read, with where it is.
 
-use std::collections::VecDeque;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
-use std::sync::{Arc, Weak};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -12,10 +10,6 @@ use audie_user_text::UserText;
 use crate::controller::Source;
 use crate::space::Space;
 use crate::surface::TextSurface;
-
-/// How many selections are kept to match segments against: the shortcut's and a
-/// continuation's or two.
-const KEPT: usize = 4;
 
 /// An app that is asked for the first time may only then start to say what it
 /// shows, on the Mac a window with a page in it, so a text that is not found is
@@ -37,8 +31,8 @@ enum Origin<S: Space> {
     Copy,
 }
 
-/// Held for as long as someone waits for the lookup.
-type Wanted = Arc<()>;
+/// Held for as long as someone waits for the lookup, which nothing is sent to.
+type Wanted = Sender<()>;
 
 /// How a selection was read, and the selection again when its text may still be
 /// found.
@@ -56,31 +50,30 @@ impl<S: Space> Settled<S> {
     }
 }
 
+/// A selection read aloud. Without it nothing looks for the text, nor at where it was found.
 pub(super) struct Selection<S: Space> {
     raw: UserText,
     origin: Origin<S>,
 }
 
-pub(super) struct Captures<S: Space>(VecDeque<Selection<S>>);
-
-impl<S: Space> Default for Captures<S> {
-    fn default() -> Self {
-        Self(VecDeque::new())
-    }
+/// Waits for the next look, unless it would be too late or for nobody.
+fn waits(wanted: &Receiver<()>, until: Instant) -> bool {
+    wanted.recv_timeout(NEXT_LOOK) == Err(RecvTimeoutError::Timeout) && Instant::now() < until
 }
 
-impl<S: Space> Captures<S> {
-    /// Remembers `text` and looks for it on another thread.
+impl<S: Space> Selection<S> {
+    /// Looks for `text` on another thread.
     pub(super) fn look_for(
-        &mut self,
         text: &str,
         mut locate: impl FnMut(&str) -> Located<S> + Send + 'static,
-    ) {
+    ) -> Self {
         let raw = UserText::new(text);
         let (answer, answers) = mpsc::channel();
-        let wanted = Wanted::default();
-        let still_wanted = Arc::downgrade(&wanted);
-        self.remember(raw.clone(), Origin::Lookup(answers, wanted));
+        let (wanted, still_wanted) = mpsc::channel();
+        let selection = Self {
+            raw: raw.clone(),
+            origin: Origin::Lookup(answers, wanted),
+        };
         let spawned = thread::Builder::new()
             .name("in-place-anchor".into())
             .spawn(move || {
@@ -109,42 +102,21 @@ impl<S: Space> Captures<S> {
         if let Err(error) = spawned {
             tracing::warn!(%error, "in-place highlight: the lookup did not start");
         }
+        selection
     }
 
-    pub(super) fn copied(&mut self, text: &str) {
-        self.remember(UserText::new(text), Origin::Copy);
-    }
-
-    /// Remembers a selection that was taken, to be taken again.
-    pub(super) fn put_back(&mut self, selection: Selection<S>) {
-        self.remember(selection.raw, selection.origin);
-    }
-
-    fn remember(&mut self, raw: UserText, origin: Origin<S>) {
-        if self.0.len() == KEPT {
-            self.0.pop_front();
+    pub(super) fn copied(text: &str) -> Self {
+        Self {
+            raw: UserText::new(text),
+            origin: Origin::Copy,
         }
-        self.0.push_back(Selection { raw, origin });
     }
 
-    /// Takes the most recent selection whose text renders to the segment's
-    /// display text. Each segment gets its own.
-    pub(super) fn take(&mut self, display: &str) -> Option<Selection<S>> {
-        let at = self
-            .0
-            .iter()
-            .rposition(|c| to_display_text(c.raw.expose()) == display)?;
-        self.0.remove(at)
+    /// Whether a segment that displays `text` is of this selection.
+    pub(super) fn displays(&self, text: &str) -> bool {
+        to_display_text(self.raw.expose()) == text
     }
-}
 
-/// Waits for the next look, unless it would be too late or for nobody.
-fn waits(wanted: &Weak<()>, until: Instant) -> bool {
-    thread::sleep(NEXT_LOOK);
-    wanted.strong_count() > 0 && Instant::now() < until
-}
-
-impl<S: Space> Selection<S> {
     /// How the selection was read, waiting up to `limit` for the first answer of
     /// a lookup. Until it finds the text, the text counts as not placed.
     pub(super) fn settle(self, limit: Duration) -> Settled<S> {

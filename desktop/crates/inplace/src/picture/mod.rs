@@ -9,7 +9,6 @@ mod find;
 mod tests;
 
 use std::ops::Range;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -75,13 +74,16 @@ pub fn locate<S: Space>(
     picture: &Arc<Picture>,
 ) -> Option<Box<dyn TextSurface<S>>> {
     let text = PictureText::find(screens, text, picture)?;
-    let watch = Arc::clone(&text.watch);
+    let watch = Arc::downgrade(&text.watch);
     let spawned = thread::Builder::new()
         .name("picture-watch".into())
         .spawn(move || {
-            while !watch.is_over.load(Ordering::Relaxed) {
-                thread::sleep(NEXT_LOOK);
+            thread::sleep(NEXT_LOOK);
+            // Only the text holds it, so nothing is looked at after the reading, nor kept.
+            while let Some(watch) = watch.upgrade() {
                 watch.look();
+                drop(watch);
+                thread::sleep(NEXT_LOOK);
             }
         });
     if let Err(error) = spawned {
@@ -131,7 +133,6 @@ struct Watch<S: Space, G> {
     seen: Mutex<Option<Seen<S>>>,
     /// What the looks so far say of each word, to trust one that is under the mark.
     trust: Mutex<Vec<Trust>>,
-    is_over: AtomicBool,
 }
 
 impl<S: Space, G: Screens<S>> Watch<S, G> {
@@ -209,12 +210,6 @@ struct PictureText<S: Space, G> {
     window: Mutex<WindowRef>,
 }
 
-impl<S: Space, G> Drop for PictureText<S, G> {
-    fn drop(&mut self) {
-        self.watch.is_over.store(true, Ordering::Relaxed);
-    }
-}
-
 impl<S: Space, G: Screens<S>> PictureText<S, G> {
     fn find(screens: &Arc<G>, text: &str, picture: &Arc<Picture>) -> Option<Self> {
         // The mark may be over this one and the one before it. Something else has to be in sight.
@@ -239,7 +234,6 @@ impl<S: Space, G: Screens<S>> PictureText<S, G> {
             at,
             seen: Mutex::default(),
             trust: Mutex::new(vec![Trust::Yes; picture.words.len()]),
-            is_over: AtomicBool::new(false),
         };
         watch.look();
         let window = watch.fresh(|seen| Some(seen.window.clone()))?;

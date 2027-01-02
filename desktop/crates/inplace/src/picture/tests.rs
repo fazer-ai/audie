@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::*;
 use crate::space::AxPoints;
@@ -11,6 +11,8 @@ struct Desk {
     window: Mutex<Area>,
     scrolls: AtomicU32,
     sees_under_the_mark: AtomicBool,
+    /// How many times it was looked at.
+    looks: AtomicU32,
 }
 
 const WIDTH: usize = 600;
@@ -28,6 +30,7 @@ impl Desk {
             window: Mutex::new(Rect::new(0.0, 60.0, 180.0, 180.0)),
             scrolls: AtomicU32::new(0),
             sees_under_the_mark: AtomicBool::new(false),
+            looks: AtomicU32::new(0),
         })
     }
 
@@ -68,6 +71,7 @@ impl Screens<AxPoints> for Desk {
     }
 
     fn pixels(&self, display: &Display<AxPoints>, area: Area) -> Option<Pixels> {
+        self.looks.fetch_add(1, Ordering::Relaxed);
         let pixel = |place: f64| {
             assert_eq!(place.fract(), 0.0, "a system takes whole points");
             (place * 2.0) as usize
@@ -387,4 +391,24 @@ fn the_screen_is_looked_at_for_as_long_as_the_text_is_read() {
         assert!(Instant::now() < until, "the picture is still in memory");
         thread::sleep(Duration::from_millis(5));
     }
+}
+
+#[test]
+fn nobody_looks_at_the_screen_after_the_reading() {
+    let (desk, picture) = (Desk::new(), picture(TEXT));
+    desk.draw(&picture, (200, 100));
+    let text = locate(&desk, TEXT, &picture).expect("it is on the screen");
+    let looks = || desk.looks.load(Ordering::Relaxed);
+    let before = looks();
+    let until = Instant::now() + Duration::from_secs(5);
+    // Right after a look, so that none is halfway.
+    while looks() == before {
+        assert!(Instant::now() < until, "nobody looked");
+        thread::sleep(Duration::from_millis(1));
+    }
+    thread::sleep(NEXT_LOOK / 4);
+    let last = looks();
+    drop(text);
+    thread::sleep(NEXT_LOOK * 3);
+    assert_eq!(looks(), last);
 }

@@ -115,7 +115,7 @@ mod app {
             self.highlighter.reading(event);
         }
 
-        /// Takes effect at the next segment.
+        /// Takes effect at the next segment. Turning the highlight off does at once.
         pub fn set_options(&self, options: HighlightOptions) {
             self.highlighter.set_options(options);
         }

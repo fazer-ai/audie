@@ -1,5 +1,5 @@
-//! What runs the highlight: the selections remembered until their reading
-//! starts, and the thread that follows it.
+//! What runs the highlight: the selection remembered until its reading starts,
+//! and the thread that follows it.
 //!
 //! A system backend gives a [`Panel`] to draw on, an [`Upkeep`] when it changes
 //! something in other apps, and, at each selection, a way to find where it is.
@@ -23,7 +23,7 @@ use crate::palette::{HighlightColor, HighlightStyle};
 use crate::panel::Panel;
 use crate::space::Space;
 use crate::surface::TextSurface;
-use captures::Captures;
+use captures::Selection;
 use worker::{Message, Worker};
 
 /// How long dropping the highlighter waits for the panel to be hidden and the
@@ -83,28 +83,6 @@ pub trait Upkeep: Send {
 
 impl Upkeep for () {}
 
-struct Shared<S: Space> {
-    options: Mutex<HighlightOptions>,
-    captures: Mutex<Captures<S>>,
-}
-
-impl<S: Space> Shared<S> {
-    fn new(options: HighlightOptions) -> Self {
-        Self {
-            options: Mutex::new(options),
-            captures: Mutex::new(Captures::default()),
-        }
-    }
-
-    fn options(&self) -> MutexGuard<'_, HighlightOptions> {
-        lock(&self.options)
-    }
-
-    fn captures(&self) -> MutexGuard<'_, Captures<S>> {
-        lock(&self.captures)
-    }
-}
-
 /// Nothing here is left half written by a panic.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -113,8 +91,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The highlight, running. Dropping it hides the panel and undoes what the
 /// backend changed in other apps.
 pub struct Highlighter<S: Space> {
-    shared: Arc<Shared<S>>,
-    messages: Sender<Message>,
+    options: Arc<Mutex<HighlightOptions>>,
+    messages: Sender<Message<S>>,
     /// Closes when the worker is done.
     done: Mutex<Receiver<()>>,
 }
@@ -127,8 +105,14 @@ impl<S: Space> Highlighter<S> {
         options: HighlightOptions,
         on_change: impl FnMut(InPlaceHighlight) + Send + 'static,
     ) -> io::Result<Self> {
-        let shared = Arc::new(Shared::new(options));
-        let worker = Worker::new(shared.clone(), panel, upkeep, on_change, Instant::now());
+        let options = Arc::new(Mutex::new(options));
+        let worker = Worker::new(
+            Arc::clone(&options),
+            panel,
+            upkeep,
+            on_change,
+            Instant::now(),
+        );
         let (messages, inbox) = mpsc::channel();
         let (alive, done) = mpsc::channel();
         thread::Builder::new()
@@ -138,23 +122,27 @@ impl<S: Space> Highlighter<S> {
                 drop(alive);
             })?;
         Ok(Self {
-            shared,
+            options,
             messages,
             done: Mutex::new(done),
         })
     }
 
     pub fn options(&self) -> HighlightOptions {
-        *self.shared.options()
+        *lock(&self.options)
     }
 
-    /// Takes effect at the next segment.
+    /// Takes effect at the next segment. Turning the highlight off does at once.
     pub fn set_options(&self, options: HighlightOptions) {
-        *self.shared.options() = options;
+        *lock(&self.options) = options;
+        if !options.enabled {
+            self.send(Message::TurnOff);
+        }
     }
 
     /// Remembers a selection that is about to be read aloud, and looks for where
-    /// it is on a thread of its own: reading the selection never waits for it.
+    /// it is on a thread of its own: reading the selection never waits for it. It
+    /// is forgotten at the next selection, or when its reading ends.
     ///
     /// `text` is the text that is read, wherever it came from. `locate` gets it
     /// and finds it in the source app, or answers `None` when that app has no
@@ -164,12 +152,12 @@ impl<S: Space> Highlighter<S> {
         text: &str,
         locate: impl FnMut(&str) -> Option<Box<dyn TextSurface<S>>> + Send + 'static,
     ) {
-        self.shared.captures().look_for(text, locate);
+        self.send(Message::Selected(Selection::look_for(text, locate)));
     }
 
     /// Remembers a selection that nothing can place.
     pub fn capture_copy(&self, text: &str) {
-        self.shared.captures().copied(text);
+        self.send(Message::Selected(Selection::copied(text)));
     }
 
     pub fn reading(&self, event: ReadingEvent) {
@@ -182,7 +170,7 @@ impl<S: Space> Highlighter<S> {
         self.send(Message::Wake);
     }
 
-    fn send(&self, message: Message) {
+    fn send(&self, message: Message<S>) {
         if self.messages.send(message).is_err() {
             tracing::debug!("in-place highlight: the worker is gone");
         }
