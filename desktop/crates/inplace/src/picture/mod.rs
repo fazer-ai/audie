@@ -18,6 +18,8 @@ use audie_platform::picture::{Picture, Word};
 
 pub use find::Pixels;
 
+use find::Found;
+
 use crate::plausible::Bounds;
 use crate::space::{Rect, Scale, Space};
 use crate::surface::{SurfaceError, TextSurface, WindowRef, WindowState};
@@ -58,6 +60,11 @@ pub trait Screens<S: Space>: Send + Sync + 'static {
     fn scrolls(&self) -> u32 {
         0
     }
+
+    /// Whether the pixels have what is under the mark, and not the mark.
+    fn sees_under_the_mark(&self) -> bool {
+        false
+    }
 }
 
 /// Finds `picture` on the screen, where `text` was read from it. `None` when it is not there, or when
@@ -94,6 +101,27 @@ struct Seen<S: Space> {
     words: Vec<bool>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Trust {
+    Yes,
+    /// It was said to be gone while this app was over it.
+    Asked,
+    /// And there it was. It would have the mark again, be said to be gone, and so on.
+    No,
+}
+
+impl Trust {
+    /// Whether the word is there, after one more look.
+    fn take(&mut self, found: Found) -> bool {
+        *self = match (*self, found) {
+            (Self::No, _) | (Self::Asked, Found::Seen(true)) => Self::No,
+            (_, Found::Hidden(false)) => Self::Asked,
+            _ => Self::Yes,
+        };
+        *self == Self::Yes && found.is_there()
+    }
+}
+
 struct Watch<S: Space, G> {
     screens: Arc<G>,
     picture: Arc<Picture>,
@@ -101,6 +129,8 @@ struct Watch<S: Space, G> {
     /// Where the picture is, in pixels of the display.
     at: (usize, usize),
     seen: Mutex<Option<Seen<S>>>,
+    /// What the looks so far say of each word, to trust one that is under the mark.
+    trust: Mutex<Vec<Trust>>,
     is_over: AtomicBool,
 }
 
@@ -147,8 +177,10 @@ impl<S: Space, G: Screens<S>> Watch<S, G> {
         let screen = self.screens.watched(&self.display, whole)?;
         let inside = |at: usize, start: f64| at.checked_sub((start * pixels).round() as usize);
         let corner = (inside(self.at.0, left)?, inside(self.at.1, top)?);
-        let words = self.picture.words.iter();
-        let words = words.map(|word| find::is_there(&self.picture, word, &screen, corner));
+        let find = find::words_on(&self.picture, &screen, corner);
+        let mut trust = self.trust.lock().unwrap_or_else(PoisonError::into_inner);
+        let words = self.picture.words.iter().zip(trust.iter_mut());
+        let words = words.map(|(word, trust)| trust.take(find(word)));
         Some(Seen {
             at,
             scrolls,
@@ -185,6 +217,10 @@ impl<S: Space, G> Drop for PictureText<S, G> {
 
 impl<S: Space, G: Screens<S>> PictureText<S, G> {
     fn find(screens: &Arc<G>, text: &str, picture: &Arc<Picture>) -> Option<Self> {
+        // The mark may be over this one and the one before it. Something else has to be in sight.
+        if picture.words.len() < 3 && !screens.sees_under_the_mark() {
+            return None;
+        }
         let mut places = screens.displays().into_iter().flat_map(|display| {
             let screen = screens.pixels(&display, display.frame);
             let places = screen.map(|screen| find::places(picture, &screen));
@@ -202,6 +238,7 @@ impl<S: Space, G: Screens<S>> PictureText<S, G> {
             display,
             at,
             seen: Mutex::default(),
+            trust: Mutex::new(vec![Trust::Yes; picture.words.len()]),
             is_over: AtomicBool::new(false),
         };
         watch.look();

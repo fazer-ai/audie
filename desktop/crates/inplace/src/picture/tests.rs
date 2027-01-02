@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicU32;
+use std::sync::atomic::{AtomicBool, AtomicU32};
 
 use super::*;
 use crate::space::AxPoints;
@@ -10,6 +10,7 @@ struct Desk {
     bytes: Mutex<Vec<u8>>,
     window: Mutex<Area>,
     scrolls: AtomicU32,
+    sees_under_the_mark: AtomicBool,
 }
 
 const WIDTH: usize = 600;
@@ -26,6 +27,7 @@ impl Desk {
             bytes: Mutex::new([255; 4].repeat(WIDTH * HEIGHT)),
             window: Mutex::new(Rect::new(0.0, 60.0, 180.0, 180.0)),
             scrolls: AtomicU32::new(0),
+            sees_under_the_mark: AtomicBool::new(false),
         })
     }
 
@@ -104,6 +106,10 @@ impl Screens<AxPoints> for Desk {
     fn scrolls(&self) -> u32 {
         self.scrolls.load(Ordering::Relaxed)
     }
+
+    fn sees_under_the_mark(&self) -> bool {
+        self.sees_under_the_mark.load(Ordering::Relaxed)
+    }
 }
 
 /// Lines of `text` in a made up writing: each letter is five pixels wide, and has the bits of its
@@ -128,7 +134,10 @@ fn picture(text: &str) -> Arc<Picture> {
                 }
             }
         }
-        for word in line.split(' ').filter(|word| !word.contains('_')) {
+        for word in line
+            .split(' ')
+            .filter(|word| !word.is_empty() && !word.contains('_'))
+        {
             let in_line = word.as_ptr() as usize - line.as_ptr() as usize;
             let start = word.as_ptr() as usize - text.as_ptr() as usize;
             words.push(Word {
@@ -241,16 +250,12 @@ fn what_was_seen_a_while_ago_says_nothing() {
 
 #[test]
 fn a_word_with_no_letter_in_the_picture_is_nowhere() {
-    let (desk, mut picture) = (Desk::new(), picture("one"));
+    let (desk, mut picture) = (Desk::new(), picture("one two three"));
     Arc::get_mut(&mut picture).unwrap().pixels.fill(255);
-    assert!(PictureText::find(&desk, "one", &picture).is_none());
+    assert!(PictureText::find(&desk, "one two three", &picture).is_none());
     let screen = desk.pixels(&desk.displays()[0], SCREEN).unwrap();
-    assert!(!find::is_there(
-        &picture,
-        &picture.words[0],
-        &screen,
-        (0, 0)
-    ));
+    let find = find::words_on(&picture, &screen, (0, 0));
+    assert_eq!(find(&picture.words[0]), Found::Seen(false));
 }
 
 #[test]
@@ -268,6 +273,59 @@ fn a_word_under_the_mark_is_there_while_what_is_around_it_is() {
     desk.cover(place_of_mark);
     text.watch.look();
     assert_eq!(place(&text, "five"), Err(SurfaceError::Failed));
+}
+
+const APART: &str = "one\n\n\n\n\nfour five six";
+
+/// The mark covers all its letters, and only blank paper is left near it.
+#[test]
+fn a_word_far_from_the_others_is_there_while_they_are() {
+    let (desk, page) = (Desk::new(), picture(APART));
+    desk.draw(&page, (200, 100));
+    let text = found(&desk, APART, &page);
+    let place_of_mark = place(&text, "one").unwrap().outset(3.0, 2.0);
+    for _ in 0..3 {
+        desk.cover(place_of_mark);
+        text.watch.look();
+        assert!(place(&text, "one").is_ok());
+    }
+    desk.clear();
+    desk.draw(&page, (200, 99));
+    desk.cover(place_of_mark);
+    text.watch.look();
+    assert_eq!(place(&text, "one"), Err(SurfaceError::Failed));
+    // It went away, so that it is back says nothing against the mark.
+    desk.clear();
+    text.watch.look();
+    desk.draw(&page, (200, 100));
+    text.watch.look();
+    assert!(place(&text, "one").is_ok());
+}
+
+/// Otherwise the mark would come and go for as long as the word is said.
+#[test]
+fn a_word_that_is_there_only_without_the_mark_has_no_mark_again() {
+    let (desk, page) = (Desk::new(), picture(TEXT));
+    desk.draw(&page, (200, 100));
+    let text = found(&desk, TEXT, &page);
+    desk.cover(SCREEN);
+    text.watch.look();
+    assert_eq!(place(&text, "five"), Err(SurfaceError::Failed));
+    desk.draw(&page, (200, 100));
+    for _ in 0..2 {
+        text.watch.look();
+        assert_eq!(place(&text, "five"), Err(SurfaceError::Failed));
+    }
+}
+
+/// The mark of a word and the one it comes from may be over all there is.
+#[test]
+fn a_picture_of_two_words_is_marked_only_where_the_screen_is_seen_under_the_mark() {
+    let (desk, page) = (Desk::new(), picture("one two"));
+    desk.draw(&page, (200, 100));
+    assert!(PictureText::find(&desk, "one two", &page).is_none());
+    desk.sees_under_the_mark.store(true, Ordering::Relaxed);
+    assert!(PictureText::find(&desk, "one two", &page).is_some());
 }
 
 #[test]

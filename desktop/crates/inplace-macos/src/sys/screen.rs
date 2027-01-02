@@ -140,6 +140,10 @@ impl Screens<AxPoints> for MacScreens {
             CGEventType::ScrollWheel,
         )
     }
+
+    fn sees_under_the_mark(&self) -> bool {
+        true
+    }
 }
 
 fn id_of(display: &Display<AxPoints>) -> Option<CGDirectDisplayID> {

@@ -1,5 +1,7 @@
 //! Finds a picture of a part of the screen on the screen.
 
+use std::cell::OnceCell;
+
 use audie_platform::picture::{Picture, Word};
 
 use crate::space::{InPanel, Rect};
@@ -62,6 +64,15 @@ struct Patch {
 }
 
 impl Patch {
+    fn all(picture: &Picture) -> Self {
+        Self {
+            left: 0,
+            top: 0,
+            right: picture.width,
+            bottom: picture.height,
+        }
+    }
+
     /// `lines` is how much around it, in heights of the word.
     fn around(word: &Word, picture: &Picture, lines: f64) -> Self {
         let pad = word.height * lines;
@@ -75,68 +86,97 @@ impl Patch {
     }
 }
 
-/// Whether `word` is on `screen` as it is in `picture`, whose top left corner is at `at`.
-pub(super) fn is_there(
-    picture: &Picture,
-    word: &Word,
-    screen: &Pixels,
-    at: (usize, usize),
-) -> bool {
-    match is_same_around(picture, word, screen, at, AROUND) {
-        // What is around the mark says whether the word is still under it.
-        Found::Hidden(_) => matches!(
-            is_same_around(picture, word, screen, at, AROUND_MARK),
-            Found::Hidden(true)
-        ),
-        Found::Seen(is_same) => is_same,
-    }
-}
-
-enum Found {
+/// Whether a word is where it was.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Found {
     Seen(bool),
-    /// This app draws over a part of it, and whether the rest is the same.
+    /// This app draws over a part of it, and what is around it says so.
     Hidden(bool),
 }
 
-fn is_same_around(
-    picture: &Picture,
-    word: &Word,
-    screen: &Pixels,
-    at: (usize, usize),
-    lines: f64,
-) -> Found {
-    let patch = Patch::around(word, picture, lines);
-    if at.0 + patch.right > screen.width || at.1 + patch.bottom > screen.height {
-        return Found::Seen(false);
+impl Found {
+    pub(super) fn is_there(self) -> bool {
+        matches!(self, Self::Seen(true) | Self::Hidden(true))
     }
-    let (mut edges, mut different) = (0_usize, 0_usize);
-    let mut is_hidden = false;
+}
+
+/// Tells whether a word is on `screen` as it is in `picture`, whose top left corner is at `at`.
+pub(super) fn words_on<'a>(
+    picture: &'a Picture,
+    screen: &'a Pixels,
+    at: (usize, usize),
+) -> impl Fn(&Word) -> Found + 'a {
+    let all = OnceCell::new();
+    move |word| {
+        let compare = |patch: &Patch| compare(picture, patch, screen, at);
+        let near = compare(&Patch::around(word, picture, AROUND));
+        if !near.is_hidden {
+            return Found::Seen(near.is_same());
+        }
+        let around = compare(&Patch::around(word, picture, AROUND_MARK));
+        // With only blank paper near the mark, the rest of the picture says whether it is the same.
+        let around = if around.is_blank() {
+            all.get_or_init(|| compare(&Patch::all(picture)))
+        } else {
+            &around
+        };
+        Found::Hidden(around.is_same())
+    }
+}
+
+/// The part of a patch that can be seen, in the picture and on the screen.
+#[derive(Default)]
+struct Compared {
+    /// In the picture, from one pixel to the next.
+    edges: usize,
+    different: usize,
+    /// This app draws over a part of it.
+    is_hidden: bool,
+    /// It is not all on the screen.
+    is_cut: bool,
+}
+
+impl Compared {
+    fn is_blank(&self) -> bool {
+        !self.is_cut && self.edges == 0 && self.different == 0
+    }
+
+    fn is_same(&self) -> bool {
+        let may_differ = self.edges as f64 * DIFFERENT;
+        !self.is_cut && self.edges > 0 && self.different as f64 <= may_differ
+    }
+}
+
+fn compare(picture: &Picture, patch: &Patch, screen: &Pixels, at: (usize, usize)) -> Compared {
+    let cut = Compared {
+        is_cut: true,
+        ..Compared::default()
+    };
+    if at.0 + patch.right > screen.width || at.1 + patch.bottom > screen.height {
+        return cut;
+    }
+    let mut compared = Compared::default();
     for y in patch.top..patch.bottom {
         let mut before = None;
         for x in patch.left..patch.right {
             let seen = pixel(&picture.pixels, picture.width, x, y);
             let now = pixel(&screen.bytes, screen.width, at.0 + x, at.1 + y);
             let (Some(seen), Some(now)) = (seen, now) else {
-                return Found::Seen(false);
+                return cut;
             };
             let is_covered = now[3] == 0;
-            is_hidden |= is_covered;
+            compared.is_hidden |= is_covered;
             // The other is outside the round corner of a window.
             if is_covered || seen[3] < u8::MAX {
                 before = None;
                 continue;
             }
-            edges += usize::from(before.is_some_and(|before| !is_same(before, seen)));
+            compared.edges += usize::from(before.is_some_and(|before| !is_same(before, seen)));
             before = Some(seen);
-            different += usize::from(!is_same(seen, now));
+            compared.different += usize::from(!is_same(seen, now));
         }
     }
-    let is_same = different as f64 <= edges as f64 * DIFFERENT;
-    if is_hidden {
-        Found::Hidden(is_same)
-    } else {
-        Found::Seen(is_same && edges > 0)
-    }
+    compared
 }
 
 /// Where the top left corner of `picture` is on `screen`, for each place where at least half of its
@@ -159,11 +199,9 @@ pub(super) fn places(picture: &Picture, screen: &Pixels) -> Vec<(usize, usize)> 
 }
 
 fn has_half(picture: &Picture, screen: &Pixels, at: (usize, usize)) -> bool {
+    let find = words_on(picture, screen, at);
     let may_miss = picture.words.len() / 2;
-    let missing = picture
-        .words
-        .iter()
-        .filter(|word| !is_there(picture, word, screen, at));
+    let missing = picture.words.iter().filter(|word| !find(word).is_there());
     missing.take(may_miss + 1).count() <= may_miss
 }
 
